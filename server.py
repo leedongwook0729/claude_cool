@@ -259,7 +259,7 @@ class Handler(BaseHTTPRequestHandler):
                         notes = f"장소: {body['location'].strip()}\n" + notes
                     res = gtasks.create_task(body.get('summary', ''), notes, (body.get('date') or '').strip())
                     if res.get('ok') and body.get('box', 'recv') == 'recv':   # 할일 탭에 ✓ 태스크 표시
-                        coolmsg.mark_single(body.get('msg_id'), (body.get('date') or '').strip(), 'task', res.get('id'))
+                        coolmsg.mark_single(body.get('msg_id'), (body.get('date') or '').strip(), 'task', res.get('id'), body.get('summary') or '')
                 return self._send(200, json.dumps(res, ensure_ascii=False), 'application/json; charset=utf-8')
             except PermissionError as e:
                 return self._send(401, json.dumps({'error': str(e), 'need_login': True}, ensure_ascii=False), 'application/json; charset=utf-8')
@@ -280,7 +280,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     res = coolmsg.create_calendar_event(body)
                     if res.get('ok') and body.get('box', 'recv') == 'recv':   # 할일 탭에 ✓ 캘린더 표시
-                        coolmsg.mark_single(body.get('msg_id'), (body.get('date') or '').strip(), 'cal', res.get('id'))
+                        coolmsg.mark_single(body.get('msg_id'), (body.get('date') or '').strip(), 'cal', res.get('id'), body.get('summary') or '')
                 return self._send(200, json.dumps(res, ensure_ascii=False), 'application/json; charset=utf-8')
             except PermissionError as e:
                 return self._send(401, json.dumps({'error': str(e)}, ensure_ascii=False), 'application/json; charset=utf-8')

@@ -915,21 +915,51 @@ def _mark_registered(updates: dict):
     os.replace(tmp, REG_FILE)
 
 
-def mark_single(msg_id, date: str, slot: str, gid=None) -> list[str]:
-    """쪽지 창에서 하나씩 등록한 것도 할일 탭에 ✓ 표시되도록 기록.
-    그 쪽지의 같은 날짜 항목에 표시하고, 같은 날짜가 없으면 그 쪽지의 항목 전부에 표시한다."""
+MANUAL_FILE = os.path.join(HERE, 'manual.json')   # 쪽지 창에서 직접 등록한 항목 {key: {m: msg_id, d: date}}
+
+
+def load_manual() -> dict:
+    try:
+        with open(MANUAL_FILE, encoding='utf-8') as f:
+            return json.load(f)
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def mark_single(msg_id, date: str, slot: str, gid=None, label: str = '') -> list[str]:
+    """쪽지 창에서 하나씩 등록한 것을 할일 탭에 바로 반영한다.
+    - 캘린더로 등록 → 일정 열, 태스크로 등록 → 할 일 열 (사용자 분류로 고정, 이름은 등록한 제목)
+    - 그 쪽지에서 같은 날짜 항목을 이미 뽑아 두었으면 그 항목을 옮기고 ✓ 표시,
+      없으면(날짜가 다르거나 자동으로 못 뽑은 쪽지) 등록한 날짜로 새 항목을 만든다."""
     if not msg_id:
         return []
+    date = (date or '').strip()[:10]
+    kind = 'event' if slot == 'cal' else 'task'
     con = connect()
     try:
         keys = [t['key'] for t in todos(con, lookback_days=120, upcoming_days=365, include_past=True)
-                if str(t['msg_id']) == str(msg_id)]
+                if str(t['msg_id']) == str(msg_id) and not t.get('manual')]
     finally:
         con.close()
-    hit = [k for k in keys if k.endswith('|' + (date or ''))] or keys
-    if hit:
-        _mark_registered({k: {slot: gid or True} for k in hit})
-    return hit
+    same = [k for k in keys if date and k.endswith('|' + date)]
+    if same or (not date and keys):
+        target = same or keys
+        others = []
+    else:                       # 할일 탭에 없던 항목 → 직접 만든다
+        target = [todo_key(msg_id, date) if date else f'{msg_id}|']
+        others = keys            # 같은 쪽지의 다른 날짜 항목은 ✓ 만 (일괄 등록에서 다시 넣지 않도록)
+        man = load_manual()
+        man[target[0]] = {'m': int(msg_id), 'd': date}
+        tmp = MANUAL_FILE + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(man, f, ensure_ascii=False, indent=0)
+        os.replace(tmp, MANUAL_FILE)
+    kinds = load_kinds()
+    for k in target:
+        kinds[k] = {**kinds.get(k, {}), 'k': kind, 'u': 1, **({'l': label.strip()[:40]} if label.strip() else {})}
+    _save_kinds(kinds)
+    _mark_registered({k: {slot: gid or True} for k in target + others})
+    return target
 
 
 def _bulk_items(con, keys: list[str]) -> list[dict]:
@@ -1184,7 +1214,30 @@ def todos(con, lookback_days=21, upcoming_days=30, include_past=False, past_days
                           'title': m['title'], 'summary': m.get('summary', ''),
                           'received': m['date'], 'has_files': bool(m['files']),
                           'unread': m.get('unread', False)})
-    items.sort(key=lambda x: (x['due'], x['received']))
+    # 쪽지 창에서 직접 캘린더·태스크에 등록한 항목 (자동으로 못 뽑았거나 날짜가 다른 것)
+    for key, mv in load_manual().items():
+        if key in seen:
+            continue
+        due = mv.get('d') or ''
+        if due:
+            dd = dt.date.fromisoformat(due)
+            if dd > horizon or (not include_past and dd < floor):
+                continue
+        elif key in done and not include_past:
+            continue
+        m = get_message(con, int(mv['m']), 'recv')
+        if not m:
+            continue
+        kd = kinds.get(key) or {}
+        own = QUOTE_RE.split(m['text'] or '')[0].strip()
+        items.append({'due': due, 'weekday': WEEKDAY[dt.date.fromisoformat(due).weekday()] if due else '',
+                      'snippet': re.sub(r'\s+', ' ', own)[:80], 'key': key, 'manual': True,
+                      'kind': kd.get('k') or 'task', 'kind_by': 'user', 'label': kd.get('l', ''),
+                      'reg': {k: ('dup' if v == 'dup' else 'new') for k, v in reg.get(key, {}).items()},
+                      'done': key in done, 'msg_id': m['id'], 'from': m['from'], 'title': m['title'],
+                      'summary': m.get('summary', ''), 'received': m['date'], 'has_files': bool(m['files']),
+                      'unread': m.get('unread', False)})
+    items.sort(key=lambda x: (x['due'] or '9999', x['received']))
     return items
 
 
