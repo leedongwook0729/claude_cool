@@ -1,7 +1,6 @@
 # ── 비밀 정보 (절대 올리지 않음) ──
 google_client.json
 google_token.json
-mobile_token.txt
 
 # ── 쪽지에서 만든 데이터 (학생 개인정보 포함) ──
 summaries.json

@@ -40,6 +40,28 @@ def _client():
     return {'id': c.get('client_id'), 'secret': c.get('client_secret')} if c.get('client_id') else None
 
 
+def save_client(text: str) -> dict:
+    """설정 탭에서 올린 OAuth 클라이언트 JSON(데스크톱 앱 유형)을 검사해 저장. 기존 로그인 토큰은 지운다."""
+    try:
+        j = json.loads(text)
+    except ValueError:
+        raise ValueError('JSON 파일이 아닙니다')
+    c = j.get('installed') or j.get('web') or {}
+    if not c.get('client_id') or not c.get('client_secret'):
+        raise ValueError('구글 OAuth 클라이언트 파일이 아닙니다 (client_id 없음)')
+    if not j.get('installed'):
+        raise ValueError("'데스크톱 앱' 유형으로 만든 클라이언트가 필요합니다")
+    tmp = CLIENT_FILE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(j, f)
+    os.replace(tmp, CLIENT_FILE)
+    try:
+        os.remove(TOKEN_FILE)
+    except OSError:
+        pass
+    return status()
+
+
 def _load_token():
     try:
         with open(TOKEN_FILE, encoding='utf-8') as f:

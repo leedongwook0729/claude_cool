@@ -120,11 +120,9 @@ mark{background:rgba(255,204,0,.35);color:inherit;border-radius:3px;padding:0 1p
 .due.soon .d small{color:var(--warn);font-weight:600}
 .due.overdue .d small{color:var(--danger)}
 .due.past{opacity:.5}
-.qrrow{align-items:center;gap:18px}
-.qr{width:132px;height:132px;flex:none;background:#fff;border-radius:12px;padding:6px}
-.qr svg{width:100%;height:100%;display:block}
-.qrrow small{display:block;color:var(--muted);font-size:12px;margin-top:4px;line-height:1.5;word-break:break-all}
-.qrbtns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.sin{width:220px;max-width:46vw;text-align:right;padding:6px 10px}
+select.sin{text-align:left}
+.warn-t{color:var(--danger)}
 /* 마감 탭: 왼쪽 일정 / 오른쪽 할 일 */
 main:has(#tab-todos:not([hidden])){max-width:1280px}
 .tcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
@@ -777,9 +775,31 @@ async function loadSettings(){
   const s = p.settings, d = p.data, tk = p.tasks.state;
   const sumState = {running: '요약 중', login: 'Claude 로그인 필요', error: '오류'}[p.summary.state] || '대기';
   const taskCtl = tk === 'ready' ? `<span class="ok">연결됨</span><button class="ghost" id="tk-out">연결 해제</button>`
-    : tk === 'no_client' ? `<span class="muted">설정 파일 없음</span>`
-    : `<button class="ghost" id="tk-in">연결하기</button>`;
+    : tk === 'no_client' ? `<span class="muted">클라이언트 파일 먼저</span>`
+    : `<button class="ghost" id="tk-in">로그인</button>`;
+  const txt = (key, ph) => `<input class="sin" data-txt="${key}" value="${esc(s[key] || '')}" placeholder="${ph}" maxlength="40">`;
+  const mb = n => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + 'MB';
+  const dbSel = `<select id="db-sel" class="sin"><option value="">자동 (가장 큰 파일)</option>${p.db_candidates.map(c =>
+    `<option value="${esc(c.path)}" ${c.path === s.db_path ? 'selected' : ''}>${esc(c.name)} · ${mb(c.size)}</option>`).join('')}</select>`;
   $('#st').innerHTML = '<div class="settings">' +
+    sect('내 정보', [
+      row('이름', '', txt('my_name', '홍길동')),
+      row('학교', '', txt('my_school', '○○고')),
+      row('맡은 일', '담임 학반·업무 등', txt('my_role', '3-12 담임')),
+    ], `요약·답장 초안·일정 추출 때 Claude에게 <b id="me-desc">${esc(p.me)}</b>(으)로 소개됩니다. 답장 말투는 내가 보낸 쪽지에서 배웁니다.`) +
+    sect('쿨메신저', [
+      row('쪽지 DB', p.db_error ? `<span class="warn-t">${esc(p.db_error)}</span>` : esc(d?.db || ''), dbSel),
+    ], 'PC 쿨메신저에 로그인한 계정의 쪽지 파일(Memo 폴더의 .udb)입니다. 쿨메신저 원본은 읽기만 합니다.') +
+    sect('Claude 계정', [
+      row('로그인', '<span id="cl-sub">확인 중…</span>', '<span id="cl-ctl"></span>'),
+      row('구글 캘린더 커넥터', '<span id="cal-sub">일정 등록에 씁니다</span>',
+        '<button class="ghost" id="cal-chk">연결 확인</button><a class="ghost" href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">연결하기</a>'),
+    ], '요약·초안·분류는 이 PC의 Claude 계정(Pro 이상)으로 만듭니다. 구글 캘린더는 claude.ai → 설정 → 커넥터에서 Google Calendar를 연결하면 그 구글 계정으로 등록됩니다.') +
+    sect('구글 태스크', [
+      row('OAuth 클라이언트', tk === 'no_client' ? '구글 클라우드 콘솔에서 만든 “데스크톱 앱” JSON 파일' : '<span class="ok">등록됨</span>',
+        `<input type="file" id="gc-file" accept=".json,application/json" hidden><button class="ghost" id="gc-up">${tk === 'no_client' ? '파일 올리기' : '바꾸기'}</button>`),
+      row('구글 계정', '할 일 등록에 쓸 구글 계정으로 로그인', taskCtl),
+    ], '만드는 방법은 bot 폴더의 TASKS_SETUP.md에 있습니다. 클라이언트를 바꾸면 다시 로그인해야 합니다.') +
     sect('화면', [
       row('시작 화면', '대시보드를 열면 처음 보이는 탭', segHtml('start_tab', [['search','메시지'],['todos','할일']], s.start_tab)),
       row('메시지 기본 기간', '메시지 탭을 열 때 기본으로 보는 기간', segHtml('msg_days', [[7,'1주'],[30,'1개월'],[90,'3개월'],[0,'전체']], s.msg_days)),
@@ -795,32 +815,18 @@ async function loadSettings(){
     ], '보내기는 항상 쿨메신저에서 직접 누릅니다.') +
     sect('AI 요약', [
       row('새 쪽지 요약 모델', 'Haiku는 빠르고 가볍지만 요약 품질이 낮습니다', segHtml('summary_model', [['sonnet','Sonnet'],['haiku','Haiku']], s.summary_model)),
-      row('요약 상태', `${sumState} · 요약된 쪽지 ${d.summaries.toLocaleString()}개`, `<button class="ghost" id="sum-now">새 쪽지 요약</button>`),
+      row('요약 상태', `${sumState} · 요약된 쪽지 ${(d?.summaries || 0).toLocaleString()}개`, `<button class="ghost" id="sum-now">새 쪽지 요약</button>`),
     ], '이미 만든 요약은 모델을 바꿔도 다시 만들지 않습니다.') +
-    sect('연결', [
-      row('Claude', p.claude_cli ? 'Claude Code로 요약·초안·일정 추출' : 'Claude Code CLI를 찾지 못했습니다', p.claude_cli ? '<span class="ok">사용 가능</span>' : '<span class="muted">없음</span>'),
-      row('구글 캘린더', 'Claude 계정에 연결된 캘린더로 등록', '<a class="ghost" href="https://calendar.google.com/" target="_blank" rel="noopener">열기</a>'),
-      row('구글 태스크', tk === 'no_client' ? 'bot\\TASKS_SETUP.md 안내대로 설정이 필요합니다' : '할 일 등록용', p.remote ? (tk === 'ready' ? '<span class="ok">연결됨</span>' : '<span class="muted">PC에서 연결</span>') : taskCtl),
-    ]) +
-    (p.remote ? '' : sect('휴대폰에서 보기', [
-      row('휴대폰 접속 허용', '같은 Wi-Fi에 있는 휴대폰 브라우저로 이 대시보드를 엽니다 (PC가 켜져 있을 때)', swHtml('mobile', s.mobile)),
-      ...(p.mobile.error ? [row('오류', esc(p.mobile.error), '')] : []),
-      ...(p.mobile.on ? [`<div class="srow qrrow"><div class="qr" id="qr"></div><div class="sl">
-          <div>휴대폰 카메라로 QR을 찍으면 바로 열립니다</div>
-          <small>한 번 접속한 휴대폰은 다음부터 아래 주소(키 없이)로 들어갈 수 있습니다.<br>${p.mobile.urls.map(u => esc(u.split('?')[0])).join('<br>')}</small>
-          <div class="qrbtns">${p.mobile.urls.length > 1 ? `<select id="qr-ip">${p.mobile.urls.map((u, i) => `<option value="${i}">${esc(u.split('/')[2])}</option>`).join('')}</select>` : ''}
-          <button class="ghost" id="mb-reset">접속 키 새로 만들기</button></div></div></div>`] : []),
-    ], '휴대폰은 학교 Wi-Fi(PC와 같은 학교망)에 연결된 상태에서 접속합니다. QR로 접속 키를 받은 기기만 들어올 수 있고, 같은 망의 다른 사람은 주소만으로 열 수 없습니다. 휴대폰을 잃어버리면 [접속 키 새로 만들기]를 눌러 주세요.')) +
-    (p.remote ? '' : sect('시스템', [
+    sect('시스템', [
       row('PC 시작 시 자동 실행', '켜 두면 부팅 후 바로 이 주소로 열 수 있습니다', swHtml('autostart', p.autostart)),
       row('대시보드 주소', esc(p.url), `<button class="ghost" id="copy-url">복사</button>`),
-    ])) +
-    sect('데이터', [
+    ]) +
+    (d ? sect('데이터', [
       row('받은 쪽지', `${esc(d.first_recv?.slice(0,10))} 부터`, `<span class="num">${d.received.toLocaleString()}</span>`),
       row('보낸 쪽지', '', `<span class="num">${d.sent.toLocaleString()}</span>`),
       row('마지막 수신', '', `<span class="num">${esc(d.last_recv?.slice(0,16))}</span>`),
       row('완료 체크한 마감', '', `<span class="num">${d.done.toLocaleString()}</span>`),
-    ], '쪽지 DB는 읽기만 하며 수정하지 않습니다. 완료 체크·요약·설정은 bot 폴더에 따로 저장됩니다.') +
+    ], '완료 체크·요약·설정은 bot 폴더에 따로 저장됩니다.') : '') +
     '</div>';
 
   const st = $('#st');
@@ -836,37 +842,68 @@ async function loadSettings(){
       const j = await r.json(); if (!r.ok) { notify('바꾸지 못했습니다', j.error || ''); } cb.checked = !!j.autostart;
     } else {
       await saveSetting(cb.dataset.set, cb.checked);
-      if (cb.dataset.set === 'mobile') loadSettings();   // QR 표시/숨김
     }
   });
-  $('#sum-now').onclick = async () => { await fetch('/api/summarize', {method: 'POST'}); watchSummary(); setTimeout(loadSettings, 800); };
-  if ($('#copy-url')) $('#copy-url').onclick = async () => { await copyText(p.url); $('#copy-url').textContent = '복사됨'; };
-  if ($('#qr')) {
-    const draw = i => drawQr($('#qr'), p.mobile.urls[i] || '');
-    draw(0);
-    if ($('#qr-ip')) $('#qr-ip').onchange = e => draw(+e.target.value);
-    $('#mb-reset').onclick = async () => {
-      if (!await askConfirm('접속 키를 새로 만들까요?', {sub: '연결된 휴대폰은 QR로 다시 접속해야 합니다', ok: '새로 만들기', danger: true})) return;
-      await fetch('/api/mobile_reset', {method: 'POST'}); loadSettings();
+  // 내 정보: 입력을 마치면(포커스가 빠지면) 저장
+  st.querySelectorAll('input[data-txt]').forEach(inp => {
+    inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
+    inp.onchange = async () => {
+      await saveSetting(inp.dataset.txt, inp.value.trim());
+      const p2 = await api('/api/settings'); $('#me-desc').textContent = p2.me;
     };
-  }
+  });
+  $('#db-sel').onchange = async e => {
+    const r = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({db_path: e.target.value})});
+    if (!r.ok) { notify('바꾸지 못했습니다', (await r.json()).error || ''); }
+    loadSettings();
+  };
+  $('#sum-now').onclick = async () => { await fetch('/api/summarize', {method: 'POST'}); watchSummary(); setTimeout(loadSettings, 800); };
+  $('#copy-url').onclick = async () => { await copyText(p.url); $('#copy-url').textContent = '복사됨'; };
   if ($('#tk-in')) $('#tk-in').onclick = async () => { await fetch('/api/tasks_auth', {method:'POST'}); $('#tk-in').textContent = '브라우저에서 로그인 후 새로 고침'; };
   if ($('#tk-out')) $('#tk-out').onclick = async () => { if (!await askConfirm('구글 태스크 연결을 해제할까요?', {ok: '해제', danger: true})) return; await fetch('/api/tasks_logout', {method:'POST'}); loadSettings(); };
+  $('#gc-up').onclick = () => $('#gc-file').click();
+  $('#gc-file').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = await fetch('/api/google_client', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text: await f.text()})});
+    const j = await r.json();
+    if (!r.ok) notify('올리지 못했습니다', j.error || ''); else loadSettings();
+  };
+  // Claude 로그인 상태는 CLI를 불러야 해서 1~3초 걸린다 → 화면을 먼저 그리고 나중에 채운다
+  const drawClaude = c => {
+    if (!$('#cl-sub')) return;
+    if (!c.cli) {
+      $('#cl-sub').innerHTML = '<span class="warn-t">Claude 프로그램이 없습니다 — Claude 데스크톱 앱을 설치하고 Code 탭을 한 번 열어 주세요</span>';
+      $('#cl-ctl').innerHTML = '<a class="ghost" href="https://claude.ai/download" target="_blank" rel="noopener">설치</a>';
+      return;
+    }
+    $('#cl-sub').innerHTML = c.logged_in ? `${esc(c.account)}${c.plan ? ' · ' + esc(c.plan) : ''}` : '<span class="warn-t">로그인이 필요합니다</span>';
+    $('#cl-ctl').innerHTML = `${c.logged_in ? '<span class="ok">연결됨</span>' : ''}<button class="ghost" id="cl-in">${c.logged_in ? '계정 바꾸기' : '로그인'}</button>`;
+    $('#cl-in').onclick = async () => {
+      if (c.logged_in && !await askConfirm('다른 Claude 계정으로 로그인할까요?', {sub: '이 PC의 Claude Code 로그인도 함께 바뀝니다', ok: '계정 바꾸기'})) return;
+      await fetch('/api/claude_login', {method: 'POST'});
+      $('#cl-sub').textContent = '열린 창과 브라우저에서 로그인을 마친 뒤 [다시 확인]을 누르세요';
+      $('#cl-ctl').innerHTML = '<button class="ghost" id="cl-re">다시 확인</button>';
+      $('#cl-re').onclick = () => { $('#cl-sub').textContent = '확인 중…'; api('/api/claude_status').then(drawClaude); };
+    };
+  };
+  api('/api/claude_status').then(drawClaude).catch(() => {});
+  $('#cal-chk').onclick = async () => {
+    const b = $('#cal-chk'); b.classList.add('spin'); b.textContent = '확인 중…';
+    try {
+      const c = await api('/api/claude_status', {calendar: 1});
+      $('#cal-sub').innerHTML = {connected: '<span class="ok">연결됨</span> — 일정 등록에 씁니다',
+        missing: '<span class="warn-t">연결 안 됨 — [연결하기]에서 Google Calendar를 연결하세요</span>',
+        error: '<span class="warn-t">연결에 문제가 있습니다 — [연결하기]에서 다시 연결하세요</span>'}[c.calendar]
+        || '<span class="warn-t">먼저 Claude에 로그인하세요</span>';
+    } finally { b.classList.remove('spin'); b.textContent = '연결 확인'; }
+  };
 }
 
-let REMOTE = false;   // 휴대폰(네트워크)으로 접속한 화면인지
 // http 주소에서는 navigator.clipboard 가 막힐 수 있어 예전 방식으로도 복사한다
 async function copyText(s){
   try { await navigator.clipboard.writeText(s); return true; } catch (e) {}
   const t = document.createElement('textarea'); t.value = s; t.style.position = 'fixed'; t.style.opacity = '0';
   document.body.append(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} t.remove(); return ok;
-}
-function loadScript(src){ return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); }); }
-async function drawQr(el, text){
-  if (!window.qrcode) await loadScript('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js').catch(() => {});
-  if (!window.qrcode) { el.textContent = 'QR을 그리지 못했습니다'; return; }
-  const q = qrcode(0, 'M'); q.addData(text); q.make();
-  el.innerHTML = q.createSvgTag({cellSize: 4, margin: 2, scalable: true});
 }
 const dlg = $('#dlg');
 async function openMsg(id, box, inPane = false){
@@ -996,13 +1033,7 @@ async function openMsg(id, box, inPane = false){
     if (j.found) setTimeout(refreshUnread, 1500);   // 쿨메신저에서 열린 쪽지는 읽음으로 바뀐다
     setTimeout(() => b.textContent = '쿨메신저에서 보기', 2500);
   };
-  // 휴대폰에서는 PC 쿨메신저를 조작하지 않는다: 보기 버튼은 숨기고, 답장은 복사만
-  $('#d-incool').hidden = REMOTE;
-  $('#d-opencool').textContent = REMOTE ? '복사' : '답장하기';
-  if (REMOTE) $('#d-opencool').onclick = async () => {
-    status.textContent = (await copyText(ta.value)) ? '복사됨 · 쿨메신저 앱에서 붙여 넣으세요' : '복사하지 못했습니다. 길게 눌러 직접 복사해 주세요';
-  };
-  else $('#d-opencool').onclick = async () => {
+  $('#d-opencool').onclick = async () => {
     await copyText(ta.value);
     status.textContent = '';
     const j = await openCool(true).catch(e => ({ok: false, error: String(e)}));
@@ -1021,12 +1052,13 @@ dlg.addEventListener('close', () => {
 
 (async () => {
   const lite = await api('/api/settings', {lite: 1});
-  SETTINGS = lite.settings; REMOTE = !!lite.remote;
+  SETTINGS = lite.settings;
   applySettings(true);
   setBox('recv');
   refreshMeta();
   // 시작 화면 (기본: 메시지)
-  document.querySelector(`nav button[data-tab=${SETTINGS.start_tab || 'search'}]`).click();
+  // 처음 설치한 PC(이름 미입력)는 설정 탭부터 연다
+  document.querySelector(`nav button[data-tab=${!SETTINGS.my_name ? 'settings' : SETTINGS.start_tab || 'search'}]`).click();
   watchSummary();
 })();
 </script>

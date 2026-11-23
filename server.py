@@ -18,76 +18,6 @@ HOST, PORT = '127.0.0.1', int(os.environ.get('COOLMSG_PORT', '8765'))
 INDEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web', 'index.html')
 LOCK = threading.Lock()  # 스냅숏 복사가 동시에 일어나지 않도록
 
-# ---------------------------------------------------------------- 휴대폰 접속 (같은 Wi-Fi)
-# PC 화면용 서버(127.0.0.1:8765)는 그대로 두고, 설정에서 켜면 별도 포트(8766)를 네트워크에 연다.
-# QR 로 한 번 접속한 기기만 쿠키(접속 키)로 들어올 수 있다. 접속 키를 새로 만들면 기존 기기는 모두 끊긴다.
-MOBILE_PORT = int(os.environ.get('COOLMSG_MOBILE_PORT', '8766'))
-TOKEN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mobile_token.txt')
-MOBILE = {'srv': None, 'error': ''}
-# 휴대폰에서는 막는 것: PC 쪽 창을 조작하거나 PC 설정을 바꾸는 기능
-REMOTE_BLOCKED = {'/api/open_cool', '/api/autostart', '/api/tasks_auth', '/api/tasks_logout', '/api/mobile_reset'}
-
-
-def mobile_token(reset=False) -> str:
-    import secrets
-    if not reset:
-        try:
-            with open(TOKEN_FILE, encoding='utf-8') as f:
-                t = f.read().strip()
-            if len(t) >= 20:
-                return t
-        except OSError:
-            pass
-    t = secrets.token_urlsafe(24)
-    with open(TOKEN_FILE, 'w', encoding='utf-8') as f:
-        f.write(t)
-    return t
-
-
-def lan_ips() -> list[str]:
-    import socket
-    ips = []
-    try:  # 기본 경로로 나가는 주소 (실제로 패킷을 보내지는 않는다)
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(('10.255.255.255', 1))
-        ips.append(s.getsockname()[0])
-        s.close()
-    except OSError:
-        pass
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            ip = info[4][0]
-            if ip not in ips and not ip.startswith(('127.', '169.254.')):
-                ips.append(ip)
-    except OSError:
-        pass
-    return ips
-
-
-def set_mobile(on: bool):
-    """휴대폰용 서버를 켜거나 끈다 (프로그램을 다시 시작할 필요 없음)."""
-    if on and not MOBILE['srv']:
-        try:
-            srv = ThreadingHTTPServer(('0.0.0.0', MOBILE_PORT), Handler)
-        except OSError as e:
-            MOBILE['error'] = f'포트 {MOBILE_PORT}를 열 수 없습니다: {e}'
-            return
-        srv.remote = True
-        mobile_token()
-        MOBILE.update(srv=srv, error='')
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-    elif not on and MOBILE['srv']:
-        srv, MOBILE['srv'] = MOBILE['srv'], None
-        threading.Thread(target=lambda: (srv.shutdown(), srv.server_close()), daemon=True).start()
-
-
-def mobile_payload():
-    on = bool(MOBILE['srv'])
-    tok = mobile_token() if on else ''
-    return {'on': on, 'port': MOBILE_PORT, 'error': MOBILE['error'],
-            'urls': [f'http://{ip}:{MOBILE_PORT}/?k={tok}' for ip in lan_ips()] if on else []}
-
-
 STARTUP_LNK = os.path.join(os.environ.get('APPDATA', ''), r'Microsoft\Windows\Start Menu\Programs\Startup',
                            '쿨메신저 대시보드.lnk')
 
@@ -112,20 +42,34 @@ def set_autostart(on: bool) -> bool:
     return os.path.exists(STARTUP_LNK)
 
 
-def settings_payload(con):
+def settings_payload():
     import gtasks
-    st = coolmsg.stats(con)
+    data = None
+    db_error = ''
+    try:
+        with LOCK:
+            con = coolmsg.connect()
+        try:
+            st = coolmsg.stats(con)
+        finally:
+            con.close()
+        data = {'received': st['received'], 'sent': st['sent'], 'last_recv': st['recv_range'][1],
+                'first_recv': st['recv_range'][0], 'summaries': len(coolmsg.load_summaries()),
+                'done': len(coolmsg.load_done()), 'db': st['db']}
+    except Exception as e:  # noqa: BLE001
+        db_error = str(e)
     return {
         'settings': coolmsg.load_settings(),
         'autostart': os.path.exists(STARTUP_LNK),
         'tasks': gtasks.status(),
         'claude_cli': bool(coolmsg.find_claude_cli()),
         'summary': dict(coolmsg.SUMMARY_STATUS),
-        'data': {'received': st['received'], 'sent': st['sent'], 'last_recv': st['recv_range'][1],
-                 'first_recv': st['recv_range'][0], 'summaries': len(coolmsg.load_summaries()),
-                 'done': len(coolmsg.load_done()), 'db': st['db']},
+        'data': data,
+        'db_error': db_error,
+        'db_candidates': [{'path': p, 'name': os.path.basename(p), 'size': os.path.getsize(p)}
+                          for p in coolmsg.db_candidates()],
+        'me': coolmsg.me_desc(),
         'url': f'http://{HOST}:{PORT}/',
-        'mobile': mobile_payload(),
     }
 
 
@@ -138,11 +82,7 @@ def _int(v, d):
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *a):
-        # 휴대폰 접속만 기록 (어디서 왔는지·결과 코드만, 내용·접속 키는 남기지 않는다)
-        if self.remote:
-            import datetime
-            line = (fmt % a).split('?')[0]
-            print(f'[mobile] {datetime.datetime.now():%m/%d %H:%M:%S} {self.client_address[0]} {line}', flush=True)
+        pass
 
     def _send(self, code, body, ctype):
         data = body.encode('utf-8') if isinstance(body, str) else body
@@ -153,49 +93,31 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    @property
-    def remote(self):
-        return getattr(self.server, 'remote', False)
+    def _same_origin(self) -> bool:
+        """다른 웹사이트가 이 PC의 대시보드로 요청을 보내는 것(CSRF)을 막는다."""
+        o = self.headers.get('Origin')
+        return not o or o in (f'http://{HOST}:{PORT}', f'http://localhost:{PORT}')
 
-    def _authed(self) -> bool:
-        if not self.remote:
-            return True
-        import hmac
-        from http.cookies import SimpleCookie
-        c = SimpleCookie()
-        try:
-            c.load(self.headers.get('Cookie', ''))
-        except Exception:  # noqa: BLE001
-            return False
-        return 'cmk' in c and hmac.compare_digest(c['cmk'].value, mobile_token())
+    def _json(self):
+        n = int(self.headers.get('Content-Length', '0') or 0)
+        return json.loads(self.rfile.read(n) or b'{}') if n else {}
 
-    def _deny(self):
-        self._send(403, '<meta name="viewport" content="width=device-width"><body style="font-family:sans-serif;padding:24px">'
-                        '<h3>접속 키가 필요합니다</h3><p>PC 대시보드 → 설정 → 휴대폰에서 보기의 QR 코드로 접속해 주세요.</p>',
-                   'text/html; charset=utf-8')
+    def _ok(self, res, code=200):
+        self._send(code, json.dumps(res, ensure_ascii=False), 'application/json; charset=utf-8')
 
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items() if v and v[0] != ''}
-        if self.remote and q.get('k'):
-            import hmac
-            if not hmac.compare_digest(q['k'], mobile_token()):
-                return self._deny()
-            # 접속 키는 쿠키로 옮기고 주소창에서는 지운다
-            self.send_response(302)
-            self.send_header('Set-Cookie', f'cmk={mobile_token()}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict')
-            self.send_header('Location', '/')
-            self.send_header('Content-Length', '0')
-            self.end_headers()
-            return
-        if not self._authed():
-            return self._deny()
         if u.path in ('/', '/index.html'):
             with open(INDEX, encoding='utf-8') as f:
                 return self._send(200, f.read(), 'text/html; charset=utf-8')
         if u.path == '/api/settings' and q.get('lite'):   # 첫 화면용: 설정값만 빠르게
-            return self._send(200, json.dumps({'settings': coolmsg.load_settings(), 'remote': self.remote}, ensure_ascii=False),
+            return self._send(200, json.dumps({'settings': coolmsg.load_settings()}, ensure_ascii=False),
                               'application/json; charset=utf-8')
+        if u.path == '/api/settings':
+            return self._ok(settings_payload())
+        if u.path == '/api/claude_status':
+            return self._ok(coolmsg.claude_status(q.get('calendar') == '1'))
         try:
             with LOCK:
                 con = coolmsg.connect()
@@ -226,11 +148,6 @@ class Handler(BaseHTTPRequestHandler):
                 res = coolmsg.stats(con)
             elif u.path == '/api/summary_status':
                 res = dict(coolmsg.SUMMARY_STATUS)
-            elif u.path == '/api/settings':
-                res = settings_payload(con)
-                res['remote'] = self.remote
-                if self.remote:
-                    res['mobile']['urls'] = []   # 휴대폰 화면에는 접속 키를 다시 보여 주지 않는다
             elif u.path == '/api/tasks_status':
                 import gtasks
                 res = gtasks.status()
@@ -244,13 +161,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
-        if not self._authed():
-            return self._deny()
-        if self.remote and u.path in REMOTE_BLOCKED:
-            return self._send(403, '{"error":"휴대폰에서는 쓸 수 없는 기능입니다"}', 'application/json; charset=utf-8')
-        if u.path == '/api/mobile_reset':
-            mobile_token(reset=True)
-            return self._send(200, json.dumps(mobile_payload(), ensure_ascii=False), 'application/json; charset=utf-8')
+        if not self._same_origin():
+            return self._send(403, '{"error":"forbidden"}', 'application/json')
+        if u.path in ('/api/claude_login', '/api/google_client'):
+            try:
+                if u.path == '/api/claude_login':
+                    return self._ok(coolmsg.claude_login())
+                import gtasks
+                return self._ok(gtasks.save_client(str(self._json().get('text') or '')))
+            except Exception as e:  # noqa: BLE001
+                return self._ok({'error': str(e)}, 400)
         if u.path == '/api/summarize':
             start_summarizer()
             return self._send(200, json.dumps(coolmsg.SUMMARY_STATUS, ensure_ascii=False), 'application/json; charset=utf-8')
@@ -282,10 +202,7 @@ class Handler(BaseHTTPRequestHandler):
                 n = int(self.headers.get('Content-Length', '0') or 0)
                 body = json.loads(self.rfile.read(n) or b'{}') if n else {}
                 if u.path == '/api/settings':
-                    if self.remote:
-                        body.pop('mobile', None)   # 휴대폰 접속 켜기/끄기는 PC에서만
                     res = coolmsg.save_settings(body)
-                    set_mobile(res['mobile'])
                 elif u.path == '/api/autostart':
                     res = {'autostart': set_autostart(bool(body.get('on')))}
                 else:
@@ -430,8 +347,11 @@ def main():
     except OSError as e:
         print(f'포트 {PORT}를 열 수 없습니다: {e}')
         return
-    start_summarizer()
-    set_mobile(coolmsg.load_settings()['mobile'])
+    try:
+        coolmsg.find_db()
+        start_summarizer()
+    except Exception as e:  # noqa: BLE001  (첫 설치: 설정 탭에서 DB를 고르게 한다)
+        print(e)
     print(f'쿨메신저 대시보드: {url}  (Ctrl+C로 종료)')
     if '--no-browser' not in sys.argv:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
