@@ -174,6 +174,35 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == '/api/summarize':
             start_summarizer()
             return self._send(200, json.dumps(coolmsg.SUMMARY_STATUS, ensure_ascii=False), 'application/json; charset=utf-8')
+        if u.path == '/api/mark_read':   # 쿨메신저에서 그 쪽지를 클릭해 읽음 처리 → DB로 확인
+            try:
+                import cool_window
+                mid = int(self._json().get('id') or 0)
+                with LOCK:
+                    con = coolmsg.connect()
+                try:
+                    m = coolmsg.get_message(con, mid, 'recv')
+                finally:
+                    con.close()
+                if not m:
+                    return self._ok({'ok': False, 'error': '쪽지를 찾지 못했습니다'})
+                res = cool_window.mark_read(m['date'], (m.get('from') or '').split('(')[0])
+                if res.get('ok'):
+                    import time
+                    for _ in range(6):   # 쿨메신저가 DB에 쓰기까지 잠깐 걸린다
+                        with LOCK:
+                            con = coolmsg.connect()
+                        try:
+                            r = con.execute('SELECT IsUnRead FROM tbl_recv WHERE MessageKey=?', (mid,)).fetchone()
+                        finally:
+                            con.close()
+                        res['read'] = bool(r) and not r[0]
+                        if res['read']:
+                            break
+                        time.sleep(0.5)
+                return self._ok(res)
+            except Exception as e:  # noqa: BLE001
+                return self._ok({'ok': False, 'error': str(e)})
         if u.path == '/api/open_cool':
             try:
                 import cool_window

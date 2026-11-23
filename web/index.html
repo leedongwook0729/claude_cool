@@ -362,6 +362,7 @@ a.ghost{text-decoration:none;display:inline-block}
 <dialog id="dlg">
   <div class="dlg-h"><h2 id="d-title"></h2>
     <div class="acts">
+      <button class="ghost" id="d-read" title="쿨메신저에서도 읽음으로 바꿉니다 (창은 띄우지 않음)" hidden>읽음</button>
       <button class="ghost" id="d-incool" title="쿨메신저 메시지관리함에서 이 쪽지를 선택해 엽니다">쿨메신저에서 보기</button>
       <button class="ghost" id="d-taskbtn" title="이 쪽지에서 해야 할 일을 구글 태스크에 등록합니다">할 일</button>
       <button class="ghost" id="d-calbtn" title="이 쪽지의 회의·행사 일정을 구글 캘린더에 등록합니다">일정</button>
@@ -1024,6 +1025,25 @@ async function openMsg(id, box, inPane = false){
       if (!r.ok || !j.ok) throw new Error(j.error || '실패');
       cst.innerHTML = '✓ 캘린더에 등록됨' + (j.link ? ` · <a href="${esc(j.link)}" target="_blank" rel="noopener">열기</a>` : '');
     } catch (e) { cst.textContent = '⚠ ' + e.message; b.disabled = false; }
+  };
+  // [읽음] → 쿨메신저 관리함에서 이 쪽지를 조용히 클릭해 쿨메신저가 읽음으로 바꾸게 한다
+  const rb = $('#d-read');
+  rb.hidden = !(box === 'recv' && m.unread); rb.disabled = false; rb.textContent = '읽음';
+  rb.onclick = async () => {
+    rb.disabled = true; rb.textContent = '처리 중…';
+    const j = await fetch('/api/mark_read', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id})}).then(r => r.json()).catch(e => ({ok: false, error: String(e)}));
+    if (j.ok && j.read) {
+      rb.textContent = '✓ 읽음';
+      document.querySelectorAll(`[data-id="${id}"][data-box="recv"]`).forEach(el => {
+        el.classList.remove('unread'); el.querySelectorAll('.nbadge').forEach(x => x.remove());
+      });
+      refreshUnread();
+      setTimeout(() => { rb.hidden = true; }, 1200);
+    } else {
+      rb.disabled = false; rb.textContent = '읽음';
+      notify('읽음 처리하지 못했습니다', j.error || (j.ok ? '쿨메신저에서 아직 읽음으로 바뀌지 않았습니다. 잠시 후 다시 눌러 주세요' : ''));
+    }
   };
   $('#d-incool').onclick = async () => {
     const b = $('#d-incool'); b.textContent = '여는 중…';
