@@ -1,0 +1,265 @@
+# -*- coding: utf-8 -*-
+"""Google Tasks 연동 (표준 라이브러리만 사용).
+
+준비물: Google Cloud 콘솔에서 받은 'OAuth 클라이언트 ID(데스크톱 앱)' JSON 을
+        bot\\google_client.json 으로 저장.
+처음 한 번 authorize() 로 브라우저 로그인 → bot\\google_token.json 에 토큰 저장 (이 PC에만 보관).
+권한은 Tasks 하나(https://www.googleapis.com/auth/tasks)만 요청한다.
+"""
+import base64
+import hashlib
+import json
+import os
+import secrets
+import socket
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import webbrowser
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+CLIENT_FILE = os.path.join(BASE, 'google_client.json')
+TOKEN_FILE = os.path.join(BASE, 'google_token.json')
+SCOPE = 'https://www.googleapis.com/auth/tasks'
+AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
+TOKEN_URL = 'https://oauth2.googleapis.com/token'
+API = 'https://tasks.googleapis.com/tasks/v1'
+
+AUTH_STATE = {'state': 'idle', 'message': ''}
+
+
+def _client():
+    if not os.path.exists(CLIENT_FILE):
+        return None
+    with open(CLIENT_FILE, encoding='utf-8') as f:
+        j = json.load(f)
+    c = j.get('installed') or j.get('web') or {}
+    return {'id': c.get('client_id'), 'secret': c.get('client_secret')} if c.get('client_id') else None
+
+
+def _load_token():
+    try:
+        with open(TOKEN_FILE, encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _save_token(t):
+    tmp = TOKEN_FILE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(t, f)
+    os.replace(tmp, TOKEN_FILE)
+
+
+def status() -> dict:
+    if not _client():
+        return {'state': 'no_client', 'message': 'google_client.json 이 없습니다'}
+    if AUTH_STATE['state'] == 'waiting':
+        return dict(AUTH_STATE)
+    t = _load_token()
+    if not t or not t.get('refresh_token'):
+        return {'state': 'need_login', 'message': AUTH_STATE.get('message', '')}
+    return {'state': 'ready'}
+
+
+NET_MSG = '구글 서버와 연결이 잠깐 끊겼습니다. 잠시 후 다시 눌러 주세요'
+
+
+def _is_net_error(e) -> bool:
+    """학교망·보안 프로그램 때문에 잠깐 끊기는 연결 오류 (SSL EOF, 연결 재설정, 시간 초과 등)."""
+    import ssl
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code in (500, 502, 503, 504)
+    return isinstance(e, (urllib.error.URLError, ssl.SSLError, ConnectionError, TimeoutError, socket.timeout))
+
+
+def _post_form(url, data):
+    for attempt in range(4):
+        req = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode(),
+                                     headers={'Content-Type': 'application/x-www-form-urlencoded'})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            if _is_net_error(e) and attempt < 3:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise RuntimeError(f'구글 인증 오류: {e.read().decode(errors="replace")[:200]}')
+        except Exception as e:  # noqa: BLE001
+            if _is_net_error(e) and attempt < 3:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            if _is_net_error(e):
+                raise ConnectionError(NET_MSG)
+            raise
+
+
+def authorize() -> dict:
+    """브라우저에서 구글 로그인 창을 연다. 로그인이 끝나면 토큰을 저장한다 (백그라운드)."""
+    c = _client()
+    if not c:
+        raise RuntimeError('google_client.json 이 없습니다. 안내대로 받은 파일을 bot 폴더에 넣어 주세요')
+    if AUTH_STATE['state'] == 'waiting':
+        return dict(AUTH_STATE)
+    s = socket.socket()
+    s.bind(('127.0.0.1', 0))
+    port = s.getsockname()[1]
+    s.close()
+    redirect = f'http://127.0.0.1:{port}/'
+    verifier = secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
+    state = secrets.token_urlsafe(16)
+    got = {}
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            if q.get('state', [''])[0] == state:
+                got['code'] = q.get('code', [''])[0]
+                got['error'] = q.get('error', [''])[0]
+            msg = '연결되었습니다. 이 창을 닫고 대시보드로 돌아가세요.' if got.get('code') else '연결하지 못했습니다. 대시보드에서 다시 시도해 주세요.'
+            body = f'<meta charset="utf-8"><p style="font:16px sans-serif;padding:40px">{msg}</p>'.encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = HTTPServer(('127.0.0.1', port), H)
+    srv.timeout = 1
+
+    def wait():
+        end = time.time() + 300
+        try:
+            while time.time() < end and 'code' not in got:
+                srv.handle_request()
+            if not got.get('code'):
+                AUTH_STATE.update(state='idle', message='구글 로그인이 완료되지 않았습니다' + (f" ({got['error']})" if got.get('error') else ''))
+                return
+            t = _post_form(TOKEN_URL, {'code': got['code'], 'client_id': c['id'], 'client_secret': c['secret'] or '',
+                                       'redirect_uri': redirect, 'grant_type': 'authorization_code',
+                                       'code_verifier': verifier})
+            t['expires_at'] = time.time() + int(t.get('expires_in', 3600)) - 60
+            _save_token(t)
+            AUTH_STATE.update(state='idle', message='')
+        except Exception as e:  # noqa: BLE001
+            AUTH_STATE.update(state='idle', message=str(e)[:200])
+        finally:
+            srv.server_close()
+
+    AUTH_STATE.update(state='waiting', message='브라우저에서 구글 로그인을 마쳐 주세요')
+    threading.Thread(target=wait, daemon=True).start()
+    url = AUTH_URL + '?' + urllib.parse.urlencode({
+        'client_id': c['id'], 'redirect_uri': redirect, 'response_type': 'code', 'scope': SCOPE,
+        'access_type': 'offline', 'prompt': 'consent', 'state': state,
+        'code_challenge': challenge, 'code_challenge_method': 'S256'})
+    webbrowser.open(url)
+    return dict(AUTH_STATE)
+
+
+def _access_token():
+    c, t = _client(), _load_token()
+    if not c or not t or not t.get('refresh_token'):
+        raise PermissionError('구글 태스크 연결이 필요합니다')
+    if time.time() >= t.get('expires_at', 0):
+        try:
+            n = _post_form(TOKEN_URL, {'client_id': c['id'], 'client_secret': c['secret'] or '',
+                                       'refresh_token': t['refresh_token'], 'grant_type': 'refresh_token'})
+        except ConnectionError:
+            raise                      # 네트워크 문제는 로그인 만료가 아니다 (토큰을 지우지 않음)
+        except RuntimeError:
+            # 테스트 모드 앱은 7일마다 로그인이 만료된다 → 토큰을 지우고 다시 로그인하게 한다
+            try:
+                os.remove(TOKEN_FILE)
+            except OSError:
+                pass
+            raise PermissionError('구글 태스크 로그인이 만료되었습니다. 다시 로그인해 주세요')
+        t['access_token'] = n['access_token']
+        t['expires_at'] = time.time() + int(n.get('expires_in', 3600)) - 60
+        _save_token(t)
+    return t['access_token']
+
+
+def _api(method, path, body=None, retry=True):
+    """retry: 연결이 잠깐 끊기면 몇 번 다시 시도한다. 새로 만드는 POST 는 중복을 막으려고 호출하는 쪽에서 따로 처리."""
+    tries = 4 if retry else 1
+    for attempt in range(tries):
+        req = urllib.request.Request(API + path, method=method,
+                                     data=json.dumps(body).encode() if body is not None else None,
+                                     headers={'Authorization': 'Bearer ' + _access_token(),
+                                              'Content-Type': 'application/json'})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                raw = r.read()
+                return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                try:
+                    os.remove(TOKEN_FILE)
+                except OSError:
+                    pass
+                raise PermissionError('구글 태스크 로그인이 만료되었습니다. 다시 로그인해 주세요')
+            if _is_net_error(e) and attempt < tries - 1:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise RuntimeError(f'구글 태스크 오류 {e.code}: {e.read().decode(errors="replace")[:200]}')
+        except Exception as e:  # noqa: BLE001
+            if not _is_net_error(e):
+                raise
+            if attempt < tries - 1:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise ConnectionError(NET_MSG)
+
+
+def create_task(title: str, notes: str = '', due_date: str = '') -> dict:
+    """기본 목록(@default)에 할 일을 추가. 마감은 날짜만 반영된다 (Tasks API 제약)."""
+    title = (title or '').strip()[:500]
+    if not title:
+        raise ValueError('제목을 입력해 주세요')
+    body = {'title': title, 'notes': (notes or '')[:2000]}
+    if due_date:
+        body['due'] = f'{due_date}T00:00:00.000Z'
+    for attempt in range(3):
+        try:
+            t = _api('POST', '/lists/@default/tasks', body, retry=False)
+            return {'ok': True, 'id': t.get('id'), 'link': t.get('webViewLink') or 'https://tasks.google.com/'}
+        except ConnectionError:
+            # 응답만 끊기고 실제로는 만들어졌을 수 있다 → 같은 제목·마감이 있으면 그걸로 끝
+            time.sleep(1.5 * (attempt + 1))
+            try:
+                for x in list_tasks(due_date):
+                    if x['title'] == title and (not due_date or x['due'] == due_date):
+                        return {'ok': True, 'id': x['id'], 'link': 'https://tasks.google.com/'}
+            except ConnectionError:
+                pass
+    raise ConnectionError(NET_MSG)
+
+
+def list_tasks(due_min: str = '') -> list[dict]:
+    """기본 목록의 할 일(완료 포함). 일괄 등록 때 중복 판단용. due_min: 'YYYY-MM-DD' 이후 마감만."""
+    out, token = [], ''
+    for _ in range(10):
+        q = {'showCompleted': 'true', 'showHidden': 'true', 'maxResults': '100'}
+        if due_min:
+            q['dueMin'] = f'{due_min}T00:00:00.000Z'
+        if token:
+            q['pageToken'] = token
+        j = _api('GET', '/lists/@default/tasks?' + urllib.parse.urlencode(q))
+        for t in j.get('items', []):
+            out.append({'id': t.get('id'), 'title': t.get('title', ''), 'due': (t.get('due') or '')[:10],
+                        'done': t.get('status') == 'completed'})
+        token = j.get('nextPageToken')
+        if not token:
+            break
+    return out
+
+
+def delete_task(task_id: str):
+    _api('DELETE', f'/lists/@default/tasks/{urllib.parse.quote(task_id)}')

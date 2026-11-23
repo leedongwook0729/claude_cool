@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "coolmsg-dashboard",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-I", "server.py", "--no-browser"],
+      "port": 8765
+    }
+  ]
+}

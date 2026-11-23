@@ -1,0 +1,24 @@
+# ── 비밀 정보 (절대 올리지 않음) ──
+google_client.json
+google_token.json
+mobile_token.txt
+
+# ── 쪽지에서 만든 데이터 (학생 개인정보 포함) ──
+summaries.json
+kinds.json
+done.json
+registered.json
+briefings/
+
+# ── 이 PC 전용 설정·기록 ──
+settings.json
+server.log
+*.tmp
+*.bak
+*.part
+
+# ── 백업·빌드 산출물 ──
+web/index.before-apple.html
+*.zip
+__pycache__/
+*.pyc

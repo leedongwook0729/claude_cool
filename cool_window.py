@@ -1,0 +1,279 @@
+# -*- coding: utf-8 -*-
+"""쿨메신저 창 제어 (Windows 전용, 표준 라이브러리 ctypes).
+
+- bring_to_front(): 트레이에 숨은 메인 창을 앞으로 띄운다. 실행 중이 아니면 실행한다.
+- open_message(date, box, person): 메시지관리함을 열고 받은/보낸 탭을 고른 뒤,
+  목록에서 날짜(초 단위)와 보낸·받는 사람이 맞는 쪽지를 클릭해 본문까지 띄운다.
+
+쿨메신저에는 바깥에서 쪽지를 여는 명령이 없어서, 창 컨트롤에 직접 클릭 메시지를 보낸다.
+목록(SysListView32)은 32비트 쿨메신저 프로세스 안에 있으므로 텍스트를 읽을 때는
+그 프로세스 메모리에 버퍼를 잡아 LVM_GETITEMTEXT 로 읽는다. 쪽지 DB는 건드리지 않는다.
+"""
+import ctypes
+import ctypes.wintypes as w
+import os
+import struct
+import subprocess
+import time
+
+COOL_EXE = r'C:\Program Files (x86)\CoolMessenger Gentoo\CoolMessenger.exe'
+SW_SHOW, SW_RESTORE = 5, 9
+VK_MENU, KEYEVENTF_KEYUP = 0x12, 0x2
+
+# 메인 창 / 메시지관리함 창의 컨트롤 ID (UI 덤프로 확인)
+ID_OPEN_BOX = 3016          # 메인 창: 메시지관리함 열기 (Ctrl+B)
+ID_LIST = 3195              # 관리함: 메시지 리스트
+ID_TAB = {'recv': 4337, 'send': 4338}   # 관리함: 받은메시지 / 보낸메시지 탭
+ID_REPLY = 3314             # 관리함: 메시지 회신 (Ctrl+R)
+COL_PERSON, COL_DATE = 0, 2
+
+LVM_FIRST = 0x1000
+LVM_GETITEMCOUNT = LVM_FIRST + 4
+LVM_GETITEMRECT = LVM_FIRST + 14
+LVM_ENSUREVISIBLE = LVM_FIRST + 19
+LVM_GETITEMTEXTW = LVM_FIRST + 115
+WM_LBUTTONDOWN, WM_LBUTTONUP = 0x0201, 0x0202
+
+u = ctypes.windll.user32
+k = ctypes.windll.kernel32
+u.SendMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+u.SendMessageW.restype = ctypes.c_ssize_t
+u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+u.GetDlgItem.argtypes = [w.HWND, ctypes.c_int]
+u.GetDlgItem.restype = w.HWND
+k.OpenProcess.restype = w.HANDLE
+k.VirtualAllocEx.restype = ctypes.c_void_p
+k.VirtualAllocEx.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.c_size_t, w.DWORD, w.DWORD]
+k.VirtualFreeEx.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.c_size_t, w.DWORD]
+k.WriteProcessMemory.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p]
+k.ReadProcessMemory.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p]
+k.CloseHandle.argtypes = [w.HANDLE]
+
+
+def _cool_pids():
+    out = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq CoolMessenger.exe', '/FO', 'CSV', '/NH'],
+                         capture_output=True, text=True,
+                         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout
+    pids = set()
+    for line in out.splitlines():
+        parts = line.strip().strip('"').split('","')
+        if len(parts) > 1 and parts[1].isdigit():
+            pids.add(int(parts[1]))
+    return pids
+
+
+def _top_windows(pids):
+    found = []
+
+    @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def cb(h, _):
+        pid = w.DWORD()
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value in pids:
+            buf = ctypes.create_unicode_buffer(64)
+            u.GetWindowTextW(h, buf, 64)
+            found.append((h, buf.value))
+        return True
+    u.EnumWindows(cb, 0)
+    return found
+
+
+def _main_window(pids):
+    for h, title in _top_windows(pids):
+        if title == 'COOLMESSENGER':
+            return h
+    return None
+
+
+def _box_window(pids):
+    """메시지관리함 창: 제목이 '안읽은 메시지' 등으로 바뀌므로 메시지 리스트 컨트롤 유무로 찾는다."""
+    for h, _ in _top_windows(pids):
+        lv = u.GetDlgItem(h, ID_LIST)
+        if lv and u.IsWindowVisible(h):
+            return h, lv
+    return None, None
+
+
+def _foreground(h):
+    u.ShowWindow(h, SW_SHOW)
+    if u.IsIconic(h):
+        u.ShowWindow(h, SW_RESTORE)
+    # 백그라운드 프로세스는 바로 맨 앞으로 못 가져오므로 Alt 키를 한 번 눌렀다 떼는 표준 우회
+    u.keybd_event(VK_MENU, 0, 0, 0)
+    u.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0)
+    return bool(u.SetForegroundWindow(h))
+
+
+def _click(h, x=None, y=None):
+    """컨트롤에 마우스 클릭 메시지를 보낸다 (실제 마우스 커서는 움직이지 않음)."""
+    if x is None:
+        r = w.RECT()
+        u.GetClientRect(h, ctypes.byref(r))
+        x, y = r.right // 2, r.bottom // 2
+    lp = ((y & 0xFFFF) << 16) | (x & 0xFFFF)
+    u.PostMessageW(h, WM_LBUTTONDOWN, 1, lp)
+    u.PostMessageW(h, WM_LBUTTONUP, 0, lp)
+
+
+def bring_to_front() -> dict:
+    pids = _cool_pids()
+    if not pids:
+        if os.path.exists(COOL_EXE):
+            subprocess.Popen([COOL_EXE])
+            return {'ok': True, 'action': 'started'}
+        return {'ok': False, 'error': '쿨메신저 실행 파일을 찾지 못했습니다'}
+    h = _main_window(pids)
+    if not h:
+        return {'ok': False, 'error': '쿨메신저 창을 찾지 못했습니다'}
+    ok = _foreground(h)
+    return {'ok': True, 'action': 'shown', 'foreground': ok}
+
+
+class _RemoteList:
+    """다른 프로세스(32비트 쿨메신저)의 ListView 를 읽고 클릭하는 도우미."""
+    TEXT_OFF = 256
+
+    def __init__(self, lv):
+        self.lv = lv
+        pid = w.DWORD()
+        u.GetWindowThreadProcessId(lv, ctypes.byref(pid))
+        self.hp = k.OpenProcess(0x0008 | 0x0010 | 0x0020 | 0x0400, False, pid.value)
+        if not self.hp:
+            raise OSError('쿨메신저 프로세스에 접근하지 못했습니다')
+        self.mem = k.VirtualAllocEx(self.hp, None, 4096, 0x3000, 0x04)
+
+    def close(self):
+        k.VirtualFreeEx(self.hp, self.mem, 0, 0x8000)
+        k.CloseHandle(self.hp)
+
+    def count(self):
+        return u.SendMessageW(self.lv, LVM_GETITEMCOUNT, 0, 0)
+
+    def text(self, i, sub):
+        # 32비트 LVITEMW: mask,iItem,iSubItem,state,stateMask,pszText,cchTextMax,iImage,lParam,...
+        item = struct.pack('<IiiIIIiiiiiIIIi', 0x1, i, sub, 0, 0,
+                           self.mem + self.TEXT_OFF, 400, 0, 0, 0, 0, 0, 0, 0, 0)
+        k.WriteProcessMemory(self.hp, self.mem, item, len(item), None)
+        n = u.SendMessageW(self.lv, LVM_GETITEMTEXTW, i, self.mem)
+        buf = ctypes.create_string_buffer(800)
+        k.ReadProcessMemory(self.hp, self.mem + self.TEXT_OFF, buf, 800, None)
+        return buf.raw[:max(0, n) * 2].decode('utf-16le', 'replace')
+
+    def click(self, i):
+        u.SendMessageW(self.lv, LVM_ENSUREVISIBLE, i, 0)
+        k.WriteProcessMemory(self.hp, self.mem, struct.pack('<iiii', 2, 0, 0, 0), 16, None)  # LVIR_LABEL
+        u.SendMessageW(self.lv, LVM_GETITEMRECT, i, self.mem)
+        buf = ctypes.create_string_buffer(16)
+        k.ReadProcessMemory(self.hp, self.mem, buf, 16, None)
+        l, t, r, b = struct.unpack('<iiii', buf.raw)
+        _click(self.lv, (l + r) // 2, (t + b) // 2)
+
+
+def _find_row(rl, date, person):
+    """날짜(YYYY/MM/DD HH:MM:SS)가 같은 행 중 사람 이름이 맞는 행. 목록은 최신순."""
+    hits = []
+    for i in range(rl.count()):
+        d = rl.text(i, COL_DATE)[:19]
+        if d == date:
+            hits.append(i)
+        elif hits or (d and d < date):
+            break           # 최신순이므로 더 내려가면 지난 날짜뿐
+    if person and len(hits) > 1:
+        named = [i for i in hits if person in rl.text(i, COL_PERSON)]
+        hits = named or hits
+    return hits[0] if hits else None
+
+
+def _wait_new_window(pids, before, timeout=6.0):
+    """[회신]으로 새로 뜬 답장 작성 창(보이는 큰 창)을 기다린다."""
+    end = time.time() + timeout
+    while time.time() < end:
+        time.sleep(0.2)
+        for h, _ in _top_windows(pids):
+            if h in before or not u.IsWindowVisible(h):
+                continue
+            r = w.RECT()
+            u.GetWindowRect(h, ctypes.byref(r))
+            if r.right - r.left > 300 and r.bottom - r.top > 300:
+                return h
+    return None
+
+
+def _ctrl_v():
+    VK_CONTROL, VK_V = 0x11, 0x56
+    u.keybd_event(VK_CONTROL, 0, 0, 0)
+    u.keybd_event(VK_V, 0, 0, 0)
+    u.keybd_event(VK_V, 0, KEYEVENTF_KEYUP, 0)
+    u.keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
+
+
+def open_message(date: str, box: str = 'recv', person: str = '', reply: bool = False,
+                 paste: bool = False) -> dict:
+    """메시지관리함을 열고 해당 쪽지를 클릭한 상태로 만든다.
+    reply=True 면 [회신]까지 누르고, paste=True 면 답장 창 본문에 클립보드(초안)를 붙여 넣는다.
+    보내기는 하지 않는다."""
+    date = (date or '')[:19]
+    box = box if box in ID_TAB else 'recv'
+    pids = _cool_pids()
+    if not pids:
+        r = bring_to_front()
+        r['found'] = False
+        r['note'] = '쿨메신저를 실행했습니다. 로그인 후 다시 눌러 주세요'
+        return r
+    hbox, lv = _box_window(pids)
+    if not hbox:
+        hmain = _main_window(pids)
+        if not hmain:
+            return {'ok': False, 'error': '쿨메신저 창을 찾지 못했습니다'}
+        # 버튼 클릭 흉내는 메인 창이 숨어 있으면 무시되므로, 버튼이 부모에게 보내는 WM_COMMAND 를 직접 보낸다
+        u.PostMessageW(hmain, 0x0111, ID_OPEN_BOX, u.GetDlgItem(hmain, ID_OPEN_BOX))
+        for _ in range(30):
+            time.sleep(0.2)
+            hbox, lv = _box_window(pids)
+            if hbox:
+                break
+        if not hbox:
+            return {'ok': False, 'error': '메시지관리함을 열지 못했습니다'}
+        time.sleep(0.5)
+    _foreground(hbox)
+
+    rl = _RemoteList(lv)
+    try:
+        # 받은/보낸 탭 전환. 목록이 다시 채워질 때까지 기다리며 찾는다
+        _click(u.GetDlgItem(hbox, ID_TAB[box]))
+        row = None
+        for _ in range(15):
+            time.sleep(0.3)
+            row = _find_row(rl, date, person)
+            if row is not None:
+                break
+        if row is None:
+            return {'ok': True, 'found': False,
+                    'note': '메시지관리함은 열었지만 목록에서 이 쪽지를 찾지 못했습니다 (오래된 쪽지일 수 있음)'}
+        rl.click(row)
+        res = {'ok': True, 'found': True, 'row': row, 'replied': False, 'pasted': False}
+        if reply:
+            # 본문이 불러와질 시간을 준 뒤 [회신] 버튼 (답장 작성 창만 열 뿐, 보내지는 않는다)
+            time.sleep(0.6)
+            before = {h for h, _ in _top_windows(pids)}
+            u.PostMessageW(hbox, 0x0111, ID_REPLY, u.GetDlgItem(hbox, ID_REPLY))
+            res['replied'] = True
+            if paste:
+                hr = _wait_new_window(pids, before)
+                if hr:
+                    time.sleep(1.2)          # 편집기(웹 화면) 로딩 대기. 커서는 본문 맨 위에 있다
+                    if _foreground(hr) or u.GetForegroundWindow() == hr:
+                        _ctrl_v()
+                        res['pasted'] = True
+        return res
+    finally:
+        rl.close()
+
+
+if __name__ == '__main__':
+    import sys
+    if len(sys.argv) > 1:
+        print(open_message(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'recv',
+                           sys.argv[3] if len(sys.argv) > 3 else ''))
+    else:
+        print(bring_to_front())

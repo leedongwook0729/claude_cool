@@ -1,0 +1,1034 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>쿨메신저</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* ── 애플 스타일 미니멀 테마 ───────────────────────────── */
+:root{
+  --bg:#f5f5f7; --panel:#ffffff; --panel-2:#fbfbfd; --line:rgba(0,0,0,.08); --line-2:rgba(0,0,0,.05);
+  --text:#1d1d1f; --muted:#86868b; --fill:rgba(118,118,128,.12); --fill-2:rgba(118,118,128,.08);
+  --accent:#0071e3; --accent-soft:rgba(0,113,227,.10); --ring:rgba(0,113,227,.28);
+  --warn:#c93400; --warn-soft:rgba(255,149,0,.14); --danger:#e30000; --danger-soft:rgba(255,59,48,.10); --ok:#248a3d;
+  --glass:rgba(245,245,247,.78); --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04);
+  --shadow-lg:0 24px 64px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.06);
+  --r:14px;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#000000; --panel:#1c1c1e; --panel-2:#2c2c2e; --line:rgba(255,255,255,.10); --line-2:rgba(255,255,255,.06);
+  --text:#f5f5f7; --muted:#98989d; --fill:rgba(118,118,128,.24); --fill-2:rgba(118,118,128,.16);
+  --accent:#0a84ff; --accent-soft:rgba(10,132,255,.18); --ring:rgba(10,132,255,.4);
+  --warn:#ff9f0a; --warn-soft:rgba(255,159,10,.16); --danger:#ff453a; --danger-soft:rgba(255,69,58,.16); --ok:#30d158;
+  --glass:rgba(22,22,24,.72); --shadow:none; --shadow-lg:0 24px 64px rgba(0,0,0,.6);
+}}
+*{box-sizing:border-box}
+html{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo",Pretendard,"Pretendard Variable","Malgun Gothic",system-ui,sans-serif;
+  letter-spacing:-.01em}
+[hidden]{display:none!important}
+::selection{background:var(--accent-soft)}
+
+/* 헤더: 반투명 유리 */
+header{position:sticky;top:0;z-index:5;background:var(--glass);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+  border-bottom:1px solid var(--line);padding:10px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+h1{font-size:17px;margin:0;font-weight:600;letter-spacing:-.02em}
+nav{display:inline-flex;gap:2px;background:var(--fill);padding:2px;border-radius:9px}
+nav button{border:0;background:none;color:var(--text);padding:5px 16px;border-radius:7px;cursor:pointer;font:inherit;font-size:13px;font-weight:500;transition:background .2s,box-shadow .2s}
+nav button.on{background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04);font-weight:600}
+#meta{margin-left:auto;color:var(--muted);font-size:12px;display:flex;gap:10px;align-items:center}
+#sumstat{color:var(--accent)}
+main{max-width:980px;margin:0 auto;padding:28px 24px 80px}
+
+/* 입력 */
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px;align-items:center}
+input,select,textarea{font:inherit;color:var(--text);background:var(--fill-2);border:1px solid transparent;border-radius:10px;padding:8px 12px;
+  transition:box-shadow .15s,border-color .15s,background .15s}
+input::placeholder,textarea::placeholder{color:var(--muted)}
+input:focus,select:focus,textarea:focus{outline:none;background:var(--panel);border-color:var(--accent);box-shadow:0 0 0 4px var(--ring)}
+input[type=search]{flex:1;min-width:200px}
+input[type=checkbox]{accent-color:var(--accent)}
+label.chk{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px}
+
+/* 버튼: 알약 */
+.btn{font:inherit;font-size:13px;border:0;border-radius:980px;padding:8px 18px;background:var(--accent);color:#fff;cursor:pointer;font-weight:500;transition:filter .15s,transform .1s}
+.btn:hover{filter:brightness(1.08)} .btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.4;cursor:default}
+.ghost{font:inherit;font-size:13px;border:0;background:var(--fill-2);color:var(--accent);border-radius:980px;padding:6px 14px;cursor:pointer;font-weight:500;
+  white-space:nowrap;transition:background .15s,transform .1s}
+.ghost:hover{background:var(--fill)} .ghost:active{transform:scale(.97)}
+.ghost:disabled{opacity:.45;cursor:default}
+.ghost.spin{opacity:.6;pointer-events:none}
+.ghost.on{background:var(--accent);color:#fff}
+.x{border:0;background:var(--fill-2);width:28px;height:28px;border-radius:50%;font-size:16px;line-height:28px;color:var(--muted);cursor:pointer;flex:none;padding:0}
+.x:hover{background:var(--fill)}
+.ico{width:14px;height:14px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* 메시지 카드 */
+.list{display:flex;flex-direction:column;gap:10px}
+.card{background:var(--panel);border-radius:var(--r);padding:14px 18px;cursor:pointer;box-shadow:var(--shadow);transition:transform .15s,box-shadow .15s}
+.card:hover{transform:translateY(-1px);box-shadow:0 2px 4px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.07)}
+.row1{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.who{font-weight:600}
+.dir{font-size:11px;padding:1px 7px;border-radius:980px;background:var(--accent-soft);color:var(--accent);font-weight:500}
+.dir.send{background:var(--warn-soft);color:var(--warn)}
+.date{color:var(--muted);font-size:12px;margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.title{margin-top:4px;font-weight:500}
+.snip{color:var(--muted);font-size:13px;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.files{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+.file{font-size:12px;background:var(--fill-2);border-radius:8px;padding:3px 9px;color:var(--text)}
+mark{background:rgba(255,204,0,.35);color:inherit;border-radius:3px;padding:0 1px}
+.empty{color:var(--muted);padding:48px;text-align:center}
+.fallback{color:var(--muted)}
+.hint{color:var(--muted);font-size:12px;margin-right:auto}
+
+/* 마감 탭: 세그먼트 + iOS 설정 같은 묶음 리스트 */
+.tbar{display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--fill);border-radius:9px;padding:2px;gap:2px}
+.seg button{border:0;background:none;font:inherit;font-size:12.5px;color:var(--text);padding:4px 12px;border-radius:7px;cursor:pointer;font-weight:500;transition:background .2s}
+.seg button.on{background:var(--panel);box-shadow:0 1px 3px rgba(0,0,0,.12);font-weight:600}
+.count{margin-left:auto;color:var(--muted);font-size:12px}
+.grp{margin:26px 0 8px;padding:0 18px;font-weight:600;color:var(--text);font-size:15px;letter-spacing:-.02em}
+.grp.dim{color:var(--muted)}
+.group{background:var(--panel);border-radius:var(--r);overflow:hidden;box-shadow:var(--shadow)}
+.due{display:flex;gap:14px;align-items:center;padding:12px 18px;cursor:pointer;position:relative;transition:background .15s}
+.due+.due::before{content:"";position:absolute;top:0;left:72px;right:0;border-top:1px solid var(--line)}
+.due:hover{background:var(--panel-2)}
+@media (prefers-color-scheme: dark){.due:hover{background:#242426}}
+.chkwrap{flex:none;width:40px;height:40px;margin:-8px -6px -8px -10px;display:grid;place-items:center;cursor:pointer;border-radius:50%}
+.tc{appearance:none;-webkit-appearance:none;margin:0;width:24px;height:24px;border-radius:50%;cursor:pointer;
+  border:1.5px solid #c7c7cc;background:transparent center/13px no-repeat;
+  transition:background-color .2s ease,border-color .2s ease,transform .12s ease}
+@media (prefers-color-scheme: dark){.tc{border-color:#545458}}
+.tc:hover{border-color:var(--accent)}
+.tc:active{transform:scale(.88)}
+.tc:checked{background-color:var(--accent);border-color:var(--accent);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  animation:pop .25s ease}
+@keyframes pop{0%{transform:scale(.8)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
+.tc:focus-visible{outline:none;box-shadow:0 0 0 4px var(--ring)}
+.due .d{width:64px;flex:none;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-color-scheme: dark){nav button.on,.seg button.on{background:#636366;box-shadow:none}}
+.due .d small{display:block;font-weight:500;font-size:11px;color:var(--muted)}
+.due .b{flex:1;min-width:0}
+.due .b .t{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.due .b .t b{font-weight:600}
+.due .b .snip{margin-top:1px;-webkit-line-clamp:1;font-size:12.5px}
+.due.today .d small{color:var(--danger);font-weight:600}
+.due.soon .d small{color:var(--warn);font-weight:600}
+.due.overdue .d small{color:var(--danger)}
+.due.past{opacity:.5}
+.qrrow{align-items:center;gap:18px}
+.qr{width:132px;height:132px;flex:none;background:#fff;border-radius:12px;padding:6px}
+.qr svg{width:100%;height:100%;display:block}
+.qrrow small{display:block;color:var(--muted);font-size:12px;margin-top:4px;line-height:1.5;word-break:break-all}
+.qrbtns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+/* 마감 탭: 왼쪽 일정 / 오른쪽 할 일 */
+main:has(#tab-todos:not([hidden])){max-width:1280px}
+.tcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.tcol-h{display:flex;align-items:baseline;gap:8px;padding:0 18px;margin:18px 0 -10px;font-size:22px;font-weight:700;letter-spacing:-.025em}
+.tcol-h .n{font-size:14px;font-weight:500;color:var(--muted)}
+.tcol-h .bulk{margin-left:auto;font-size:12.5px;letter-spacing:0}
+/* 확인·알림 창 (iOS 알림처럼) */
+dialog.ask{width:min(300px,calc(100% - 48px));max-width:none;padding:22px 20px 16px;border-radius:20px;text-align:center}
+dialog.ask[open]{display:block}
+.ask-t{font-size:15.5px;font-weight:600;letter-spacing:-.02em;line-height:1.45;word-break:keep-all}
+.ask-s{margin-top:6px;font-size:13px;color:var(--muted);line-height:1.5;word-break:keep-all}
+.ask-b{display:flex;gap:8px;margin-top:18px}
+.ask-b button{flex:1;font:inherit;font-size:14px;font-weight:600;border:0;border-radius:12px;padding:10px 0;cursor:pointer;transition:filter .15s,transform .1s}
+.ask-b button:active{transform:scale(.97)}
+.ask-no{background:var(--fill);color:var(--text)}
+.ask-ok{background:var(--accent);color:#fff}
+.ask-ok.danger{background:var(--danger)}
+.ask-b button:hover{filter:brightness(1.06)}
+.ask-b button:focus-visible{outline:none;box-shadow:0 0 0 4px var(--ring)}
+.bulk-st{margin:22px 0 -6px;padding:10px 14px;border-radius:14px;background:var(--fill-2);font-size:13px;position:relative}
+.bulk-st .x{position:absolute;right:8px;top:6px;width:22px;height:22px;line-height:22px;font-size:13px}
+.bulk-st details{margin-top:6px} .bulk-st ul{margin:6px 0 0;padding-left:18px;color:var(--text)} .bulk-st li{margin:2px 0}
+.bulk-st .bad{color:var(--danger)} .bulk-st .muted{color:var(--muted)}
+.regb{font-size:11px;font-weight:600;color:var(--ok, #34c759);margin-left:4px;white-space:nowrap}
+.tcol .empty{padding:40px 18px}
+.due .mv{flex:none;width:28px;height:28px;padding:0;border-radius:50%;border:0;background:var(--fill-2);color:var(--muted);font-size:13px;opacity:0;transition:opacity .15s;cursor:pointer}
+.due:hover .mv{opacity:1}
+.due .mv:hover{background:var(--fill);color:var(--text)}
+@media (max-width:860px){.tcols{grid-template-columns:minmax(0,1fr);gap:4px}.due .mv{opacity:.6}.due .mv{transform:rotate(90deg)}}
+.due.done{opacity:.4}
+.due.done .b .t,.due.done .b .snip{text-decoration:line-through}
+
+/* 표 */
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border-radius:var(--r);overflow:hidden;box-shadow:var(--shadow)}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{color:var(--muted);font-weight:500;font-size:12px;background:var(--panel)}
+tr.click{cursor:pointer} tr.click:hover td{background:var(--panel-2)}
+.path{color:var(--muted);font-size:11px;word-break:break-all}
+
+/* 개요 */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px}
+.stat{background:var(--panel);border-radius:var(--r);padding:18px 20px;box-shadow:var(--shadow)}
+.stat b{display:block;font-size:28px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.stat span{color:var(--muted);font-size:12px}
+
+/* 쪽지 창 */
+dialog{border:0;border-radius:20px;background:var(--panel);color:var(--text);max-width:760px;width:calc(100% - 32px);padding:0;box-shadow:var(--shadow-lg)}
+dialog::backdrop{background:rgba(0,0,0,.28);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+dialog[open]{display:flex;flex-direction:column;max-height:90vh;animation:rise .22s cubic-bezier(.2,.8,.2,1)}
+/* 넓은 화면의 메시지 탭: 왼쪽 목록 / 오른쪽 본문 (좁으면 팝업) */
+#s-pane{display:none}
+body.splitmode main{max-width:1480px}
+body.splitmode .split{display:grid;grid-template-columns:minmax(340px,420px) minmax(0,1fr);gap:20px;align-items:start}
+body.splitmode #s-pane{display:block;position:sticky;top:78px;height:calc(100vh - 96px)}
+#s-pane > dialog[open]{position:static;inset:auto;margin:0;width:100%;max-width:none;height:100%;max-height:none;box-shadow:var(--shadow);animation:none;z-index:auto}
+.pane-empty{height:100%;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px;
+  border-radius:20px;border:1px dashed var(--line);box-sizing:border-box}
+#s-pane:has(dialog[open]) .pane-empty{display:none}
+body.splitmode .card.sel{box-shadow:0 0 0 2px var(--accent),var(--shadow)}
+body.splitmode .card .snip{-webkit-line-clamp:1}
+@keyframes rise{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+.dlg-h{padding:18px 20px 14px;display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.dlg-h h2{font-size:17px;font-weight:600;letter-spacing:-.02em;margin:3px 0 0;flex:1 1 260px;line-height:1.4}
+.dlg-h .acts{display:flex;gap:6px;align-items:center;flex:none}
+.dlg-b{padding:4px 20px 18px;overflow:auto;line-height:1.65}
+.dlg-b .mhead,.dlg-b .plain{white-space:pre-wrap}
+.dlg-b .mhead{color:var(--muted);font-size:13px;margin-bottom:14px}
+.dlg-b .mfiles{margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
+/* 보낸 사람 서식: 글꼴 크기·색·굵기는 쪽지에 적힌 대로, 나머지는 화면에 맞춘다 */
+.rich{line-height:1.6;overflow-wrap:anywhere}
+.rich p{margin:0}
+.rich img{max-width:100%;height:auto;vertical-align:middle}
+.rich table{border-collapse:collapse;max-width:100%;margin:6px 0;display:block;overflow-x:auto}
+.rich td,.rich th{border:1px solid var(--line);padding:4px 8px;vertical-align:top}
+.rich a{color:var(--accent)}
+.rich ul,.rich ol{padding-left:1.4em;margin:4px 0}
+.rich mark{color:inherit}
+.dlg-f{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap}
+dialog .dlg-b{flex:1 1 auto;min-height:90px;max-height:none;overflow-x:hidden;overflow-wrap:anywhere}
+dialog .dlg-h,dialog .draft,dialog .dlg-f{flex:none}
+.draft{padding:12px 20px 6px;border-top:1px solid var(--line)}
+.draft textarea{width:100%;line-height:1.65;border-radius:12px;padding:12px 14px;resize:vertical}
+#d-note{flex:1;min-width:160px;font-size:13px}
+#d-status{margin-right:auto}
+
+/* ── 세그먼트 컨트롤 (애플 뮤직 스타일): 회색 트랙 + 미끄러지는 흰 손잡이 + 칸 사이 구분선 ── */
+nav,.seg{position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:0;
+  background:var(--fill);border-radius:9px;padding:2px;isolation:isolate}
+nav button,.seg button{position:relative;z-index:1;background:none!important;box-shadow:none!important;border:0;
+  font:inherit;font-size:13px;font-weight:500;color:var(--text);padding:5px 16px;border-radius:7px;cursor:pointer;
+  white-space:nowrap;transition:transform .12s,font-weight .2s}
+.seg button{font-size:12.5px;padding:4px 14px}
+nav button.on,.seg button.on{font-weight:600}
+nav button:active,.seg button:active{transform:scale(.95)}
+nav button+button::before,.seg button+button::before{content:"";position:absolute;left:0;top:28%;bottom:28%;width:1px;
+  background:var(--line);transition:opacity .2s}
+nav button.on::before,nav button.on+button::before,.seg button.on::before,.seg button.on+button::before{opacity:0}
+.thumb{position:absolute;z-index:0;top:2px;bottom:2px;left:0;border-radius:7px;background:var(--panel);
+  box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04),0 0 0 .5px rgba(0,0,0,.04);
+  transition:transform .32s cubic-bezier(.3,.8,.3,1),width .32s cubic-bezier(.3,.8,.3,1),opacity .2s;pointer-events:none}
+.thumb.instant{transition:none}
+@media (prefers-color-scheme: dark){.thumb{background:#636366;box-shadow:0 3px 8px rgba(0,0,0,.3)}}
+/* 여러 개를 동시에 켜는 토글은 칩 */
+button.chip{border:0;font:inherit}
+.chip.on{background:var(--accent);color:#fff}
+.chips{display:inline-flex;gap:6px}
+
+/* 메시지 검색 줄: 한 줄 */
+#tab-search .bar{flex-wrap:nowrap;gap:8px}
+.sfield{flex:1 1 auto;min-width:140px;position:relative;display:flex;align-items:center}
+.sfield .ico{position:absolute;left:11px;width:15px;height:15px;color:var(--muted);pointer-events:none}
+.sfield input{width:100%;padding-left:32px;min-width:0}
+#s-person{width:92px;flex:none}
+#tab-search .seg{flex:none}
+.chip{flex:none;display:inline-flex;align-items:center;font-size:12.5px;font-weight:500;color:var(--text);background:var(--fill-2);
+  border-radius:980px;padding:6px 12px;cursor:pointer;user-select:none;transition:background .15s,color .15s;white-space:nowrap}
+.chip:hover{background:var(--fill)}
+.chip input{display:none}
+.chip:has(input:checked){background:var(--accent);color:#fff}
+@media (max-width:860px){
+  #tab-search .bar{flex-wrap:wrap}
+  .sfield{flex-basis:100%}
+}
+
+/* 안 읽음 */
+.nbadge{display:inline-block;font-size:11px;font-weight:600;line-height:1;padding:3px 7px;border-radius:980px;background:var(--accent);color:#fff;vertical-align:1px;white-space:nowrap}
+.card.unread{position:relative}
+.card.unread::before{content:"";position:absolute;left:6px;top:22px;width:7px;height:7px;border-radius:50%;background:#ff3b30}
+.card.unread .title{font-weight:600}
+.tcount{display:inline-block;min-width:18px;height:18px;line-height:18px;margin-left:6px;padding:0 5px;border-radius:9px;background:#ff3b30;color:#fff;font-size:11px;font-weight:600;text-align:center;vertical-align:1px}
+
+/* 설정 탭 */
+.settings{max-width:680px;margin:0 auto}
+.settings .grp:first-child{margin-top:0}
+.srow{display:flex;align-items:center;gap:16px;padding:12px 18px;min-height:52px;position:relative}
+.srow+.srow::before{content:"";position:absolute;top:0;left:18px;right:0;border-top:1px solid var(--line)}
+.sl{flex:1;min-width:0;font-size:14px}
+.sl small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
+.sc{flex:none;display:flex;gap:8px;align-items:center}
+.sfoot{color:var(--muted);font-size:12px;margin:8px 18px 0}
+.ok{color:var(--ok);font-size:13px;font-weight:500}
+.muted{color:var(--muted);font-size:13px}
+.num{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+a.ghost{text-decoration:none;display:inline-block}
+/* iOS 스위치 */
+.sw{position:relative;display:inline-block;width:51px;height:31px;flex:none;cursor:pointer}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw span{position:absolute;inset:0;background:var(--fill);border-radius:31px;transition:background .25s}
+.sw span::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;
+  box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .25s cubic-bezier(.3,.7,.4,1)}
+.sw input:checked+span{background:#34c759}
+.sw input:checked+span::after{transform:translateX(20px)}
+.sw input:focus-visible+span{box-shadow:0 0 0 4px var(--ring)}
+@media (max-width:640px){.srow{flex-wrap:wrap;gap:8px}.sc{width:100%;justify-content:flex-end}}
+
+/* 일정·할 일 등록 칸 */
+#d-cal{justify-content:flex-start;background:var(--panel-2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+@media (prefers-color-scheme: dark){#d-cal{background:#232325}}
+#d-cal input{font-size:13px;background:var(--panel)}
+#c-summary{flex:1 1 220px}
+#c-notes{flex:1 1 100%;font-size:13px;line-height:1.55;background:var(--panel);resize:vertical}
+#c-allday-l{font-size:13px;display:flex;align-items:center;gap:5px;color:var(--muted)}
+#c-status{font-size:12px;color:var(--muted);margin-left:auto}
+#c-status a{color:var(--accent);text-decoration:none}
+
+@media (max-width:640px){
+  header{padding:10px 16px;gap:10px}
+  nav{order:3;width:100%} nav button{flex:1;padding:5px 6px}
+  #meta{display:none} #refresh{margin-left:auto}
+  main{padding:18px 16px 60px}
+  .due{gap:10px;padding:12px 14px}
+  .due .d{width:62px;font-size:12.5px}
+  .due+.due::before{left:56px}
+  .date{margin-left:0}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>쿨메신저</h1>
+  <nav>
+    <button data-tab="search" class="on">메시지<span class="tcount" id="unread-n" title="안 읽은 쪽지만 보기" hidden></span></button>
+    <button data-tab="todos">할일</button>
+    <button data-tab="files">첨부파일</button>
+    <button data-tab="settings">설정</button>
+  </nav>
+  <div id="meta"><span id="sumstat"></span><span id="last"></span></div>
+  <button class="ghost" id="refresh" title="쿨메신저 DB를 다시 읽어 최신 쪽지를 불러옵니다">업데이트</button>
+  <a class="ghost" id="open-cal" href="https://calendar.google.com/" target="_blank" rel="noopener" title="구글 캘린더를 새 탭으로 엽니다">캘린더</a>
+</header>
+<main>
+  <section id="tab-search">
+    <div class="bar">
+      <div class="sfield"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" id="s-q" placeholder="검색" title="여러 단어는 모두 포함된 쪽지만"></div>
+      <input id="s-person" placeholder="사람">
+      <div class="seg" id="s-boxseg"><button data-v="recv" class="on">받음</button><button data-v="send">보냄</button><button data-v="all">전체</button></div>
+      <div class="seg" id="s-period"><button data-v="7">1주</button><button data-v="30">1개월</button><button data-v="90">3개월</button><button data-v="0">전체</button></div>
+      <label class="chip"><input type="checkbox" id="s-unread">안 읽음</label>
+      <label class="chip"><input type="checkbox" id="s-files">첨부</label>
+      <input type="hidden" id="s-box" value="recv"><input type="hidden" id="s-since"><input type="hidden" id="s-until">
+    </div>
+    <div class="split">
+      <div class="list" id="s-list"></div>
+      <div id="s-pane"><div class="pane-empty">왼쪽에서 메시지를 고르면 여기에 열립니다</div></div>
+    </div>
+  </section>
+
+  <section id="tab-todos" hidden>
+    <div class="tbar">
+      <div class="seg" id="t-days">
+        <button data-v="7">1주</button><button data-v="14">2주</button><button data-v="30" class="on">1개월</button><button data-v="60">2개월</button>
+      </div>
+      <div class="chips" id="t-opts">
+        <button class="chip" data-o="past" title="기본은 지난 3일까지 표시, 켜면 그 이전도 모두 표시">지난 항목 전체</button><button data-o="hide" class="chip on" title="끄면 완료한 항목도 흐리게 표시">완료 숨기기</button>
+      </div>
+      <span class="count" id="t-count"></span>
+    </div>
+    <div id="t-list"></div>
+  </section>
+
+  <section id="tab-files" hidden>
+    <div class="bar">
+      <input type="search" id="f-q" placeholder="파일명 또는 제목 (예: 이력서 홍길동)">
+      <input id="f-person" placeholder="사람" style="width:130px">
+      <input type="date" id="f-since" title="시작일">
+      <button class="btn" id="f-go">찾기</button>
+    </div>
+    <p class="hint" style="margin:0 0 10px">DB에는 파일 내용이 아니라 <b>파일명·크기·보낸 사람 PC의 원래 경로</b>만 기록됩니다. 파일 자체는 쿨메신저에서 해당 쪽지를 열어 받아야 합니다.</p>
+    <div id="f-list"></div>
+  </section>
+
+  <section id="tab-settings" hidden><div id="st"></div></section>
+</main>
+
+<dialog id="dlg">
+  <div class="dlg-h"><h2 id="d-title"></h2>
+    <div class="acts">
+      <button class="ghost" id="d-incool" title="쿨메신저 메시지관리함에서 이 쪽지를 선택해 엽니다">쿨메신저에서 보기</button>
+      <button class="ghost" id="d-taskbtn" title="이 쪽지에서 해야 할 일을 구글 태스크에 등록합니다">할 일</button>
+      <button class="ghost" id="d-calbtn" title="이 쪽지의 회의·행사 일정을 구글 캘린더에 등록합니다">일정</button>
+      <button class="x" onclick="dlg.close()" aria-label="닫기">×</button>
+    </div>
+  </div>
+  <div class="dlg-f" id="d-cal" hidden>
+    <input id="c-summary" placeholder="일정 제목" maxlength="200">
+    <input id="c-date" type="date">
+    <label id="c-allday-l"><input id="c-allday" type="checkbox">종일</label>
+    <input id="c-start" type="time"><input id="c-end" type="time">
+    <input id="c-loc" placeholder="장소(선택)" maxlength="200" style="width:120px">
+    <textarea id="c-notes" rows="2" placeholder="메모 (하는 방법·제출처 등)" maxlength="2000"></textarea>
+    <span id="c-status"></span>
+    <button class="ghost" id="c-cancel">취소</button>
+    <button class="btn" id="c-add">등록</button>
+  </div>
+  <div class="dlg-b" id="d-body"></div>
+  <div class="draft" id="d-draftbox" hidden>
+    <textarea id="d-draft" rows="8" spellcheck="false"></textarea>
+  </div>
+  <div class="dlg-f" id="d-reply">
+    <input id="d-note" placeholder="메모(선택) 예: 첨부 2개 / 양식 위치 문의" maxlength="300">
+    <button class="ghost" id="d-submit" data-mode="submit">자료 제출 답장</button>
+    <button class="ghost" id="d-question" data-mode="question">질문 답장</button>
+  </div>
+  <div class="dlg-f" id="d-after" hidden>
+    <span class="hint" id="d-status"></span>
+    <button class="btn" id="d-opencool">답장하기</button>
+  </div>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtSize = n => n==null ? '?' : n<1024 ? n+'B' : n<1048576 ? (n/1024).toFixed(0)+'KB' : (n/1048576).toFixed(1)+'MB';
+let terms = [];
+const hl = s => { let h = esc(s); for (const t of terms) if (t) h = h.split(esc(t)).join('<mark>'+esc(t)+'</mark>'); return h; };
+// 검색어 강조: 서식 있는 본문을 망가뜨리지 않도록 글자 노드만 골라 <mark>로 감싼다
+function markTerms(root){
+  const ts = terms.filter(Boolean); if (!ts.length) return;
+  const re = new RegExp(ts.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi');
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
+  const has = new RegExp(re.source, 'i');
+  while (w.nextNode()) if (has.test(w.currentNode.data)) nodes.push(w.currentNode);
+  for (const n of nodes) {
+    const f = document.createDocumentFragment(); let last = 0; re.lastIndex = 0;
+    n.data.replace(re, (s, i) => {
+      f.append(n.data.slice(last, i)); const mk = document.createElement('mark'); mk.textContent = s; f.append(mk); last = i + s.length; return s;
+    });
+    f.append(n.data.slice(last)); n.replaceWith(f);
+  }
+}
+// 보낸 사람 글자색 보정: 배경과 대비가 너무 낮은 색(다크 모드의 검정·남색, 흰 바탕 위 흰 글씨 등)만 읽히게 고친다
+const rgbOf = s => { const m = String(s).match(/[\d.]+/g); return m ? {r:+m[0], g:+m[1], b:+m[2], a: m[3] == null ? 1 : +m[3]} : null; };
+const lum = c => { const f = v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return .2126*f(c.r) + .7152*f(c.g) + .0722*f(c.b); };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+function toHsl({r, g, b}){
+  r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return {h: 0, s: 0, l};
+  const s = d / (1 - Math.abs(2*l - 1));
+  const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return {h: (h * 60 + 360) % 360, s, l};
+}
+function fixColors(root){
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const panel = rgbOf(getComputedStyle(dlg).backgroundColor) || (dark ? {r:28,g:28,b:30} : {r:255,g:255,b:255});
+  const els = [...root.querySelectorAll('[style],font[color]')];
+  // 1) 흰 바탕 칠하기는 다크 모드에서 지운다 (흰 박스가 튀지 않게)
+  for (const el of els) if (el.style.backgroundColor) {
+    const c = rgbOf(getComputedStyle(el).backgroundColor);
+    if (c && c.a > 0 && lum(c) > .8 && dark) el.style.backgroundColor = '';
+  }
+  // 2) 글자색: 실제 바탕(가장 가까운 배경색, 없으면 창 배경)과 비교
+  for (const el of els) {
+    if (!el.style.color && !el.getAttribute('color')) continue;
+    const fg = rgbOf(getComputedStyle(el).color); if (!fg) continue;
+    let bg = null, own = false;
+    for (let p = el; p && p !== root.parentNode; p = p.parentElement) {
+      const c = rgbOf(getComputedStyle(p).backgroundColor);
+      if (c && c.a > 0.5) { bg = c; own = true; break; }
+    }
+    bg = bg || panel;
+    if (contrast(fg, bg) >= 3) continue;
+    if (own && contrast(bg, panel) > 1.3) continue;   // 보낸 사람이 일부러 칠한 배경 위 글씨는 그대로
+    const {h, s} = toHsl(fg);
+    el.removeAttribute('color');
+    el.style.color = s < .2 ? 'var(--text)' : `hsl(${h.toFixed(0)} ${Math.min(100, s*100).toFixed(0)}% ${dark ? 72 : 36}%)`;
+  }
+}
+const api = async (p, q={}) => { const u = new URLSearchParams(Object.entries(q).filter(([,v]) => v!=='' && v!=null && v!==false)); const r = await fetch(p+'?'+u); return r.json(); };
+const who = m => m.box==='recv' ? m.from : (m.to||[]).join(', ');
+// 세그먼트 컨트롤: 선택된 칸 아래로 흰 손잡이를 미끄러지듯 옮긴다 (nav 와 모든 .seg, 나중에 생기는 것 포함)
+function placeThumbs(){
+  document.querySelectorAll('nav, .seg').forEach(seg => {
+    let t = seg.querySelector(':scope > .thumb');
+    const first = !t;
+    if (first) { t = document.createElement('span'); t.className = 'thumb instant'; seg.prepend(t); }
+    const on = seg.querySelector(':scope > button.on');
+    if (!on || !on.offsetWidth) { t.style.opacity = on ? t.style.opacity : 0; return; }
+    const fresh = first || t.style.opacity === '0' || !t.style.width;
+    if (fresh) t.classList.add('instant');           // 처음 나타날 때는 미끄러지지 않고 제자리에
+    t.style.opacity = 1;
+    t.style.width = on.offsetWidth + 'px';
+    t.style.transform = `translateX(${on.offsetLeft}px)`;
+    if (fresh) { void t.offsetWidth; setTimeout(() => t.classList.remove('instant'), 30); }
+  });
+}
+let thumbQueued = false;
+const queueThumbs = () => { if (thumbQueued) return; thumbQueued = true; queueMicrotask(() => { thumbQueued = false; placeThumbs(); }); };
+new MutationObserver(muts => {
+  if (muts.some(m => !(m.target.classList && m.target.classList.contains('thumb')))) queueThumbs();
+}).observe(document.body, {subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden']});
+addEventListener('resize', queueThumbs);
+document.fonts?.ready.then(queueThumbs);
+
+// 안 읽음 배지 (쿨메신저 DB의 읽음 표시를 그대로 따른다)
+const NEW = '<span class="nbadge">안 읽음</span>';
+// 이모지 대신 가는 선 아이콘
+const CLIP = '<svg class="ico" viewBox="0 0 24 24" aria-label="첨부"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l9-9a3.7 3.7 0 015.2 5.2l-9 9a1.8 1.8 0 01-2.6-2.6l8.3-8.3"/></svg>';
+// 한 줄 요약(Sonnet, 2026-11-23 이전 것은 Haiku). 아직 없으면 본문에서 인사말이 아닌 첫 줄을 흐리게 표시
+const GREET = /^(안녕|선생님|수고|좋은 아침|.{0,6}입니다\.?$)/;
+function firstLine(t){ for (const l of String(t||'').split('\n')) { const s = l.trim(); if (s.length > 5 && !GREET.test(s)) return s.slice(0, 60); } return String(t||'').trim().slice(0, 60); }
+const sumHtml = (m, f=esc) => m.summary ? f(m.summary) : `<span class="fallback">${f(firstLine(m.text || m.snippet))}</span>`;
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x===b));
+  document.querySelectorAll('main section').forEach(s => s.hidden = s.id !== 'tab-'+b.dataset.tab);
+  updateSplit();
+  ({todos: loadTodos, settings: loadSettings, files: loadFiles, search})[b.dataset.tab]?.();
+});
+
+function card(m){
+  const files = m.files?.length ? `<div class="files">${m.files.map(f=>`<span class="file">${CLIP} ${hl(f.name)} · ${fmtSize(f.size)}</span>`).join('')}</div>` : '';
+  return `<div class="card${m.unread ? ' unread' : ''}" data-id="${m.id}" data-box="${m.box}">
+    <div class="row1"><span class="dir ${m.box}">${m.box==='recv'?'받음':'보냄'}</span><span class="who">${esc(who(m))}</span>${m.unread ? NEW : ''}<span class="date">${esc(m.date)}</span></div>
+    <div class="title">${sumHtml(m, hl)}</div><div class="snip">${hl(m.text)}</div>${files}</div>`;
+}
+let SEL = '';   // 분할 화면에서 지금 열려 있는 쪽지 (box#id)
+function bindCards(root){
+  root.querySelectorAll('[data-id]').forEach(el => {
+    el.classList.toggle('sel', `${el.dataset.box}#${el.dataset.id}` === SEL && !!el.closest('#s-list'));
+    el.onclick = () => openMsg(el.dataset.id, el.dataset.box, !!el.closest('#s-list'));
+  });
+}
+// 분할 화면: 창이 충분히 넓고 메시지 탭일 때만
+const WIDE = matchMedia('(min-width: 1100px)');
+const splitOn = () => WIDE.matches && !$('#tab-search').hidden;
+function updateSplit(){
+  document.body.classList.toggle('splitmode', splitOn());
+  // 팝업 ↔ 오른쪽 칸 전환 시 열려 있던 것은 닫는다 (좁아지면 팝업으로 남지 않게)
+  if (dlg.dataset.mode === 'pane' && !splitOn()) { dlg.close(); document.body.append(dlg); }
+}
+function showDlg(inPane){
+  if (inPane && splitOn()) {
+    if (dlg.open && dlg.dataset.mode === 'modal') dlg.close();
+    if (dlg.parentElement !== $('#s-pane')) $('#s-pane').append(dlg);
+    dlg.dataset.mode = 'pane';
+    if (!dlg.open) dlg.show();
+    $('#d-body').scrollTop = 0;
+  } else {
+    if (dlg.open) dlg.close();
+    if (dlg.parentElement !== document.body) document.body.append(dlg);
+    dlg.dataset.mode = 'modal';
+    dlg.showModal();
+  }
+}
+WIDE.addEventListener('change', updateSplit);
+
+let searchSeq = 0;
+async function search(){
+  const q = $('#s-q').value.trim(); terms = q.split(/\s+/).filter(Boolean);
+  $('#s-list').innerHTML = '<div class="empty">불러오는 중…</div>';
+  const my = ++searchSeq;
+  const res = await api('/api/search', {q, person: $('#s-person').value.trim(), box: $('#s-box').value,
+    since: $('#s-unread').checked ? '' : $('#s-since').value, until: $('#s-until').value,
+    files: $('#s-files').checked ? 1 : '', unread: $('#s-unread').checked ? 1 : '', limit: 150});
+  if (my !== searchSeq) return;
+  if (res.error) { $('#s-list').innerHTML = `<div class="empty">${esc(res.error)}</div>`; return; }
+  $('#s-list').innerHTML = res.length ? res.map(card).join('') : '<div class="empty">결과가 없습니다</div>';
+  bindCards($('#s-list'));
+}
+// 검색: Enter, 입력 멈춤(0.4초), 필터 누를 때 바로
+let sTimer = null;
+['#s-q','#s-person'].forEach(s => {
+  $(s).addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(sTimer); search(); } });
+  $(s).addEventListener('input', () => { clearTimeout(sTimer); sTimer = setTimeout(search, 400); });
+});
+function setBox(v){
+  $('#s-box').value = v;
+  $('#s-boxseg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === v));
+}
+function setPeriod(days){
+  days = +days || 0;
+  if (days) { const t = new Date(); t.setDate(t.getDate() - (days - 1)); $('#s-since').value = t.toISOString().slice(0,10); }
+  else $('#s-since').value = '';
+  $('#s-period').querySelectorAll('button').forEach(x => x.classList.toggle('on', +x.dataset.v === days));
+}
+$('#s-boxseg').querySelectorAll('button').forEach(b => b.onclick = () => { setBox(b.dataset.v); search(); });
+$('#s-period').querySelectorAll('button').forEach(b => b.onclick = () => { setPeriod(b.dataset.v); search(); });
+['#s-unread', '#s-files'].forEach(s => $(s).onchange = search);
+
+// 앱 모양에 맞춘 확인·알림 창 (브라우저 기본 confirm/alert 대신)
+function askConfirm(title, {ok = '확인', cancel = '취소', sub = '', danger = false} = {}){
+  return new Promise(resolve => {
+    const d = document.createElement('dialog'); d.className = 'ask';
+    d.innerHTML = `<div class="ask-t">${esc(title)}</div>${sub ? `<div class="ask-s">${esc(sub)}</div>` : ''}
+      <div class="ask-b">${cancel ? `<button class="ask-no">${esc(cancel)}</button>` : ''}<button class="ask-ok${danger ? ' danger' : ''}">${esc(ok)}</button></div>`;
+    document.body.append(d);
+    const done = v => { d.close(); d.remove(); resolve(v); };
+    d.querySelector('.ask-ok').onclick = () => done(true);
+    if (cancel) d.querySelector('.ask-no').onclick = () => done(false);
+    d.addEventListener('cancel', e => { e.preventDefault(); done(false); });
+    d.addEventListener('click', e => { if (e.target === d) done(false); });   // 바깥(배경) 누르면 취소
+    d.showModal(); d.querySelector('.ask-ok').focus();
+  });
+}
+const notify = (title, sub = '') => askConfirm(title, {sub, cancel: ''});
+const tState = {days: 30, past: false, hide: true, pastDays: 3};
+// 일괄 등록: 오늘 이후, 완료 안 한, 아직 그쪽(캘린더/태스크)에 등록 안 된 항목
+const SLOT = {event: 'cal', task: 'task'};
+function bulkTargets(res, kind){
+  const n = new Date(), today = new Date(n - n.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);   // 한국 시각 기준
+  return res.filter(t => t.kind === kind && !t.done && t.due >= today && !(t.reg || {})[SLOT[kind]]);
+}
+// 캘린더·태스크 어느 쪽이든 등록된 곳은 모두 표시 (일괄 등록이든 쪽지 창에서 하나씩 등록했든)
+function regBadge(t){
+  return Object.entries({cal: '캘린더', task: '태스크'}).map(([s, where]) => {
+    const r = (t.reg || {})[s]; if (!r) return '';
+    return ` <span class="regb" title="${r === 'dup' ? `이미 ${where}에 있던 항목` : `${where}에 등록함`}">✓ ${where}</span>`;
+  }).join('');
+}
+async function bulkRegister(btn, res){
+  const kind = btn.dataset.kind, items = bulkTargets(res, kind);
+  if (!items.length) return;
+  const where = kind === 'event' ? '구글 캘린더' : '구글 태스크';
+  if (!await askConfirm(`${kind === 'event' ? '일정' : '할 일'} ${items.length}건을 ${kind === 'event' ? '캘린더' : '태스크'}에 등록할까요?`, {ok: '등록'})) return;
+  const st = $('#bulk-' + kind);
+  document.querySelectorAll('.bulk').forEach(b => b.disabled = true);
+  btn.textContent = '등록 중…';
+  st.hidden = false; st.textContent = `${where}에 있는 항목과 비교하는 중입니다…`;
+  try {
+    const r = await fetch('/api/bulk', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({kind, keys: items.map(t => t.key)})});
+    const j = await r.json();
+    if (r.status === 401 && j.need_login) { await fetch('/api/tasks_auth', {method: 'POST'}); throw new Error('구글 태스크 로그인 창을 열었습니다. 로그인 후 다시 눌러 주세요'); }
+    if (!r.ok) throw new Error(j.error || '실패');
+    await loadTodos();
+    const st2 = $('#bulk-' + kind); st2.hidden = false;
+    const li = (a, f) => a.map(x => `<li>${esc(x.title || '')}${f(x)}</li>`).join('');
+    st2.innerHTML = `<b>새로 등록 ${j.created.length}</b> · 건너뜀 ${j.skipped.length}${j.failed.length ? ` · <span class="bad">실패 ${j.failed.length}</span>` : ''}
+      <button class="x" onclick="this.parentElement.hidden=true" aria-label="닫기">×</button>
+      ${j.skipped.length || j.failed.length ? `<details><summary>자세히</summary><ul>${li(j.skipped, x => ` — <span class="muted">${esc(x.reason)}</span>`)}${li(j.failed, x => ` — <span class="bad">${esc(x.error)}</span>`)}</ul></details>` : ''}`;
+  } catch (e) {
+    st.hidden = false; st.textContent = '⚠ ' + e.message;
+    document.querySelectorAll('.bulk').forEach(b => b.disabled = false);
+    btn.textContent = '일괄 등록';
+  }
+}
+let SETTINGS = {};
+let todoSeq = 0;
+async function loadTodos(){
+  terms = [];
+  const my = ++todoSeq;
+  // 마감 안내는 미리 오는 경우가 많아 최근 60일(또는 조회 기간 이상) 받은 쪽지를 본다
+  const res = await api('/api/todos', {lookback: Math.max(60, tState.days), days: tState.days, past: tState.past ? 1 : '', past_days: tState.pastDays});
+  if (my !== todoSeq) return;
+  const today = new Date(); today.setHours(0,0,0,0);
+  let doneN = 0;
+  const P = tState.pastDays;
+  // 한 열(일정 또는 할 일)을 날짜 묶음별 둥근 카드로 그린다
+  const column = (kind) => {
+    let html = '', lastGrp = '', n = 0;
+    for (const t of res) {
+      if (t.kind !== kind || (t.done && tState.hide)) continue;
+      n++;
+      const d = new Date(t.due+'T00:00:00'); const diff = Math.round((d - today)/864e5);
+      const grp = diff<-P ? '지난 항목' : diff<0 ? (kind === 'task' ? `밀린 일 (지난 ${P}일)` : `지난 ${P}일`) : diff===0 ? '오늘' : diff===1 ? '내일' : diff<=7 ? '7일 이내' : '그 이후';
+      if (grp !== lastGrp) { html += (lastGrp ? '</div>' : '') + `<div class="grp${diff<0 ? ' dim' : ''}">${grp}</div><div class="group">`; lastGrp = grp; }
+      const cls = [diff<-P ? 'past' : diff<0 ? 'overdue' : diff===0 ? 'today' : diff<=2 ? 'soon' : '', t.done ? 'done' : ''].join(' ');
+      const other = kind === 'event' ? '할 일' : '일정';
+      html += `<div class="due ${cls}" data-id="${t.msg_id}" data-box="recv">
+        <label class="chkwrap" title="완료 표시"><input type="checkbox" class="tc" data-key="${esc(t.key)}" ${t.done?'checked':''}></label>
+        <div class="d">${t.due.slice(5).replace('-','/')} (${t.weekday})<small>${diff<0?(-diff)+'일 전':diff===0?'오늘':'D-'+diff}</small></div>
+        <div class="b"><div class="t">${t.unread ? NEW + ' ' : ''}${t.label ? esc(t.label) : sumHtml(t)} ${t.has_files?CLIP:''}${regBadge(t)}</div><div class="snip"><b>${esc(t.from)}</b> · ${esc(t.snippet)}</div></div>
+        <button class="mv" data-key="${esc(t.key)}" data-kind="${kind === 'event' ? 'task' : 'event'}" title="${other}(으)로 옮기기" aria-label="${other}(으)로 옮기기">${kind === 'event' ? '→' : '←'}</button></div>`;
+    }
+    if (lastGrp) html += '</div>';
+    return {html: html || `<div class="empty">기간 내 ${kind === 'event' ? '일정' : '할 일'}이 없습니다</div>`, n};
+  };
+  for (const t of res) if (t.done) doneN++;
+  const ev = column('event'), tk = column('task');
+  const bulkBtn = k => { const n = bulkTargets(res, k).length;
+    return `<button class="ghost bulk" data-kind="${k}" ${n ? '' : 'disabled'} title="${k === 'event' ? '구글 캘린더' : '구글 태스크'}에 아직 없는 ${n}건을 한 번에 등록합니다 (이미 있는 것은 건너뜀)">일괄 등록</button>`; };
+  $('#t-list').innerHTML = `<div class="tcols">
+    <div class="tcol"><div class="tcol-h">일정<span class="n">${ev.n}</span>${bulkBtn('event')}</div><div class="bulk-st" id="bulk-event" hidden></div>${ev.html}</div>
+    <div class="tcol"><div class="tcol-h">할 일<span class="n">${tk.n}</span>${bulkBtn('task')}</div><div class="bulk-st" id="bulk-task" hidden></div>${tk.html}</div></div>`;
+  $('#t-list').querySelectorAll('.bulk').forEach(b => b.onclick = () => bulkRegister(b, res));
+  $('#t-count').textContent = `${res.length}건 · 완료 ${doneN}`;
+  bindCards($('#t-list'));
+  $('#t-list').querySelectorAll('.mv').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const r = await fetch('/api/kind', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key: b.dataset.key, kind: b.dataset.kind})});
+    if (r.ok) loadTodos(); else notify('옮기지 못했습니다');
+  });
+  $('#t-list').querySelectorAll('input[data-key]').forEach(cb => {
+    cb.onclick = e => e.stopPropagation();
+    cb.parentElement.onclick = e => e.stopPropagation();
+    cb.onchange = async () => {
+      const row = cb.closest('.due'); row.classList.toggle('done', cb.checked);
+      const r = await fetch('/api/done', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({key: cb.dataset.key, done: cb.checked})});
+      if (!r.ok) { cb.checked = !cb.checked; row.classList.toggle('done', cb.checked); notify('저장하지 못했습니다'); return; }
+      doneN += cb.checked ? 1 : -1; $('#t-count').textContent = `${res.length}건 · 완료 ${doneN}`;
+      if (tState.hide && cb.checked) row.remove();
+    };
+  });
+}
+$('#t-days').querySelectorAll('button').forEach(b => b.onclick = () => {
+  $('#t-days').querySelectorAll('button').forEach(x => x.classList.toggle('on', x===b));
+  tState.days = +b.dataset.v; loadTodos();
+});
+$('#t-opts').querySelectorAll('button').forEach(b => b.onclick = () => {
+  tState[b.dataset.o] = !tState[b.dataset.o]; b.classList.toggle('on', tState[b.dataset.o]); loadTodos();
+});
+
+// 안 읽은 쪽지 수: 쿨메신저 DB를 1분마다 가볍게 확인 (쿨메신저에서 읽으면 줄어든다)
+let lastUnread = null;
+async function refreshUnread(){
+  try {
+    const {count} = await api('/api/unread');
+    const el = $('#unread-n'); el.hidden = !count; el.textContent = count > 99 ? '99+' : count;
+    // 수가 바뀌었고 메시지 탭을 보고 있으면 목록도 다시 그려 배지를 맞춘다
+    if (lastUnread !== null && count !== lastUnread && !$('#tab-search').hidden && !(dlg.open && dlg.dataset.mode === 'modal')) search();
+    lastUnread = count;
+  } catch {}
+}
+setInterval(refreshUnread, 60000);
+$('#unread-n').onclick = e => {
+  e.stopPropagation();
+  document.querySelector('nav button[data-tab=search]').click();
+  $('#s-unread').checked = true; search();
+};
+async function refreshMeta(){
+  refreshUnread();
+  const s = await api('/api/stats');
+  $('#last').textContent = `최근 수신 ${s.recv_range[1]?.slice(0,16)}`;
+}
+const reloadTab = () => ({search, todos: loadTodos, files: loadFiles, settings: loadSettings})[document.querySelector('nav button.on').dataset.tab]();
+// 요약 진행 상황 표시, 끝나면 현재 탭을 다시 그려 요약을 반영
+let sumTimer = null;
+async function watchSummary(){
+  clearTimeout(sumTimer);
+  const s = await api('/api/summary_status');
+  const el = $('#sumstat');
+  if (s.state === 'running') { el.textContent = s.pending ? `요약 중 ${s.done}/${s.pending}` : '요약 준비 중'; sumTimer = setTimeout(watchSummary, 2500); return; }
+  el.textContent = s.state === 'login' ? '⚠ 요약: Claude 로그인 필요' : s.state === 'error' ? '⚠ 요약 실패' : '';
+  el.title = s.message || '';
+  if (s.done) reloadTab();
+}
+$('#refresh').onclick = async () => {
+  const b = $('#refresh'); b.classList.add('spin'); b.textContent = '불러오는 중…';
+  try {
+    await refreshMeta();
+    await reloadTab();
+    await fetch('/api/summarize', {method: 'POST'});  // 새로 온 쪽지 요약
+    watchSummary();
+    b.textContent = '최신 상태';
+  } catch { b.textContent = '⚠ 실패'; }
+  setTimeout(() => { b.textContent = '업데이트'; b.classList.remove('spin'); }, 1200);
+};
+
+let fileSeq = 0;
+async function loadFiles(){
+  const q = $('#f-q').value.trim(); terms = q.split(/\s+/).filter(Boolean);
+  const my = ++fileSeq;
+  const res = await api('/api/files', {q, person: $('#f-person').value.trim(), since: $('#f-since').value, limit: 300});
+  if (my !== fileSeq) return;
+  $('#f-list').innerHTML = res.length ? `<table><thead><tr><th>날짜</th><th>사람</th><th>파일</th><th>크기</th><th>쪽지 요약</th></tr></thead><tbody>${
+    res.map(f => `<tr class="click" data-id="${f.msg_id}" data-box="${f.box}"><td style="white-space:nowrap">${esc(f.date.slice(0,10))}</td>
+      <td>${f.box==='recv'?'← ':'→ '}${esc(f.person)}</td><td>${hl(f.file)}<div class="path">${esc(f.origin_dir)}</div></td>
+      <td>${fmtSize(f.size)}</td><td>${f.summary ? hl(f.summary) : '<span class="fallback">요약 전</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">결과가 없습니다</div>';
+  bindCards($('#f-list'));
+}
+$('#f-go').onclick = loadFiles;
+['#f-q','#f-person'].forEach(s => $(s).addEventListener('keydown', e => e.key==='Enter' && loadFiles()));
+
+// ── 설정 탭: iOS 설정 화면처럼 묶음 리스트. 값은 bot\settings.json 에 저장되어 다음에 열 때도 유지된다
+const segHtml = (key, opts, cur) => `<div class="seg" data-set="${key}">${opts.map(([v, l]) =>
+  `<button data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+const swHtml = (key, on) => `<label class="sw"><input type="checkbox" data-set="${key}" ${on ? 'checked' : ''}><span></span></label>`;
+const row = (label, sub, ctl) => `<div class="srow"><div class="sl">${label}${sub ? `<small>${sub}</small>` : ''}</div><div class="sc">${ctl}</div></div>`;
+const sect = (title, rows, foot = '') => `<div class="grp">${title}</div><div class="group">${rows.join('')}</div>${foot ? `<p class="sfoot">${foot}</p>` : ''}`;
+
+async function saveSetting(key, val){
+  const r = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({[key]: val})});
+  if (r.ok) { SETTINGS = await r.json(); applySettings(false); }
+}
+function applySettings(first){
+  tState.days = SETTINGS.todo_days; tState.hide = SETTINGS.hide_done; tState.pastDays = SETTINGS.past_days;
+  $('#t-days').querySelectorAll('button').forEach(x => x.classList.toggle('on', +x.dataset.v === tState.days));
+  $('#t-opts').querySelector('[data-o=hide]').classList.toggle('on', tState.hide);
+  $('#t-opts').querySelector('[data-o=past]').title = `기본은 지난 ${tState.pastDays}일까지 표시, 켜면 그 이전도 모두 표시`;
+  if (first) {
+    setPeriod(SETTINGS.msg_days);
+  }
+}
+
+async function loadSettings(){
+  const p = await api('/api/settings'); SETTINGS = p.settings;
+  const s = p.settings, d = p.data, tk = p.tasks.state;
+  const sumState = {running: '요약 중', login: 'Claude 로그인 필요', error: '오류'}[p.summary.state] || '대기';
+  const taskCtl = tk === 'ready' ? `<span class="ok">연결됨</span><button class="ghost" id="tk-out">연결 해제</button>`
+    : tk === 'no_client' ? `<span class="muted">설정 파일 없음</span>`
+    : `<button class="ghost" id="tk-in">연결하기</button>`;
+  $('#st').innerHTML = '<div class="settings">' +
+    sect('화면', [
+      row('시작 화면', '대시보드를 열면 처음 보이는 탭', segHtml('start_tab', [['search','메시지'],['todos','할일']], s.start_tab)),
+      row('메시지 기본 기간', '메시지 탭을 열 때 기본으로 보는 기간', segHtml('msg_days', [[7,'1주'],[30,'1개월'],[90,'3개월'],[0,'전체']], s.msg_days)),
+      row('보낸 사람 서식 보기', '쪽지를 열 때 글자 색·굵기·크기·글꼴을 보낸 그대로 보여 줍니다', swHtml('rich_body', s.rich_body !== false)),
+    ]) +
+    sect('할일 탭', [
+      row('기본 기간', '앞으로 몇 일까지의 마감을 볼지', segHtml('todo_days', [[7,'1주'],[14,'2주'],[30,'1개월'],[60,'2개월']], s.todo_days)),
+      row('밀린 일 표시', '지난 마감을 며칠 전까지 보여줄지', segHtml('past_days', [[1,'1일'],[3,'3일'],[5,'5일'],[7,'7일']], s.past_days)),
+      row('완료 항목 숨기기', '', swHtml('hide_done', s.hide_done)),
+    ]) +
+    sect('답장', [
+      row('초안 자동 붙여넣기', '[답장하기] 때 쿨메신저 회신 창에 초안을 바로 붙여 넣습니다', swHtml('auto_paste', s.auto_paste)),
+    ], '보내기는 항상 쿨메신저에서 직접 누릅니다.') +
+    sect('AI 요약', [
+      row('새 쪽지 요약 모델', 'Haiku는 빠르고 가볍지만 요약 품질이 낮습니다', segHtml('summary_model', [['sonnet','Sonnet'],['haiku','Haiku']], s.summary_model)),
+      row('요약 상태', `${sumState} · 요약된 쪽지 ${d.summaries.toLocaleString()}개`, `<button class="ghost" id="sum-now">새 쪽지 요약</button>`),
+    ], '이미 만든 요약은 모델을 바꿔도 다시 만들지 않습니다.') +
+    sect('연결', [
+      row('Claude', p.claude_cli ? 'Claude Code로 요약·초안·일정 추출' : 'Claude Code CLI를 찾지 못했습니다', p.claude_cli ? '<span class="ok">사용 가능</span>' : '<span class="muted">없음</span>'),
+      row('구글 캘린더', 'Claude 계정에 연결된 캘린더로 등록', '<a class="ghost" href="https://calendar.google.com/" target="_blank" rel="noopener">열기</a>'),
+      row('구글 태스크', tk === 'no_client' ? 'bot\\TASKS_SETUP.md 안내대로 설정이 필요합니다' : '할 일 등록용', p.remote ? (tk === 'ready' ? '<span class="ok">연결됨</span>' : '<span class="muted">PC에서 연결</span>') : taskCtl),
+    ]) +
+    (p.remote ? '' : sect('휴대폰에서 보기', [
+      row('휴대폰 접속 허용', '같은 Wi-Fi에 있는 휴대폰 브라우저로 이 대시보드를 엽니다 (PC가 켜져 있을 때)', swHtml('mobile', s.mobile)),
+      ...(p.mobile.error ? [row('오류', esc(p.mobile.error), '')] : []),
+      ...(p.mobile.on ? [`<div class="srow qrrow"><div class="qr" id="qr"></div><div class="sl">
+          <div>휴대폰 카메라로 QR을 찍으면 바로 열립니다</div>
+          <small>한 번 접속한 휴대폰은 다음부터 아래 주소(키 없이)로 들어갈 수 있습니다.<br>${p.mobile.urls.map(u => esc(u.split('?')[0])).join('<br>')}</small>
+          <div class="qrbtns">${p.mobile.urls.length > 1 ? `<select id="qr-ip">${p.mobile.urls.map((u, i) => `<option value="${i}">${esc(u.split('/')[2])}</option>`).join('')}</select>` : ''}
+          <button class="ghost" id="mb-reset">접속 키 새로 만들기</button></div></div></div>`] : []),
+    ], '휴대폰은 학교 Wi-Fi(PC와 같은 학교망)에 연결된 상태에서 접속합니다. QR로 접속 키를 받은 기기만 들어올 수 있고, 같은 망의 다른 사람은 주소만으로 열 수 없습니다. 휴대폰을 잃어버리면 [접속 키 새로 만들기]를 눌러 주세요.')) +
+    (p.remote ? '' : sect('시스템', [
+      row('PC 시작 시 자동 실행', '켜 두면 부팅 후 바로 이 주소로 열 수 있습니다', swHtml('autostart', p.autostart)),
+      row('대시보드 주소', esc(p.url), `<button class="ghost" id="copy-url">복사</button>`),
+    ])) +
+    sect('데이터', [
+      row('받은 쪽지', `${esc(d.first_recv?.slice(0,10))} 부터`, `<span class="num">${d.received.toLocaleString()}</span>`),
+      row('보낸 쪽지', '', `<span class="num">${d.sent.toLocaleString()}</span>`),
+      row('마지막 수신', '', `<span class="num">${esc(d.last_recv?.slice(0,16))}</span>`),
+      row('완료 체크한 마감', '', `<span class="num">${d.done.toLocaleString()}</span>`),
+    ], '쪽지 DB는 읽기만 하며 수정하지 않습니다. 완료 체크·요약·설정은 bot 폴더에 따로 저장됩니다.') +
+    '</div>';
+
+  const st = $('#st');
+  st.querySelectorAll('.seg[data-set]').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = async () => {
+    sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    const key = sg.dataset.set, v = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v;
+    await saveSetting(key, v);
+    if (key === 'msg_days') applySettings(true);
+  }));
+  st.querySelectorAll('input[data-set]').forEach(cb => cb.onchange = async () => {
+    if (cb.dataset.set === 'autostart') {
+      const r = await fetch('/api/autostart', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({on: cb.checked})});
+      const j = await r.json(); if (!r.ok) { notify('바꾸지 못했습니다', j.error || ''); } cb.checked = !!j.autostart;
+    } else {
+      await saveSetting(cb.dataset.set, cb.checked);
+      if (cb.dataset.set === 'mobile') loadSettings();   // QR 표시/숨김
+    }
+  });
+  $('#sum-now').onclick = async () => { await fetch('/api/summarize', {method: 'POST'}); watchSummary(); setTimeout(loadSettings, 800); };
+  if ($('#copy-url')) $('#copy-url').onclick = async () => { await copyText(p.url); $('#copy-url').textContent = '복사됨'; };
+  if ($('#qr')) {
+    const draw = i => drawQr($('#qr'), p.mobile.urls[i] || '');
+    draw(0);
+    if ($('#qr-ip')) $('#qr-ip').onchange = e => draw(+e.target.value);
+    $('#mb-reset').onclick = async () => {
+      if (!await askConfirm('접속 키를 새로 만들까요?', {sub: '연결된 휴대폰은 QR로 다시 접속해야 합니다', ok: '새로 만들기', danger: true})) return;
+      await fetch('/api/mobile_reset', {method: 'POST'}); loadSettings();
+    };
+  }
+  if ($('#tk-in')) $('#tk-in').onclick = async () => { await fetch('/api/tasks_auth', {method:'POST'}); $('#tk-in').textContent = '브라우저에서 로그인 후 새로 고침'; };
+  if ($('#tk-out')) $('#tk-out').onclick = async () => { if (!await askConfirm('구글 태스크 연결을 해제할까요?', {ok: '해제', danger: true})) return; await fetch('/api/tasks_logout', {method:'POST'}); loadSettings(); };
+}
+
+let REMOTE = false;   // 휴대폰(네트워크)으로 접속한 화면인지
+// http 주소에서는 navigator.clipboard 가 막힐 수 있어 예전 방식으로도 복사한다
+async function copyText(s){
+  try { await navigator.clipboard.writeText(s); return true; } catch (e) {}
+  const t = document.createElement('textarea'); t.value = s; t.style.position = 'fixed'; t.style.opacity = '0';
+  document.body.append(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} t.remove(); return ok;
+}
+function loadScript(src){ return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); }); }
+async function drawQr(el, text){
+  if (!window.qrcode) await loadScript('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js').catch(() => {});
+  if (!window.qrcode) { el.textContent = 'QR을 그리지 못했습니다'; return; }
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  el.innerHTML = q.createSvgTag({cellSize: 4, margin: 2, scalable: true});
+}
+const dlg = $('#dlg');
+async function openMsg(id, box, inPane = false){
+  const m = await api('/api/msg', {id, box});
+  if (inPane && splitOn()) {
+    SEL = `${box}#${id}`;
+    $('#s-list').querySelectorAll('[data-id]').forEach(el => el.classList.toggle('sel', `${el.dataset.box}#${el.dataset.id}` === SEL));
+  }
+  $('#d-title').textContent = m.summary || firstLine(m.text) || '(내용 없음)';
+  const files = m.files.length ? '첨부파일\n' + m.files.map(f => `  · ${f.name} (${fmtSize(f.size)})\n    ${f.origin_dir}`).join('\n') : '';
+  const head = (box==='recv' ? '보낸 사람: '+m.from : '받는 사람: '+m.to.join(', ')) + '\n' + m.date;
+  const rich = m.html && SETTINGS.rich_body !== false;
+  const body = $('#d-body');
+  body.innerHTML = `<div class="mhead">${esc(head)}</div>`
+    + (rich ? `<div class="rich">${m.html}</div>` : `<div class="plain">${esc(m.text)}</div>`)
+    + (files ? `<div class="plain mfiles">${esc(files)}</div>` : '');
+  if (rich) fixColors(body.querySelector('.rich'));
+  markTerms(body);
+  // 답장 초안: 받은 쪽지에서만. 자료 제출용 / 질문용 두 버전 (Sonnet이 원문·이전 대화·내 말투 참고)
+  const btns = [$('#d-submit'), $('#d-question')], LABEL = {submit: '자료 제출 답장', question: '질문 답장'};
+  const dbox = $('#d-draftbox'), ta = $('#d-draft'), after = $('#d-after'), status = $('#d-status');
+  $('#d-reply').hidden = box !== 'recv'; after.hidden = true; dbox.hidden = true; ta.value = ''; $('#d-note').value = '';
+  btns.forEach(b => { b.textContent = LABEL[b.dataset.mode]; b.disabled = false; b.classList.remove('on'); });
+  btns.forEach(b => b.onclick = async () => {
+    btns.forEach(x => { x.disabled = true; x.classList.toggle('on', x === b); });
+    b.textContent = '작성 중… (10~20초)';
+    try {
+      const r = await fetch('/api/draft', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({id, box, mode: b.dataset.mode, note: $('#d-note').value})});
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || '실패');
+      ta.value = j.draft; dbox.hidden = false; after.hidden = false; status.textContent = '';
+      b.textContent = '다시 쓰기';
+    } catch (e) {
+      b.textContent = '⚠ ' + (String(e.message).includes('로그인') ? 'Claude 로그인 필요' : '실패 — 다시 시도');
+    }
+    btns.forEach(x => x.disabled = false);
+    btns.filter(x => x !== b).forEach(x => x.textContent = LABEL[x.dataset.mode]);
+  });
+  // 쿨메신저 메시지관리함을 열고 이 쪽지를 클릭한 상태로 만든다 (reply=true 면 [회신] 창까지)
+  const openCool = async (reply = false) => {
+    const r = await fetch('/api/open_cool', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id, box, reply})});
+    return r.json();
+  };
+  // [✓ 할 일] → 구글 태스크, [📅 일정] → 구글 캘린더. 각각 다른 기준으로 Sonnet이 후보를 뽑고,
+  // 여기서 확인·수정한 뒤 [등록]을 눌러야 들어간다
+  const cal = $('#d-cal'), cst = $('#c-status');
+  const KIND = {task: {btn: $('#d-taskbtn'), label: '할 일', busy: '찾는 중…', add: '태스크에 등록', ph: '할 일 (예: ○○ 작성·제출)'},
+                event: {btn: $('#d-calbtn'), label: '일정', busy: '찾는 중…', add: '캘린더에 등록', ph: '일정 이름'}};
+  let kind = 'event', calDesc = '', calSrc = '';
+  cal.hidden = true; cst.textContent = '';
+  Object.values(KIND).forEach(k => { k.btn.disabled = false; k.btn.textContent = k.label; k.btn.classList.remove('on'); });
+  const syncAllDay = () => { const a = $('#c-allday').checked || kind === 'task'; $('#c-start').hidden = a; $('#c-end').hidden = a; };
+  $('#c-allday').onchange = syncAllDay;
+  const showKind = () => {
+    const t = kind === 'task';
+    ['#c-allday-l', '#c-loc'].forEach(s => $(s).hidden = t);
+    $('#c-notes').hidden = !t;
+    $('#c-summary').placeholder = KIND[kind].ph;
+    $('#c-date').title = t ? '마감일' : '날짜';
+    $('#c-add').textContent = KIND[kind].add;
+    Object.entries(KIND).forEach(([n, k]) => k.btn.classList.toggle('on', n === kind && !cal.hidden));
+    syncAllDay();
+  };
+  Object.entries(KIND).forEach(([n, k]) => k.btn.onclick = async () => {
+    Object.values(KIND).forEach(x => x.btn.disabled = true); k.btn.textContent = k.busy;
+    try {
+      const r = await fetch('/api/event_suggest', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id, box, kind: n})});
+      const ev = await r.json();
+      if (!r.ok) throw new Error(ev.error || '실패');
+      kind = n;
+      $('#c-summary').value = ev.summary || ''; $('#c-date').value = ev.date || '';
+      $('#c-start').value = ev.start || ''; $('#c-end').value = ev.end || ''; $('#c-loc').value = ev.location || '';
+      $('#c-allday').checked = ev.all_day !== false && !ev.start;
+      $('#c-notes').value = ev.notes || '';
+      calDesc = ev.description || ''; calSrc = ev.source || '';
+      cst.textContent = ev.date ? '' : (n === 'task' ? '마감일이 없으면 비워 둬도 됩니다' : '날짜를 골라 주세요');
+      $('#c-add').disabled = false; cal.hidden = false; showKind();
+    } catch (e) { notify('뽑지 못했습니다', e.message); }
+    Object.values(KIND).forEach(x => { x.btn.disabled = false; }); k.btn.textContent = k.label;
+  });
+  $('#c-cancel').onclick = () => { cal.hidden = true; showKind(); };
+  const formEv = () => ({summary: $('#c-summary').value, date: $('#c-date').value,
+      all_day: kind === 'task' ? true : $('#c-allday').checked,
+      start: kind === 'task' ? '' : $('#c-start').value, end: kind === 'task' ? '' : $('#c-end').value,
+      location: kind === 'task' ? '' : $('#c-loc').value,
+      description: kind === 'task' ? ($('#c-notes').value.trim() + '\n\n' + calSrc).trim() : calDesc});
+  $('#c-add').onclick = () => kind === 'task' ? addTask() : addEvent();
+  // 구글 태스크: 처음엔 구글 로그인(한 번)이 필요하다
+  const addTask = async () => {
+    const b = $('#c-add'); b.disabled = true;
+    try {
+      const st = await api('/api/tasks_status');
+      if (st.state === 'no_client') { cst.textContent = '⚠ 태스크 연결 설정이 필요합니다 (bot\\TASKS_SETUP.md)'; b.disabled = false; return; }
+      if (st.state === 'waiting') { cst.textContent = '브라우저에서 구글 로그인을 마친 뒤 다시 눌러 주세요'; b.disabled = false; return; }
+      if (st.state === 'need_login') {
+        await fetch('/api/tasks_auth', {method: 'POST'});
+        cst.textContent = '브라우저에서 구글 로그인을 마친 뒤 다시 눌러 주세요'; b.disabled = false; return;
+      }
+      cst.textContent = '등록 중…';
+      const r = await fetch('/api/task_create', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({...formEv(), msg_id: id, box})});
+      const j = await r.json();
+      if (j.need_login) {   // 로그인 만료(테스트 모드 앱은 7일) → 로그인 창을 다시 띄운다
+        await fetch('/api/tasks_auth', {method: 'POST'});
+        cst.textContent = '로그인이 만료됐어요. 브라우저에서 구글 로그인 후 다시 눌러 주세요'; b.disabled = false; return;
+      }
+      if (!r.ok || !j.ok) throw new Error(j.error || '실패');
+      cst.innerHTML = `✓ 태스크에 등록됨 · <a href="${esc(j.link)}" target="_blank" rel="noopener">열기</a>`;
+    } catch (e) { cst.textContent = '⚠ ' + e.message; b.disabled = false; }
+  };
+  const addEvent = async () => {
+    const b = $('#c-add'); b.disabled = true; cst.textContent = '등록 중…';
+    const ev = formEv();
+    try {
+      const r = await fetch('/api/event_create', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({...ev, msg_id: id, box})});
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.error || '실패');
+      cst.innerHTML = '✓ 캘린더에 등록됨' + (j.link ? ` · <a href="${esc(j.link)}" target="_blank" rel="noopener">열기</a>` : '');
+    } catch (e) { cst.textContent = '⚠ ' + e.message; b.disabled = false; }
+  };
+  $('#d-incool').onclick = async () => {
+    const b = $('#d-incool'); b.textContent = '여는 중…';
+    const j = await openCool().catch(e => ({ok: false, error: String(e)}));
+    b.textContent = !j.ok ? '⚠ 못 열음' : j.found ? '✓ 열림' : '관리함만 열림';
+    if (j.ok && !j.found && j.note) b.title = j.note;
+    if (j.found) setTimeout(refreshUnread, 1500);   // 쿨메신저에서 열린 쪽지는 읽음으로 바뀐다
+    setTimeout(() => b.textContent = '쿨메신저에서 보기', 2500);
+  };
+  // 휴대폰에서는 PC 쿨메신저를 조작하지 않는다: 보기 버튼은 숨기고, 답장은 복사만
+  $('#d-incool').hidden = REMOTE;
+  $('#d-opencool').textContent = REMOTE ? '복사' : '답장하기';
+  if (REMOTE) $('#d-opencool').onclick = async () => {
+    status.textContent = (await copyText(ta.value)) ? '복사됨 · 쿨메신저 앱에서 붙여 넣으세요' : '복사하지 못했습니다. 길게 눌러 직접 복사해 주세요';
+  };
+  else $('#d-opencool').onclick = async () => {
+    await copyText(ta.value);
+    status.textContent = '';
+    const j = await openCool(true).catch(e => ({ok: false, error: String(e)}));
+    if (j.found) setTimeout(refreshUnread, 1500);
+    // 성공하면 아무 문구도 띄우지 않고, 실패했을 때만 알린다
+    status.textContent = !j.ok ? '쿨메신저를 못 띄움: ' + (j.error || '')
+      : !j.found ? (j.note || '목록에서 쪽지를 찾지 못했습니다')
+      : j.pasted ? '' : '회신 창에 Ctrl+V 로 붙여 넣어 주세요';
+  };
+  showDlg(inPane);
+}
+dlg.addEventListener('close', () => {
+  if (!$('#tab-todos').hidden) loadTodos();   // 쪽지 창에서 등록했으면 ✓ 표시가 바로 보이게
+  if (dlg.dataset.mode === 'pane') { SEL = ''; $('#s-list').querySelectorAll('.card.sel').forEach(el => el.classList.remove('sel')); }
+});
+
+(async () => {
+  const lite = await api('/api/settings', {lite: 1});
+  SETTINGS = lite.settings; REMOTE = !!lite.remote;
+  applySettings(true);
+  setBox('recv');
+  refreshMeta();
+  // 시작 화면 (기본: 메시지)
+  document.querySelector(`nav button[data-tab=${SETTINGS.start_tab || 'search'}]`).click();
+  watchSummary();
+})();
+</script>
+</body>
+</html>
