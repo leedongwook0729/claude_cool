@@ -120,9 +120,15 @@ mark{background:rgba(255,204,0,.35);color:inherit;border-radius:3px;padding:0 1p
 .due.soon .d small{color:var(--warn);font-weight:600}
 .due.overdue .d small{color:var(--danger)}
 .due.past{opacity:.5}
-.sin{width:220px;max-width:46vw;text-align:right;padding:6px 10px}
-select.sin{text-align:left}
+/* 설정: iOS처럼 값은 오른쪽에 테두리 없이, 누르면 입력칸이 드러난다 */
+.sin{width:240px;max-width:46vw;text-align:right;padding:5px 8px;margin:-5px -8px -5px 0;background:transparent;color:var(--muted)}
+.sin:hover{background:var(--fill-2)}
+.sin:focus{color:var(--text)}
+select.sin{text-align:left;margin:0;background:var(--fill-2);color:var(--text);cursor:pointer}
 .warn-t{color:var(--danger)}
+.sc .muted{font-size:13px;color:var(--muted)}
+.sl small.clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.settings{padding-bottom:48px}
 /* 마감 탭: 왼쪽 일정 / 오른쪽 할 일 */
 main:has(#tab-todos:not([hidden])){max-width:1280px}
 .tcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
@@ -277,7 +283,9 @@ a.ghost{text-decoration:none;display:inline-block}
 .sw input:checked+span{background:#34c759}
 .sw input:checked+span::after{transform:translateX(20px)}
 .sw input:focus-visible+span{box-shadow:0 0 0 4px var(--ring)}
-@media (max-width:640px){.srow{flex-wrap:wrap;gap:8px}.sc{width:100%;justify-content:flex-end}}
+@media (max-width:640px){.srow{flex-wrap:wrap;gap:8px}.sc{width:100%;justify-content:flex-end}
+  .srow:has(.sin[data-txt]),.srow:has(.sw){flex-wrap:nowrap}.srow:has(.sin[data-txt]) .sc,.srow:has(.sw) .sc{width:auto}
+  .sin[data-txt]{width:150px}}
 
 /* 일정·할 일 등록 칸 */
 #d-cal{justify-content:flex-start;background:var(--panel-2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -776,8 +784,10 @@ async function loadSettings(){
   const s = p.settings, d = p.data, tk = p.tasks.state;
   const sumState = {running: '요약 중', login: 'Claude 로그인 필요', error: '오류'}[p.summary.state] || '대기';
   const taskCtl = tk === 'ready' ? `<span class="ok">연결됨</span><button class="ghost" id="tk-out">연결 해제</button>`
-    : tk === 'no_client' ? `<span class="muted">클라이언트 파일 먼저</span>`
+    : tk === 'no_client' ? `<span class="muted">클라이언트 필요</span>`
+    : tk === 'waiting' ? `<span class="muted">브라우저에서 로그인 중…</span>`
     : `<button class="ghost" id="tk-in">로그인</button>`;
+  const rowc = (label, sub, ctl) => row(label, sub, ctl).replace('<small>', '<small class="clip">');
   const txt = (key, ph) => `<input class="sin" data-txt="${key}" value="${esc(s[key] || '')}" placeholder="${ph}" maxlength="40">`;
   const mb = n => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + 'MB';
   const dbSel = `<select id="db-sel" class="sin"><option value="">자동 (가장 큰 파일)</option>${p.db_candidates.map(c =>
@@ -787,19 +797,18 @@ async function loadSettings(){
       row('이름', '', txt('my_name', '홍길동')),
       row('학교', '', txt('my_school', '○○고')),
       row('맡은 일', '담임 학반·업무 등', txt('my_role', '3-12 담임')),
-    ], `요약·답장 초안·일정 추출 때 Claude에게 <b id="me-desc">${esc(p.me)}</b>(으)로 소개됩니다. 답장 말투는 내가 보낸 쪽지에서 배웁니다.`) +
+    ], `요약·답장 초안·일정 추출 때 Claude에게 <b id="me-desc">${esc(p.me)}</b>으로 소개됩니다. 답장 말투는 내가 보낸 쪽지에서 배웁니다.`) +
     sect('쿨메신저', [
-      row('쪽지 DB', p.db_error ? `<span class="warn-t">${esc(p.db_error)}</span>` : esc(d?.db || ''), dbSel),
-    ], 'PC 쿨메신저에 로그인한 계정의 쪽지 파일(Memo 폴더의 .udb)입니다. 쿨메신저 원본은 읽기만 합니다.') +
-    sect('Claude 계정', [
-      row('로그인', '<span id="cl-sub">확인 중…</span>', '<span id="cl-ctl"></span>'),
-      row('구글 캘린더 커넥터', '<span id="cal-sub">일정 등록에 씁니다</span>',
-        '<button class="ghost" id="cal-chk">연결 확인</button><a class="ghost" href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">연결하기</a>'),
-    ], '요약·초안·분류는 이 PC의 Claude 계정(Pro 이상)으로 만듭니다. 구글 캘린더는 claude.ai → 설정 → 커넥터에서 Google Calendar를 연결하면 그 구글 계정으로 등록됩니다.') +
+      rowc('쪽지 DB', p.db_error ? `<span class="warn-t">${esc(p.db_error)}</span>` : `<span title="${esc(d?.db || '')}">${esc(d?.db || '')}</span>`, dbSel),
+    ], '쿨메신저에 로그인한 계정의 쪽지 파일입니다. 원본은 읽기만 하고 고치지 않습니다.') +
+    sect('Claude', [
+      row('계정', '<span id="cl-sub">확인 중…</span>', '<span class="sc" id="cl-ctl"></span>'),
+      row('구글 캘린더', '<span id="cal-sub">Claude 계정에 연결한 캘린더로 일정을 등록합니다</span>', '<span class="sc" id="cal-ctl"><span class="muted">확인 중…</span></span>'),
+    ], '요약·답장 초안·분류에 이 PC의 Claude 계정(Pro 이상)을 씁니다. 구글 캘린더는 claude.ai 설정 → 커넥터에서 연결합니다.') +
     sect('구글 태스크', [
-      row('OAuth 클라이언트', tk === 'no_client' ? '구글 클라우드 콘솔에서 만든 “데스크톱 앱” JSON 파일' : '<span class="ok">등록됨</span>',
-        `<input type="file" id="gc-file" accept=".json,application/json" hidden><button class="ghost" id="gc-up">${tk === 'no_client' ? '파일 올리기' : '바꾸기'}</button>`),
-      row('구글 계정', '할 일 등록에 쓸 구글 계정으로 로그인', taskCtl),
+      row('OAuth 클라이언트', '구글 클라우드에서 만든 ‘데스크톱 앱’ 클라이언트(JSON)',
+        `${tk === 'no_client' ? '' : '<span class="ok">등록됨</span>'}<input type="file" id="gc-file" accept=".json,application/json" hidden><button class="ghost" id="gc-up">${tk === 'no_client' ? '파일 올리기' : '바꾸기'}</button>`),
+      row('구글 계정', '할 일을 넣을 구글 계정', taskCtl),
     ], '만드는 방법은 bot 폴더의 TASKS_SETUP.md에 있습니다. 클라이언트를 바꾸면 다시 로그인해야 합니다.') +
     sect('화면', [
       row('시작 화면', '대시보드를 열면 처음 보이는 탭', segHtml('start_tab', [['search','메시지'],['todos','할일']], s.start_tab)),
@@ -823,7 +832,7 @@ async function loadSettings(){
       row('대시보드 주소', esc(p.url), `<button class="ghost" id="copy-url">복사</button>`),
     ]) +
     (d ? sect('데이터', [
-      row('받은 쪽지', `${esc(d.first_recv?.slice(0,10))} 부터`, `<span class="num">${d.received.toLocaleString()}</span>`),
+      row('받은 쪽지', `${esc(d.first_recv?.slice(0,10))}부터`, `<span class="num">${d.received.toLocaleString()}</span>`),
       row('보낸 쪽지', '', `<span class="num">${d.sent.toLocaleString()}</span>`),
       row('마지막 수신', '', `<span class="num">${esc(d.last_recv?.slice(0,16))}</span>`),
       row('완료 체크한 마감', '', `<span class="num">${d.done.toLocaleString()}</span>`),
@@ -858,9 +867,25 @@ async function loadSettings(){
     if (!r.ok) { notify('바꾸지 못했습니다', (await r.json()).error || ''); }
     loadSettings();
   };
-  $('#sum-now').onclick = async () => { await fetch('/api/summarize', {method: 'POST'}); watchSummary(); setTimeout(loadSettings, 800); };
-  $('#copy-url').onclick = async () => { await copyText(p.url); $('#copy-url').textContent = '복사됨'; };
-  if ($('#tk-in')) $('#tk-in').onclick = async () => { await fetch('/api/tasks_auth', {method:'POST'}); $('#tk-in').textContent = '브라우저에서 로그인 후 새로 고침'; };
+  $('#sum-now').onclick = async () => {
+    $('#sum-now').classList.add('spin'); $('#sum-now').textContent = '요약 시작…';
+    await fetch('/api/summarize', {method: 'POST'}); watchSummary(); setTimeout(loadSettings, 1200);
+  };
+  $('#copy-url').onclick = async () => {
+    await copyText(p.url); $('#copy-url').textContent = '복사됨';
+    setTimeout(() => { if ($('#copy-url')) $('#copy-url').textContent = '복사'; }, 1500);
+  };
+  // 구글 태스크 로그인: 브라우저에서 끝나면 저절로 '연결됨'으로 바뀐다 (최대 3분 기다림)
+  if ($('#tk-in')) $('#tk-in').onclick = async () => {
+    await fetch('/api/tasks_auth', {method:'POST'});
+    $('#tk-in').outerHTML = '<span class="muted">브라우저에서 로그인 중…</span>';
+    for (let i = 0; i < 90; i++) {
+      await new Promise(r => setTimeout(r, 2000));
+      if (!$('#tab-settings') || $('#tab-settings').hidden) return;
+      const st2 = await api('/api/tasks_status').catch(() => ({}));
+      if (st2.state !== 'waiting') { loadSettings(); return; }
+    }
+  };
   if ($('#tk-out')) $('#tk-out').onclick = async () => { if (!await askConfirm('구글 태스크 연결을 해제할까요?', {ok: '해제', danger: true})) return; await fetch('/api/tasks_logout', {method:'POST'}); loadSettings(); };
   $('#gc-up').onclick = () => $('#gc-file').click();
   $('#gc-file').onchange = async e => {
@@ -877,7 +902,9 @@ async function loadSettings(){
       $('#cl-ctl').innerHTML = '<a class="ghost" href="https://claude.ai/download" target="_blank" rel="noopener">설치</a>';
       return;
     }
-    $('#cl-sub').innerHTML = c.logged_in ? `${esc(c.account)}${c.plan ? ' · ' + esc(c.plan) : ''}` : '<span class="warn-t">로그인이 필요합니다</span>';
+    const PLAN = {pro: 'Pro', max: 'Max', team: 'Team', enterprise: 'Enterprise', free: 'Free'};
+    const plan = PLAN[(c.plan || '').toLowerCase()] || '';
+    $('#cl-sub').innerHTML = c.logged_in ? `${esc(c.account)}${plan ? ' · ' + plan : ''}` : '<span class="warn-t">로그인이 필요합니다</span>';
     $('#cl-ctl').innerHTML = `${c.logged_in ? '<span class="ok">연결됨</span>' : ''}<button class="ghost" id="cl-in">${c.logged_in ? '계정 바꾸기' : '로그인'}</button>`;
     $('#cl-in').onclick = async () => {
       if (c.logged_in && !await askConfirm('다른 Claude 계정으로 로그인할까요?', {sub: '이 PC의 Claude Code 로그인도 함께 바뀝니다', ok: '계정 바꾸기'})) return;
@@ -888,18 +915,22 @@ async function loadSettings(){
     };
   };
   api('/api/claude_status').then(drawClaude).catch(() => {});
-  $('#cal-chk').onclick = async () => {
-    const b = $('#cal-chk'); b.classList.add('spin'); b.textContent = '확인 중…';
-    try {
-      const c = await api('/api/claude_status', {calendar: 1});
-      $('#cal-sub').innerHTML = {connected: '<span class="ok">연결됨</span> — 일정 등록에 씁니다',
-        missing: '<span class="warn-t">연결 안 됨 — [연결하기]에서 Google Calendar를 연결하세요</span>',
-        error: '<span class="warn-t">연결에 문제가 있습니다 — [연결하기]에서 다시 연결하세요</span>'}[c.calendar]
-        || '<span class="warn-t">먼저 Claude에 로그인하세요</span>';
-    } finally { b.classList.remove('spin'); b.textContent = '연결 확인'; }
+  // 구글 캘린더 커넥터: 확인에 5~15초 걸려서 페이지당 한 번만 자동 확인하고 결과를 기억한다
+  const CONNECT = '<a class="ghost" href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">연결하기</a>';
+  const drawCal = c => {
+    if (!$('#cal-ctl')) return;
+    const st3 = c && c.calendar;
+    $('#cal-ctl').innerHTML = st3 === 'connected' ? '<span class="ok">연결됨</span><button class="ghost" id="cal-re">다시 확인</button>'
+      : st3 === 'missing' ? `<span class="warn-t">연결 안 됨</span>${CONNECT}<button class="ghost" id="cal-re">다시 확인</button>`
+      : st3 === 'error' ? `<span class="warn-t">연결 오류</span>${CONNECT}<button class="ghost" id="cal-re">다시 확인</button>`
+      : '<span class="muted">Claude 로그인 후 확인</span><button class="ghost" id="cal-re">다시 확인</button>';
+    $('#cal-re').onclick = () => { CAL_STATUS = null; $('#cal-ctl').innerHTML = '<span class="muted">확인 중… (10초쯤)</span>'; checkCal(); };
   };
+  const checkCal = () => (CAL_STATUS ||= api('/api/claude_status', {calendar: 1}).catch(() => ({}))).then(drawCal);
+  checkCal();
 }
 
+let CAL_STATUS = null;   // 구글 캘린더 커넥터 확인 결과(Promise) — 페이지를 새로 열 때까지 기억
 // http 주소에서는 navigator.clipboard 가 막힐 수 있어 예전 방식으로도 복사한다
 async function copyText(s){
   try { await navigator.clipboard.writeText(s); return true; } catch (e) {}
