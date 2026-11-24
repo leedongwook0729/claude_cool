@@ -536,6 +536,7 @@ const WIDE = matchMedia('(min-width: 1100px)');
 const splitOn = () => WIDE.matches && !$('#tab-search').hidden;
 function updateSplit(){
   document.body.classList.toggle('splitmode', splitOn());
+  fitPane();
   // 팝업 ↔ 오른쪽 칸 전환 시 열려 있던 것은 닫는다 (좁아지면 팝업으로 남지 않게)
   if (dlg.dataset.mode === 'pane' && !splitOn()) { dlg.close(); document.body.append(dlg); }
 }
@@ -546,6 +547,7 @@ function showDlg(inPane){
     dlg.dataset.mode = 'pane';
     if (!dlg.open) dlg.show();
     $('#d-body').scrollTop = 0;
+    fitPane();
   } else {
     if (dlg.open) dlg.close();
     if (dlg.parentElement !== document.body) document.body.append(dlg);
@@ -554,6 +556,18 @@ function showDlg(inPane){
   }
 }
 WIDE.addEventListener('change', updateSplit);
+// 오른쪽 칸은 지금 보이는 화면 높이에 딱 맞춘다 (스크롤 전에도 아래 답장 버튼까지 보이게)
+let fitRaf = 0;
+function fitPane(){
+  fitRaf = 0;
+  const p = $('#s-pane');
+  if (!document.body.classList.contains('splitmode')) { p.style.height = ''; return; }
+  const top = Math.max(p.getBoundingClientRect().top, 0);
+  p.style.height = Math.max(320, innerHeight - top - 16) + 'px';
+}
+const queueFit = () => { if (!fitRaf) fitRaf = requestAnimationFrame(fitPane); };
+addEventListener('scroll', queueFit, {passive: true});
+addEventListener('resize', fitPane);
 
 let searchSeq = 0;
 async function search(){
