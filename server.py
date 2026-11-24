@@ -13,6 +13,11 @@ from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import coolmsg  # noqa: E402
+import localfiles  # noqa: E402
+
+
+def _dl_override() -> str:
+    return coolmsg.load_settings().get('download_dir') or ''
 
 HOST, PORT = '127.0.0.1', int(os.environ.get('COOLMSG_PORT', '8765'))
 INDEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web', 'index.html')
@@ -69,6 +74,7 @@ def settings_payload():
         'db_candidates': [{'path': p, 'name': os.path.basename(p), 'size': os.path.getsize(p)}
                           for p in coolmsg.db_candidates()],
         'me': coolmsg.me_desc(),
+        'download': localfiles.folder_info(_dl_override()),
         'url': f'http://{HOST}:{PORT}/',
     }
 
@@ -138,9 +144,15 @@ class Handler(BaseHTTPRequestHandler):
                     r = con.execute(f"SELECT MessageBody FROM {'tbl_recv' if box == 'recv' else 'tbl_send'} "
                                     "WHERE MessageKey=?", (res['id'],)).fetchone()
                     res['html'] = coolmsg.body_html(r[0]) if r else ''
+                    for f in res['files']:   # 이 PC에 받아 둔 파일이 있는지 (경로는 보내지 않고 있음/없음만)
+                        f['local'] = bool(localfiles.locate(f, box, _dl_override(), verify=False))
             elif u.path == '/api/files':
                 res = coolmsg.find_files(con, q.get('q'), q.get('person'), q.get('since'),
                                          _int(q.get('limit'), 200))
+                ov = _dl_override()
+                for f in res:
+                    f['local'] = bool(localfiles.locate({'name': f['file'], 'size': f['size'],
+                                                         'origin_dir': f['origin_dir']}, f['box'], ov, verify=False))
             elif u.path == '/api/todos':
                 res = coolmsg.todos(con, _int(q.get('lookback'), 21), _int(q.get('days'), 30),
                                     q.get('past') == '1', _int(q.get('past_days'), 3))
@@ -163,6 +175,39 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if not self._same_origin():
             return self._send(403, '{"error":"forbidden"}', 'application/json')
+        if u.path == '/api/open_file':   # 첨부파일 열기 / 폴더에서 보기 (그 쪽지의 첨부로 찾은 파일만)
+            try:
+                body = self._json()
+                box = 'send' if body.get('box') == 'send' else 'recv'
+                with LOCK:
+                    con = coolmsg.connect()
+                try:
+                    m = coolmsg.get_message(con, int(body.get('id') or 0), box)
+                finally:
+                    con.close()
+                files = (m or {}).get('files') or []
+                i = int(body.get('idx', -1))
+                if not 0 <= i < len(files):
+                    return self._ok({'ok': False, 'error': '첨부파일을 찾지 못했습니다'})
+                p = localfiles.locate(files[i], box, _dl_override())
+                if not p:
+                    return self._ok({'ok': False, 'error': '이 PC에서 파일을 찾지 못했습니다. 쿨메신저에서 먼저 받아 주세요'})
+                localfiles.open_path(p, reveal=bool(body.get('reveal')))
+                return self._ok({'ok': True})
+            except Exception as e:  # noqa: BLE001
+                return self._ok({'ok': False, 'error': str(e)})
+        if u.path == '/api/pick_download_dir':   # 폴더 고르기 창 → 설정에 저장 (auto=true 면 자동으로 되돌림)
+            try:
+                body = self._json()
+                if body.get('auto'):
+                    coolmsg.save_settings({'download_dir': ''})
+                else:
+                    p = localfiles.pick_folder(localfiles.download_dir(_dl_override()))
+                    if p:
+                        coolmsg.save_settings({'download_dir': p})
+                return self._ok(localfiles.folder_info(_dl_override()))
+            except Exception as e:  # noqa: BLE001
+                return self._ok({'error': str(e)}, 400)
         if u.path in ('/api/claude_login', '/api/google_client'):
             try:
                 if u.path == '/api/claude_login':

@@ -197,7 +197,17 @@ body.splitmode .card .snip{-webkit-line-clamp:1}
 .dlg-b{padding:4px 20px 18px;overflow:auto;line-height:1.65}
 .dlg-b .mhead,.dlg-b .plain{white-space:pre-wrap}
 .dlg-b .mhead{color:var(--muted);font-size:13px;margin-bottom:14px}
-.dlg-b .mfiles{margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
+.dlg-b .mfiles{margin-top:18px;padding-top:12px;border-top:1px solid var(--line);white-space:normal}
+.mf-h{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px}
+.mf{display:flex;align-items:center;gap:10px;padding:7px 0}
+.mf+.mf{border-top:1px solid var(--line)}
+.mf-n{flex:1;min-width:0;font-size:13.5px;display:flex;align-items:baseline;gap:6px}
+.mf-n span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.mf-n small{flex:none;color:var(--muted);font-size:12px}
+.mf-a,.fact{display:flex;gap:6px;flex:none;align-items:center}
+.ghost.sm{font-size:12px;padding:4px 11px}
+.ghost.dim{color:var(--muted)}
+.fnone{font-size:12px;color:var(--muted);white-space:nowrap}
 /* 보낸 사람 서식: 글꼴 크기·색·굵기는 쪽지에 적힌 대로, 나머지는 화면에 맞춘다 */
 .rich{line-height:1.6;overflow-wrap:anywhere}
 .rich p{margin:0}
@@ -360,7 +370,7 @@ a.ghost{text-decoration:none;display:inline-block}
       <input type="date" id="f-since" title="시작일">
       <button class="btn" id="f-go">찾기</button>
     </div>
-    <p class="hint" style="margin:0 0 10px">DB에는 파일 내용이 아니라 <b>파일명·크기·보낸 사람 PC의 원래 경로</b>만 기록됩니다. 파일 자체는 쿨메신저에서 해당 쪽지를 열어 받아야 합니다.</p>
+    <p class="hint" style="margin:0 0 10px">쿨메신저에서 받아 둔 파일은 <b>[열기]·[폴더]</b>로 바로 엽니다(첨부파일 폴더에서 이름·크기로 찾음). 아직 안 받은 파일은 <b>[쿨메신저에서 받기]</b>로 그 쪽지를 열어 받으세요.</p>
     <div id="f-list"></div>
   </section>
 
@@ -749,11 +759,36 @@ async function loadFiles(){
   const my = ++fileSeq;
   const res = await api('/api/files', {q, person: $('#f-person').value.trim(), since: $('#f-since').value, limit: 300});
   if (my !== fileSeq) return;
-  $('#f-list').innerHTML = res.length ? `<table><thead><tr><th>날짜</th><th>사람</th><th>파일</th><th>크기</th><th>쪽지 요약</th></tr></thead><tbody>${
+  $('#f-list').innerHTML = res.length ? `<table><thead><tr><th>날짜</th><th>사람</th><th>파일</th><th>크기</th><th>쪽지 요약</th><th></th></tr></thead><tbody>${
     res.map(f => `<tr class="click" data-id="${f.msg_id}" data-box="${f.box}"><td style="white-space:nowrap">${esc(f.date.slice(0,10))}</td>
       <td>${f.box==='recv'?'← ':'→ '}${esc(f.person)}</td><td>${hl(f.file)}<div class="path">${esc(f.origin_dir)}</div></td>
-      <td>${fmtSize(f.size)}</td><td>${f.summary ? hl(f.summary) : '<span class="fallback">요약 전</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">결과가 없습니다</div>';
+      <td>${fmtSize(f.size)}</td><td>${f.summary ? hl(f.summary) : '<span class="fallback">요약 전</span>'}</td>
+      <td><div class="fact">${fileActs(f.msg_id, f.box, f.idx, f.local)}</div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">결과가 없습니다</div>';
   bindCards($('#f-list'));
+  bindFileActs($('#f-list'));
+}
+// 첨부파일: 이 PC에 받아 둔 파일이면 [열기]·[폴더], 아니면 쿨메신저에서 그 쪽지를 열어 받게 한다
+function fileActs(id, box, idx, local){
+  const a = `data-id="${id}" data-box="${box}" data-idx="${idx}"`;
+  return local ? `<button class="ghost sm" data-fopen ${a}>열기</button><button class="ghost sm" data-freveal ${a} title="파일이 있는 폴더를 엽니다">폴더</button>`
+    : box === 'recv' ? `<button class="ghost sm dim" data-fget ${a} title="쿨메신저 메시지관리함에서 이 쪽지를 열어 파일을 받습니다">쿨메신저에서 받기</button>`
+    : '<span class="fnone">이 PC에 없음</span>';
+}
+function bindFileActs(root){
+  root.querySelectorAll('[data-fopen],[data-freveal]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const r = await fetch('/api/open_file', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id: +b.dataset.id, box: b.dataset.box, idx: +b.dataset.idx, reveal: 'freveal' in b.dataset})});
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) notify('파일을 열지 못했습니다', j.error || '');
+  });
+  root.querySelectorAll('[data-fget]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    b.textContent = '여는 중…';
+    const j = await fetch('/api/open_cool', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id: +b.dataset.id, box: 'recv'})}).then(r => r.json()).catch(() => ({}));
+    b.textContent = j.found ? '쿨메신저에서 받은 뒤 새로 고침' : '쿨메신저에서 받기';
+  });
 }
 $('#f-go').onclick = loadFiles;
 ['#f-q','#f-person'].forEach(s => $(s).addEventListener('keydown', e => e.key==='Enter' && loadFiles()));
@@ -800,7 +835,10 @@ async function loadSettings(){
     ], `요약·답장 초안·일정 추출 때 Claude에게 <b id="me-desc">${esc(p.me)}</b>으로 소개됩니다. 답장 말투는 내가 보낸 쪽지에서 배웁니다.`) +
     sect('쿨메신저', [
       rowc('쪽지 DB', p.db_error ? `<span class="warn-t">${esc(p.db_error)}</span>` : `<span title="${esc(d?.db || '')}">${esc(d?.db || '')}</span>`, dbSel),
-    ], '쿨메신저에 로그인한 계정의 쪽지 파일입니다. 원본은 읽기만 하고 고치지 않습니다.') +
+      rowc('첨부파일 폴더', p.download.dir ? `<span title="${esc(p.download.dir)}">${esc(p.download.dir)}</span>`
+          : '<span class="warn-t">찾지 못했습니다 — [폴더 고르기]로 지정하세요</span>',
+        `${s.download_dir ? '<button class="ghost" id="dl-auto" title="쿨메신저 설정의 폴더로 되돌립니다">자동</button>' : '<span class="muted">자동</span>'}<button class="ghost" id="dl-pick">폴더 고르기</button>`),
+    ], `쪽지 DB는 읽기만 하고 고치지 않습니다. 첨부파일 폴더는 쿨메신저에 설정된 파일 받는 폴더를 자동으로 찾아 씁니다${p.download.dir ? ` · 파일 ${p.download.files.toLocaleString()}개` : ''}.`) +
     sect('Claude', [
       row('계정', '<span id="cl-sub">확인 중…</span>', '<span class="sc" id="cl-ctl"></span>'),
       row('구글 캘린더', '<span id="cal-sub">Claude 계정에 연결한 캘린더로 일정을 등록합니다</span>', '<span class="sc" id="cal-ctl"><span class="muted">확인 중…</span></span>'),
@@ -862,6 +900,15 @@ async function loadSettings(){
       const p2 = await api('/api/settings'); $('#me-desc').textContent = p2.me;
     };
   });
+  const pickDl = async auto => {
+    const b = $('#dl-pick'); b.classList.add('spin'); b.textContent = auto ? '되돌리는 중…' : '창에서 고르세요…';
+    const j = await fetch('/api/pick_download_dir', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({auto})}).then(r => r.json()).catch(() => ({error: '실패'}));
+    if (j.error) notify('바꾸지 못했습니다', j.error);
+    loadSettings();
+  };
+  $('#dl-pick').onclick = () => pickDl(false);
+  if ($('#dl-auto')) $('#dl-auto').onclick = () => pickDl(true);
   $('#db-sel').onchange = async e => {
     const r = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({db_path: e.target.value})});
     if (!r.ok) { notify('바꾸지 못했습니다', (await r.json()).error || ''); }
@@ -945,13 +992,16 @@ async function openMsg(id, box, inPane = false){
     $('#s-list').querySelectorAll('[data-id]').forEach(el => el.classList.toggle('sel', `${el.dataset.box}#${el.dataset.id}` === SEL));
   }
   $('#d-title').textContent = m.summary || firstLine(m.text) || '(내용 없음)';
-  const files = m.files.length ? '첨부파일\n' + m.files.map(f => `  · ${f.name} (${fmtSize(f.size)})\n    ${f.origin_dir}`).join('\n') : '';
+  const files = m.files.length ? `<div class="mfiles"><div class="mf-h">첨부파일 ${m.files.length}</div>${m.files.map((f, i) =>
+    `<div class="mf"><div class="mf-n">${CLIP} <span>${esc(f.name)}</span><small>${fmtSize(f.size)}${f.local ? '' : ' · 안 받음'}</small></div>
+      <div class="mf-a">${fileActs(id, box, i, f.local)}</div></div>`).join('')}</div>` : '';
   const head = (box==='recv' ? '보낸 사람: '+m.from : '받는 사람: '+m.to.join(', ')) + '\n' + m.date;
   const rich = m.html && SETTINGS.rich_body !== false;
   const body = $('#d-body');
   body.innerHTML = `<div class="mhead">${esc(head)}</div>`
     + (rich ? `<div class="rich">${m.html}</div>` : `<div class="plain">${esc(m.text)}</div>`)
-    + (files ? `<div class="plain mfiles">${esc(files)}</div>` : '');
+    + files;
+  bindFileActs(body);
   if (rich) fixColors(body.querySelector('.rich'));
   markTerms(body);
   // 답장 초안: 받은 쪽지에서만. 자료 제출용 / 질문용 두 버전 (Sonnet이 원문·이전 대화·내 말투 참고)

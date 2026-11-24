@@ -403,11 +403,11 @@ def find_files(con, q=None, person=None, since=None, limit=50):
     out = []
     terms = [t.lower() for t in (q or '').split()]
     for m in msgs:
-        for f in m['files']:
+        for idx, f in enumerate(m['files']):
             hay = (f['name'] + ' ' + m['title']).lower()
             if all(t in hay for t in terms):
                 out.append({
-                    'file': f['name'], 'size': f['size'], 'origin_dir': f['origin_dir'],
+                    'file': f['name'], 'size': f['size'], 'origin_dir': f['origin_dir'], 'idx': idx,
                     'box': m['box'], 'msg_id': m['id'], 'date': m['date'],
                     'person': m.get('from') or ', '.join(m.get('to', [])),
                     'title': m['title'], 'summary': m.get('summary', ''),
@@ -505,6 +505,7 @@ DEFAULT_SETTINGS = {
     'my_school': '',            # 예: ○○고
     'my_role': '',              # 예: 3-12 담임, 교무부 기획
     'db_path': '',              # 쿨메신저 쪽지 DB(*.udb). 비우면 자동(가장 큰 파일)
+    'download_dir': '',         # 첨부파일 받는 폴더. 비우면 쿨메신저 설정에서 자동
 }
 
 
@@ -552,6 +553,8 @@ def save_settings(changes: dict) -> dict:
         s[k] = s[k].strip()[:40]
     if s['db_path'] and not (s['db_path'].lower().endswith('.udb') and os.path.isfile(s['db_path'])):
         raise ValueError('쿨메신저 쪽지 DB(.udb) 파일이 아닙니다')
+    if s['download_dir'] and not os.path.isdir(s['download_dir']):
+        raise ValueError('폴더를 찾지 못했습니다')
     tmp = SETTINGS_FILE + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(s, f, ensure_ascii=False, indent=1)
