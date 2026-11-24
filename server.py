@@ -374,6 +374,45 @@ def start_summarizer():
     threading.Thread(target=run, daemon=True).start()
 
 
+def start_watcher(interval=15):
+    """새 쪽지가 오면 바로 요약한다.
+    원본 DB 파일의 크기·수정 시각만 가볍게 보다가, 바뀌었을 때만 최근 받은/보낸 시각을 확인해
+    새 쪽지가 있으면 start_summarizer() (읽음 표시처럼 쪽지가 늘지 않은 변화는 무시)."""
+    import time
+
+    def newest():
+        with LOCK:
+            con = coolmsg.connect()
+        try:
+            return (con.execute('SELECT max(ReceiveDate) FROM tbl_recv').fetchone()[0],
+                    con.execute('SELECT max(SendDate) FROM tbl_send').fetchone()[0])
+        finally:
+            con.close()
+
+    def run():
+        sig = seen = None
+        while True:
+            time.sleep(interval)
+            try:
+                src = coolmsg.find_db()
+                s = coolmsg._sig(src) + '|' + coolmsg._sig(src + '-wal')
+                if s == sig:
+                    continue
+                sig = s
+                n = newest()
+                if seen is None:
+                    seen = n          # 처음 한 번은 기준만 잡는다 (시작 때 이미 요약을 돌림)
+                elif n != seen:
+                    if coolmsg.SUMMARY_STATUS.get('state') == 'running':
+                        sig = None    # 지금 요약 중이면 다음 확인 때 다시 시도
+                        continue
+                    seen = n
+                    start_summarizer()
+            except Exception as e:  # noqa: BLE001
+                print('watcher:', e)
+    threading.Thread(target=run, daemon=True).start()
+
+
 def main():
     url = f'http://{HOST}:{PORT}/'
     # pythonw(창 없음)로 실행되면 출력이 없으므로 로그 파일로 보낸다
@@ -405,6 +444,7 @@ def main():
         start_summarizer()
     except Exception as e:  # noqa: BLE001  (첫 설치: 설정 탭에서 DB를 고르게 한다)
         print(e)
+    start_watcher()
     print(f'쿨메신저 대시보드: {url}  (Ctrl+C로 종료)')
     if '--no-browser' not in sys.argv:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()

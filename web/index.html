@@ -575,9 +575,12 @@ addEventListener('scroll', queueFit, {passive: true});
 addEventListener('resize', fitPane);
 
 let searchSeq = 0;
-async function search(){
+// soft=true: 자동 새로고침(새 쪽지·요약 반영) — 깜빡임 없이 스크롤 위치를 유지한다
+async function search(soft){
+  soft = soft === true;
   const q = $('#s-q').value.trim(); terms = q.split(/\s+/).filter(Boolean);
-  $('#s-list').innerHTML = '<div class="empty">불러오는 중…</div>';
+  const keep = $('#s-list').scrollTop;
+  if (!soft) $('#s-list').innerHTML = '<div class="empty">불러오는 중…</div>';
   const my = ++searchSeq;
   const res = await api('/api/search', {q, person: $('#s-person').value.trim(), box: $('#s-box').value,
     since: $('#s-unread').checked ? '' : $('#s-since').value, until: $('#s-until').value,
@@ -585,7 +588,7 @@ async function search(){
   if (my !== searchSeq) return;
   if (res.error) { $('#s-list').innerHTML = `<div class="empty">${esc(res.error)}</div>`; return; }
   $('#s-list').innerHTML = res.length ? res.map(card).join('') : '<div class="empty">결과가 없습니다</div>';
-  $('#s-list').scrollTop = 0;
+  $('#s-list').scrollTop = soft ? keep : 0;
   bindCards($('#s-list'));
 }
 // 검색: Enter, 입력 멈춤(0.4초), 필터 누를 때 바로
@@ -740,11 +743,13 @@ async function refreshUnread(){
     const el = $('#unread-n'); el.hidden = !count; el.textContent = count > 99 ? '99+' : count;
     if (last) $('#last').textContent = `최근 수신 ${last}`;
     // 수가 바뀌었고 메시지 탭을 보고 있으면 목록도 다시 그려 배지를 맞춘다
-    if (lastUnread !== null && count !== lastUnread && !$('#tab-search').hidden && !(dlg.open && dlg.dataset.mode === 'modal')) search();
+    if (lastUnread !== null && count !== lastUnread && !$('#tab-search').hidden && !(dlg.open && dlg.dataset.mode === 'modal')) search(true);
     lastUnread = count;
+    // 새 쪽지가 오면 서버가 바로 요약을 시작한다 → 진행 표시를 붙이고 끝나면 목록에 반영
+    if (!sumTimer && (await api('/api/summary_status')).state === 'running') watchSummary();
   } catch {}
 }
-setInterval(refreshUnread, 60000);
+setInterval(refreshUnread, 30000);
 $('#unread-n').onclick = e => {
   e.stopPropagation();
   document.querySelector('nav button[data-tab=search]').click();
@@ -755,14 +760,14 @@ $('#open-dl').onclick = async () => {
   if (!j.ok) notify('폴더를 열지 못했습니다', j.error || '설정 → 쿨메신저 → 첨부파일 폴더를 확인해 주세요');
 };
 async function refreshMeta(){ await refreshUnread(); }   // 안 읽음 수 + 최근 수신 시각 (가벼운 조회 하나)
-const reloadTab = () => ({search, todos: loadTodos, files: loadFiles, settings: loadSettings})[document.querySelector('nav button.on').dataset.tab]();
+const reloadTab = () => ({search: () => search(true), todos: loadTodos, files: loadFiles, settings: loadSettings})[document.querySelector('nav button.on').dataset.tab]();
 // 요약 진행 상황 표시, 끝나면 현재 탭을 다시 그려 요약을 반영
 let sumTimer = null;
 async function watchSummary(){
-  clearTimeout(sumTimer);
+  clearTimeout(sumTimer); sumTimer = null;
   const s = await api('/api/summary_status');
   const el = $('#sumstat');
-  if (s.state === 'running') { el.textContent = s.pending ? `요약 중 ${s.done}/${s.pending}` : '요약 준비 중'; sumTimer = setTimeout(watchSummary, 2500); return; }
+  if (s.state === 'running') { el.textContent = s.pending ? `요약 중 ${s.done}/${s.pending}` : '요약 준비 중'; sumTimer = setTimeout(watchSummary, 2000); return; }
   el.textContent = s.state === 'login' ? '⚠ 요약: Claude 로그인 필요' : s.state === 'error' ? '⚠ 요약 실패' : '';
   el.title = s.message || '';
   if (s.done) reloadTab();
