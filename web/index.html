@@ -333,6 +333,7 @@ a.ghost{text-decoration:none;display:inline-block}
   <div id="meta"><span id="sumstat"></span><span id="last"></span></div>
   <button class="ghost" id="refresh" title="쿨메신저 DB를 다시 읽어 최신 쪽지를 불러옵니다">업데이트</button>
   <a class="ghost" id="open-cal" href="https://calendar.google.com/" target="_blank" rel="noopener" title="구글 캘린더를 새 탭으로 엽니다">캘린더</a>
+  <button class="ghost" id="open-dl" title="쿨메신저 첨부파일 받는 폴더를 엽니다">받은 파일</button>
 </header>
 <main>
   <section id="tab-search">
@@ -725,6 +726,10 @@ $('#unread-n').onclick = e => {
   e.stopPropagation();
   document.querySelector('nav button[data-tab=search]').click();
   $('#s-unread').checked = true; search();
+};
+$('#open-dl').onclick = async () => {
+  const j = await fetch('/api/open_download_dir', {method: 'POST'}).then(r => r.json()).catch(() => ({}));
+  if (!j.ok) notify('폴더를 열지 못했습니다', j.error || '설정 → 쿨메신저 → 첨부파일 폴더를 확인해 주세요');
 };
 async function refreshMeta(){ await refreshUnread(); }   // 안 읽음 수 + 최근 수신 시각 (가벼운 조회 하나)
 const reloadTab = () => ({search, todos: loadTodos, files: loadFiles, settings: loadSettings})[document.querySelector('nav button.on').dataset.tab]();

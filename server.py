@@ -198,6 +198,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._ok({'ok': True})
             except Exception as e:  # noqa: BLE001
                 return self._ok({'ok': False, 'error': str(e)})
+        if u.path == '/api/open_download_dir':   # 헤더 [받은 파일]: 첨부파일 받는 폴더를 탐색기로 연다
+            d = localfiles.download_dir(_dl_override())
+            if not d:
+                return self._ok({'ok': False, 'error': '첨부파일 폴더를 찾지 못했습니다. 설정 → 쿨메신저 → 첨부파일 폴더에서 지정해 주세요'})
+            os.startfile(d)  # noqa: S606
+            return self._ok({'ok': True})
         if u.path == '/api/pick_download_dir':   # 폴더 고르기 창 → 설정에 저장 (auto=true 면 자동으로 되돌림)
             try:
                 body = self._json()
