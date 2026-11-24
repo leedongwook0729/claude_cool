@@ -73,6 +73,8 @@ label.chk{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:1
 .card{background:var(--panel);border-radius:var(--r);padding:14px 18px;cursor:pointer;box-shadow:var(--shadow);transition:transform .15s,box-shadow .15s}
 .card:hover{transform:translateY(-1px);box-shadow:0 2px 4px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.07)}
 .row1{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.fcnt{color:var(--muted);font-size:12px;display:inline-flex;align-items:center;gap:1px}
+.fcnt .ico{width:13px;height:13px}
 .who{font-weight:600}
 .dir{font-size:11px;padding:1px 7px;border-radius:980px;background:var(--accent-soft);color:var(--accent);font-weight:500}
 .dir.send{background:var(--warn-soft);color:var(--warn)}
@@ -516,10 +518,11 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
 });
 
 function card(m){
-  const files = m.files?.length ? `<div class="files">${m.files.map(f=>`<span class="file">${CLIP} ${hl(f.name)} · ${fmtSize(f.size)}</span>`).join('')}</div>` : '';
+  // 첨부는 목록에서 작은 클립 표시만 (파일 목록은 쪽지를 열면 보인다)
+  const files = m.files?.length ? `<span class="fcnt" title="${esc(m.files.map(f => f.name).join('\n'))}">${CLIP}${m.files.length > 1 ? m.files.length : ''}</span>` : '';
   return `<div class="card${m.unread ? ' unread' : ''}" data-id="${m.id}" data-box="${m.box}">
-    <div class="row1"><span class="dir ${m.box}">${m.box==='recv'?'받음':'보냄'}</span><span class="who">${esc(who(m))}</span>${m.unread ? NEW : ''}<span class="date">${esc(m.date)}</span></div>
-    <div class="title">${sumHtml(m, hl)}</div><div class="snip">${hl(m.text)}</div>${files}</div>`;
+    <div class="row1"><span class="dir ${m.box}">${m.box==='recv'?'받음':'보냄'}</span><span class="who">${esc(who(m))}</span>${m.unread ? NEW : ''}${files}<span class="date">${esc(m.date)}</span></div>
+    <div class="title">${sumHtml(m, hl)}</div><div class="snip">${hl(m.text)}</div></div>`;
 }
 let SEL = '';   // 분할 화면에서 지금 열려 있는 쪽지 (box#id)
 function bindCards(root){
