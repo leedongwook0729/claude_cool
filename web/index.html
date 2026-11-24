@@ -338,11 +338,11 @@ a.ghost{text-decoration:none;display:inline-block}
       <div class="sfield"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input type="search" id="s-q" placeholder="검색" title="여러 단어는 모두 포함된 쪽지만"></div>
       <input id="s-person" placeholder="사람">
-      <div class="seg" id="s-boxseg"><button data-v="recv" class="on">받음</button><button data-v="send">보냄</button><button data-v="all">전체</button></div>
+      <div class="seg" id="s-boxseg"><button data-v="recv">받음</button><button data-v="send">보냄</button><button data-v="all" class="on">전체</button></div>
       <div class="seg" id="s-period"><button data-v="7">1주</button><button data-v="30">1개월</button><button data-v="90">3개월</button><button data-v="0">전체</button></div>
       <label class="chip"><input type="checkbox" id="s-unread">안 읽음</label>
       <label class="chip"><input type="checkbox" id="s-files">첨부</label>
-      <input type="hidden" id="s-box" value="recv"><input type="hidden" id="s-since"><input type="hidden" id="s-until">
+      <input type="hidden" id="s-box" value="all"><input type="hidden" id="s-since"><input type="hidden" id="s-until">
     </div>
     <div class="split">
       <div class="list" id="s-list"></div>
@@ -1155,7 +1155,7 @@ dlg.addEventListener('close', () => {
   const lite = await api('/api/settings', {lite: 1});
   SETTINGS = lite.settings;
   applySettings(true);
-  setBox('recv');
+  setBox('all');   // 메시지 탭 기본: 받은·보낸 쪽지 전체
   refreshMeta();
   // 시작 화면 (기본: 메시지)
   // 처음 설치한 PC(이름 미입력)는 설정 탭부터 연다
