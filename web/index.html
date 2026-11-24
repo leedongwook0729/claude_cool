@@ -185,9 +185,12 @@ dialog::backdrop{background:rgba(0,0,0,.28);backdrop-filter:blur(6px);-webkit-ba
 dialog[open]{display:flex;flex-direction:column;max-height:90vh;animation:rise .22s cubic-bezier(.2,.8,.2,1)}
 /* 넓은 화면의 메시지 탭: 왼쪽 목록 / 오른쪽 본문 (좁으면 팝업) */
 #s-pane{display:none}
-body.splitmode main{max-width:1480px}
+body.splitmode main{max-width:1480px;padding-bottom:0}
 body.splitmode .split{display:grid;grid-template-columns:minmax(340px,420px) minmax(0,1fr);gap:20px;align-items:start}
 body.splitmode #s-pane{display:block;position:sticky;top:78px;height:calc(100vh - 96px)}
+/* 목록과 본문은 각자 스크롤 (끝에 닿아도 페이지로 넘어가지 않게) */
+body.splitmode #s-list{height:calc(100vh - 96px);overflow-y:auto;overscroll-behavior:contain;padding:4px 8px 16px 4px;margin:-4px -8px 0 -4px;scrollbar-width:thin}
+body.splitmode #s-pane .dlg-b{overscroll-behavior:contain}
 #s-pane > dialog[open]{position:static;inset:auto;margin:0;width:100%;max-width:none;height:100%;max-height:none;box-shadow:var(--shadow);animation:none;z-index:auto}
 .pane-empty{height:100%;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px;
   border-radius:20px;border:1px dashed var(--line);box-sizing:border-box}
@@ -561,9 +564,11 @@ let fitRaf = 0;
 function fitPane(){
   fitRaf = 0;
   const p = $('#s-pane');
-  if (!document.body.classList.contains('splitmode')) { p.style.height = ''; return; }
+  const l = $('#s-list');
+  if (!document.body.classList.contains('splitmode')) { p.style.height = l.style.height = ''; return; }
   const top = Math.max(p.getBoundingClientRect().top, 0);
   p.style.height = Math.max(320, innerHeight - top - 16) + 'px';
+  l.style.height = Math.max(320, innerHeight - top + 4) + 'px';
 }
 const queueFit = () => { if (!fitRaf) fitRaf = requestAnimationFrame(fitPane); };
 addEventListener('scroll', queueFit, {passive: true});
@@ -580,6 +585,7 @@ async function search(){
   if (my !== searchSeq) return;
   if (res.error) { $('#s-list').innerHTML = `<div class="empty">${esc(res.error)}</div>`; return; }
   $('#s-list').innerHTML = res.length ? res.map(card).join('') : '<div class="empty">결과가 없습니다</div>';
+  $('#s-list').scrollTop = 0;
   bindCards($('#s-list'));
 }
 // 검색: Enter, 입력 멈춤(0.4초), 필터 누를 때 바로
