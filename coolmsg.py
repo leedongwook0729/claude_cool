@@ -330,7 +330,7 @@ def row_to_msg(r: sqlite3.Row, box: str, full: bool = False) -> dict:
     keys = r.keys()
     date = r['ReceiveDate'] if box == 'recv' else r['SendDate']
     text = clean_text(r['MessageText']) if 'MessageText' in keys else ''
-    if not text and 'MessageBody' in keys:
+    if not text and 'MessageBody' in keys and r['MessageBody']:
         text = clean_text(decode_body(r['MessageBody']))
     m = {
         'box': box,
@@ -352,6 +352,12 @@ def row_to_msg(r: sqlite3.Row, box: str, full: bool = False) -> dict:
 
 
 # ---------------------------------------------------------------- queries
+LIST_COLS = {
+    'recv': 'MessageKey, Title, Sender, MessageType, ReceiveDate, FilePath, IsUnRead, MessageText',
+    'send': 'MessageKey, Title, Receiver, MessageType, SendDate, FilePath, MessageText',
+}
+
+
 def query(con, box='recv', q=None, person=None, since=None, until=None,
           has_files=False, limit=50, full=False, include_recalled=False, unread=False):
     boxes = ['recv', 'send'] if box == 'all' else [box]
@@ -380,7 +386,9 @@ def query(con, box='recv', q=None, person=None, since=None, until=None,
             where.append("FilePath<>''")
         if unread:
             where.append('IsUnRead<>0')
-        sql = f'SELECT * FROM {t} WHERE {" AND ".join(where)} ORDER BY {dcol} DESC LIMIT ?'
+        # 목록에는 서식 본문(MessageBody, DB 용량 대부분)이 필요 없다. 평문(MessageText)이 빈 쪽지만 본문을 읽는다
+        cols = LIST_COLS[b] + ", CASE WHEN MessageText IS NULL OR MessageText='' THEN MessageBody END AS MessageBody"
+        sql = f'SELECT {cols} FROM {t} WHERE {" AND ".join(where)} ORDER BY {dcol} DESC LIMIT ?'
         out += [row_to_msg(r, b, full) for r in con.execute(sql, args + [limit])]
     out.sort(key=lambda m: m['date'], reverse=True)
     return attach_summaries(out[:limit])
@@ -399,7 +407,22 @@ def get_message(con, mid: int, box='recv'):
 
 
 def find_files(con, q=None, person=None, since=None, limit=50):
-    msgs = query(con, 'all', q=None, person=person, since=since, has_files=True, limit=5000)
+    # 본문은 필요 없으므로 목록용 열만 읽는다 (MessageText 도 빼서 더 가볍게)
+    msgs = []
+    for b, (t, dcol, pcol) in {'recv': ('tbl_recv', 'ReceiveDate', 'Sender'),
+                               'send': ('tbl_send', 'SendDate', 'Receiver')}.items():
+        where, args = ["FilePath<>''", "(DeletedDate IS NULL OR DeletedDate='')", 'MessageType<>28'], []
+        if person:
+            where.append(f'{pcol} LIKE ?'); args.append(f'%{person}%')
+        if since:
+            where.append(f'{dcol} >= ?'); args.append(to_db_date(since))
+        for term in (q or '').split():
+            where.append('(FilePath LIKE ? OR Title LIKE ?)'); args += [f'%{term}%'] * 2
+        cols = LIST_COLS[b].replace(', MessageText', '')
+        msgs += [row_to_msg(r, b) for r in con.execute(
+            f'SELECT {cols} FROM {t} WHERE {" AND ".join(where)} ORDER BY {dcol} DESC LIMIT 2000', args)]
+    msgs.sort(key=lambda m: m['date'], reverse=True)
+    msgs = attach_summaries(msgs)
     out = []
     terms = [t.lower() for t in (q or '').split()]
     for m in msgs:
@@ -1245,15 +1268,20 @@ def todos(con, lookback_days=21, upcoming_days=30, include_past=False, past_days
 
 
 # ---------------------------------------------------------------- misc
-def stats(con):
+def stats(con, light=False):
+    """light=True: 설정 탭용(색인만 쓰는 빠른 값). 첨부 건수·많이 보낸 사람은 본문 뒤 열이라 느리다."""
     r = lambda s: con.execute(s).fetchone()[0]
-    return {
+    base = {
         'db': find_db(),
         'received': r('SELECT count(*) FROM tbl_recv'),
-        'unread': r("SELECT count(*) FROM tbl_recv WHERE IsUnRead<>0 AND (DeletedDate IS NULL OR DeletedDate='') AND MessageType<>28"),
+        'unread': r("SELECT count(*) FROM tbl_recv WHERE IsUnRead>0 AND (DeletedDate IS NULL OR DeletedDate='') AND MessageType<>28"),
         'sent': r('SELECT count(*) FROM tbl_send'),
-        'recv_range': list(con.execute('SELECT min(ReceiveDate), max(ReceiveDate) FROM tbl_recv').fetchone()),
-        'send_range': list(con.execute('SELECT min(SendDate), max(SendDate) FROM tbl_send').fetchone()),
+        'recv_range': [r('SELECT min(ReceiveDate) FROM tbl_recv'), r('SELECT max(ReceiveDate) FROM tbl_recv')],
+        'send_range': [r('SELECT min(SendDate) FROM tbl_send'), r('SELECT max(SendDate) FROM tbl_send')],
+    }
+    if light:
+        return base
+    return {**base,
         'recv_with_files': r("SELECT count(*) FROM tbl_recv WHERE FilePath<>''"),
         'send_with_files': r("SELECT count(*) FROM tbl_send WHERE FilePath<>''"),
         'top_senders_30d': [list(x) for x in con.execute(

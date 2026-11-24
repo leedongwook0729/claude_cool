@@ -55,7 +55,7 @@ def settings_payload():
         with LOCK:
             con = coolmsg.connect()
         try:
-            st = coolmsg.stats(con)
+            st = coolmsg.stats(con, light=True)
         finally:
             con.close()
         data = {'received': st['received'], 'sent': st['sent'], 'last_recv': st['recv_range'][1],
@@ -134,9 +134,11 @@ class Handler(BaseHTTPRequestHandler):
                                     unread=q.get('unread') == '1')
             elif u.path == '/api/unread':
                 # 헤더 배지용 가벼운 조회 (1분마다)
+                # IsUnRead>0 은 색인을 타서 안 읽은 몇 건만 본다. 최근 수신 시각도 색인으로 같이 (헤더 표시용)
                 res = {'count': con.execute(
-                    "SELECT count(*) FROM tbl_recv WHERE IsUnRead<>0 AND (DeletedDate IS NULL OR DeletedDate='') "
-                    "AND MessageType<>28").fetchone()[0]}
+                    "SELECT count(*) FROM tbl_recv WHERE IsUnRead>0 AND (DeletedDate IS NULL OR DeletedDate='') "
+                    "AND MessageType<>28").fetchone()[0],
+                       'last': (con.execute('SELECT max(ReceiveDate) FROM tbl_recv').fetchone()[0] or '')[:16]}
             elif u.path == '/api/msg':
                 box = q.get('box', 'recv')
                 res = coolmsg.get_message(con, _int(q.get('id'), 0), box)
@@ -219,35 +221,6 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == '/api/summarize':
             start_summarizer()
             return self._send(200, json.dumps(coolmsg.SUMMARY_STATUS, ensure_ascii=False), 'application/json; charset=utf-8')
-        if u.path == '/api/mark_read':   # 쿨메신저에서 그 쪽지를 클릭해 읽음 처리 → DB로 확인
-            try:
-                import cool_window
-                mid = int(self._json().get('id') or 0)
-                with LOCK:
-                    con = coolmsg.connect()
-                try:
-                    m = coolmsg.get_message(con, mid, 'recv')
-                finally:
-                    con.close()
-                if not m:
-                    return self._ok({'ok': False, 'error': '쪽지를 찾지 못했습니다'})
-                res = cool_window.mark_read(m['date'], (m.get('from') or '').split('(')[0])
-                if res.get('ok'):
-                    import time
-                    for _ in range(6):   # 쿨메신저가 DB에 쓰기까지 잠깐 걸린다
-                        with LOCK:
-                            con = coolmsg.connect()
-                        try:
-                            r = con.execute('SELECT IsUnRead FROM tbl_recv WHERE MessageKey=?', (mid,)).fetchone()
-                        finally:
-                            con.close()
-                        res['read'] = bool(r) and not r[0]
-                        if res['read']:
-                            break
-                        time.sleep(0.5)
-                return self._ok(res)
-            except Exception as e:  # noqa: BLE001
-                return self._ok({'ok': False, 'error': str(e)})
         if u.path == '/api/open_cool':
             try:
                 import cool_window

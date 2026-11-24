@@ -270,53 +270,6 @@ def open_message(date: str, box: str = 'recv', person: str = '', reply: bool = F
         rl.close()
 
 
-def mark_read(date: str, person: str = '', click: bool = True) -> dict:
-    """받은 쪽지를 쿨메신저에서 읽음 처리한다.
-    쿨메신저에는 바깥에서 읽음으로 바꾸는 명령이 없으므로, 메시지관리함에서 그 쪽지를 한 번 클릭해
-    쿨메신저가 스스로 읽음으로 바꾸게 한다(쪽지 DB는 직접 건드리지 않는다).
-    관리함을 이 함수가 새로 열었다면 끝난 뒤 닫고, 창을 앞으로 가져오지 않는다.
-    click=False 는 시험용(찾기만 하고 클릭하지 않음)."""
-    date = (date or '')[:19]
-    pids = _cool_pids()
-    if not pids:
-        return {'ok': False, 'error': '쿨메신저가 실행 중이 아닙니다'}
-    hbox, lv = _box_window(pids)
-    opened = False
-    if not hbox:
-        hmain = _main_window(pids)
-        if not hmain:
-            return {'ok': False, 'error': '쿨메신저 창을 찾지 못했습니다'}
-        u.PostMessageW(hmain, 0x0111, ID_OPEN_BOX, u.GetDlgItem(hmain, ID_OPEN_BOX))
-        for _ in range(30):
-            time.sleep(0.2)
-            hbox, lv = _box_window(pids)
-            if hbox:
-                break
-        if not hbox:
-            return {'ok': False, 'error': '메시지관리함을 열지 못했습니다'}
-        opened = True
-        time.sleep(0.5)
-    rl = _RemoteList(lv)
-    try:
-        _click(u.GetDlgItem(hbox, ID_TAB['recv']))
-        row = None
-        for _ in range(15):
-            time.sleep(0.3)
-            row = _find_row(rl, date, person)
-            if row is not None:
-                break
-        if row is None:
-            return {'ok': False, 'error': '쿨메신저 목록에서 이 쪽지를 찾지 못했습니다'}
-        if click:
-            rl.click(row)
-            time.sleep(1.0)          # 본문을 불러오며 읽음으로 바뀔 시간
-        return {'ok': True, 'row': row}
-    finally:
-        rl.close()
-        if opened:
-            u.PostMessageW(hbox, 0x0010, 0, 0)   # WM_CLOSE: 우리가 연 관리함은 다시 닫는다
-
-
 if __name__ == '__main__':
     import sys
     if len(sys.argv) > 1:

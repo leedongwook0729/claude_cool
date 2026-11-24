@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>쿨메신저</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!-- 글꼴은 화면을 막지 않게 늦게 불러온다 (학교망이 느려도 바로 그려지고, 글꼴이 오면 바뀜) -->
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">
 <style>
 /* ── 애플 스타일 미니멀 테마 ───────────────────────────── */
 :root{
@@ -380,7 +382,6 @@ a.ghost{text-decoration:none;display:inline-block}
 <dialog id="dlg">
   <div class="dlg-h"><h2 id="d-title"></h2>
     <div class="acts">
-      <button class="ghost" id="d-read" title="쿨메신저에서도 읽음으로 바꿉니다 (창은 띄우지 않음)" hidden>읽음</button>
       <button class="ghost" id="d-incool" title="쿨메신저 메시지관리함에서 이 쪽지를 선택해 엽니다">쿨메신저에서 보기</button>
       <button class="ghost" id="d-taskbtn" title="이 쪽지에서 해야 할 일을 구글 태스크에 등록합니다">할 일</button>
       <button class="ghost" id="d-calbtn" title="이 쪽지의 회의·행사 일정을 구글 캘린더에 등록합니다">일정</button>
@@ -711,8 +712,9 @@ $('#t-opts').querySelectorAll('button').forEach(b => b.onclick = () => {
 let lastUnread = null;
 async function refreshUnread(){
   try {
-    const {count} = await api('/api/unread');
+    const {count, last} = await api('/api/unread');
     const el = $('#unread-n'); el.hidden = !count; el.textContent = count > 99 ? '99+' : count;
+    if (last) $('#last').textContent = `최근 수신 ${last}`;
     // 수가 바뀌었고 메시지 탭을 보고 있으면 목록도 다시 그려 배지를 맞춘다
     if (lastUnread !== null && count !== lastUnread && !$('#tab-search').hidden && !(dlg.open && dlg.dataset.mode === 'modal')) search();
     lastUnread = count;
@@ -724,11 +726,7 @@ $('#unread-n').onclick = e => {
   document.querySelector('nav button[data-tab=search]').click();
   $('#s-unread').checked = true; search();
 };
-async function refreshMeta(){
-  refreshUnread();
-  const s = await api('/api/stats');
-  $('#last').textContent = `최근 수신 ${s.recv_range[1]?.slice(0,16)}`;
-}
+async function refreshMeta(){ await refreshUnread(); }   // 안 읽음 수 + 최근 수신 시각 (가벼운 조회 하나)
 const reloadTab = () => ({search, todos: loadTodos, files: loadFiles, settings: loadSettings})[document.querySelector('nav button.on').dataset.tab]();
 // 요약 진행 상황 표시, 끝나면 현재 탭을 다시 그려 요약을 반영
 let sumTimer = null;
@@ -1106,25 +1104,6 @@ async function openMsg(id, box, inPane = false){
       if (!r.ok || !j.ok) throw new Error(j.error || '실패');
       cst.innerHTML = '✓ 캘린더에 등록됨' + (j.link ? ` · <a href="${esc(j.link)}" target="_blank" rel="noopener">열기</a>` : '');
     } catch (e) { cst.textContent = '⚠ ' + e.message; b.disabled = false; }
-  };
-  // [읽음] → 쿨메신저 관리함에서 이 쪽지를 조용히 클릭해 쿨메신저가 읽음으로 바꾸게 한다
-  const rb = $('#d-read');
-  rb.hidden = !(box === 'recv' && m.unread); rb.disabled = false; rb.textContent = '읽음';
-  rb.onclick = async () => {
-    rb.disabled = true; rb.textContent = '처리 중…';
-    const j = await fetch('/api/mark_read', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({id})}).then(r => r.json()).catch(e => ({ok: false, error: String(e)}));
-    if (j.ok && j.read) {
-      rb.textContent = '✓ 읽음';
-      document.querySelectorAll(`[data-id="${id}"][data-box="recv"]`).forEach(el => {
-        el.classList.remove('unread'); el.querySelectorAll('.nbadge').forEach(x => x.remove());
-      });
-      refreshUnread();
-      setTimeout(() => { rb.hidden = true; }, 1200);
-    } else {
-      rb.disabled = false; rb.textContent = '읽음';
-      notify('읽음 처리하지 못했습니다', j.error || (j.ok ? '쿨메신저에서 아직 읽음으로 바뀌지 않았습니다. 잠시 후 다시 눌러 주세요' : ''));
-    }
   };
   $('#d-incool').onclick = async () => {
     const b = $('#d-incool'); b.textContent = '여는 중…';
