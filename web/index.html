@@ -816,7 +816,25 @@ function googleRows(g, res){
     ...(g.tasks || []).map(t => ({g: 'task', kind: 'task', key: 'gt:' + t.id, gid: t.id, due: t.due, weekday: t.due ? wd(t.due) : '', label: t.title,
       from: '', snippet: t.notes.split('\n')[0], done: t.done, link: t.link})),
   ];
-  return rows.filter(r => !dups.some(t => t.kind === r.kind && t.due === r.due && similar(t.label || t.summary || t.snippet, r.label)));
+  return rows.filter(r => r.g === 'cal' || !dups.some(t => t.kind === r.kind && t.due === r.due && similar(t.label || t.summary || t.snippet, r.label)));
+}
+// 쿨메신저 일정이 구글 캘린더에 들어가 있으면(등록한 id, 또는 '이미 있던' 같은 날 비슷한 제목) 둘을 하나로:
+// 보이는 건 캘린더 일정(제목·시간·캘린더 이름), 누르면 원래 쪽지, 체크는 쪽지 항목 기준
+function mergeRows(cool, grows){
+  const coolEv = cool.filter(t => t.kind === 'event' && (t.reg || {}).cal);
+  const used = new Set(), out = [];
+  for (const r of grows) {
+    if (r.g !== 'cal') { out.push(r); continue; }
+    const c = coolEv.find(t => !used.has(t.key) && (t.reg.cal === r.gid ||
+      (typeof t.reg.cal !== 'string' || t.reg.cal === 'dup') && t.due === r.due && similar(t.label || t.summary || t.snippet, r.label)));
+    if (!c) {
+      if (!coolEv.some(t => t.reg.cal === r.gid)) out.push(r);   // 쿨메신저에서 넣은 일정인데 그 항목이 목록 밖이면 숨김
+      continue;
+    }
+    used.add(c.key);
+    out.push({...r, key: c.key, done: c.done, msg_id: c.msg_id, fromMsg: true});
+  }
+  return [...cool.filter(t => !used.has(t.key)), ...out];
 }
 function googleNote(g){
   if (!g) return '';
@@ -842,7 +860,9 @@ async function loadTodos(){
   if (JSON.stringify(g) !== JSON.stringify(GLAST)) { GLAST = g; renderTodos(res, g); }
 }
 function renderTodos(cool, g){
-  const res = [...cool, ...googleRows(g, cool)].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+  // 날짜순, 같은 날은 종일 → 시각순 → 시각 없는 쪽지 항목
+  const order = t => (t.due || '9999') + (t.time ? (t.time === '종일' ? '0' : '1' + t.time) : '2');
+  const res = mergeRows(cool, googleRows(g, cool)).sort((a, b) => order(a).localeCompare(order(b)));
   const today = new Date(); today.setHours(0,0,0,0);
   let doneN = 0;
   const P = tState.pastDays;
@@ -862,7 +882,8 @@ function renderTodos(cool, g){
       const cls = [diff<-P ? 'past' : diff<0 ? 'overdue' : diff===0 ? 'today' : diff<=2 ? 'soon' : '', t.done ? 'done' : ''].join(' ');
       const other = kind === 'event' ? '할 일' : '일정';
       if (t.g) {   // 구글에서 가져온 항목: 누르면 구글 캘린더/태스크에서 연다
-        html += `<div class="due g ${cls}" data-glink="${esc(t.link)}" title="${t.g === 'cal' ? '구글 캘린더' : '구글 태스크'}에서 열기">
+        html += `<div class="due g ${cls}" ${t.fromMsg ? `data-id="${t.msg_id}" data-box="recv" title="쿨메신저 쪽지에서 온 일정 · 누르면 쪽지를 엽니다"`
+          : `data-glink="${esc(t.link)}" title="${t.g === 'cal' ? '구글 캘린더' : '구글 태스크'}에서 열기"`}>
         <label class="chkwrap" title="${t.g === 'task' ? '완료 표시 (구글 태스크에도 반영)' : '완료 표시'}"><input type="checkbox" class="tc" ${t.g === 'task' ? `data-gtask="${esc(t.gid)}"` : `data-key="${esc(t.key)}"`} ${t.done?'checked':''}></label>
         <div class="d">${t.due ? `${t.due.slice(5).replace('-','/')} (${t.weekday})<small>${diff<0?(-diff)+'일 전':diff===0?'오늘':'D-'+diff}</small>` : '—<small>기한 없음</small>'}</div>
         <div class="b"><div class="t">${esc(t.label)}</div>${t.time || t.snippet ? `<div class="snip">${t.time ? `<span class="tm">${esc(t.time)}</span>` : ''}${t.time && t.snippet ? ' · ' : ''}${esc(t.snippet || '')}</div>` : ''}</div>
@@ -872,7 +893,7 @@ function renderTodos(cool, g){
       html += `<div class="due ${cls}" data-id="${t.msg_id}" data-box="recv">
         <label class="chkwrap" title="완료 표시"><input type="checkbox" class="tc" data-key="${esc(t.key)}" ${t.done?'checked':''}></label>
         <div class="d">${t.due ? `${t.due.slice(5).replace('-','/')} (${t.weekday})<small>${diff<0?(-diff)+'일 전':diff===0?'오늘':'D-'+diff}</small>` : '—<small>기한 없음</small>'}</div>
-        <div class="b"><div class="t">${t.unread ? NEW + ' ' : ''}${t.label ? esc(t.label) : sumHtml(t)} ${t.has_files?CLIP:''}${kind === 'event' ? regBadge(t) : ''}</div><div class="snip"><b>${esc(t.from)}</b> · ${esc(t.snippet)}</div></div>
+        <div class="b"><div class="t">${t.unread ? NEW + ' ' : ''}${t.label ? esc(t.label) : sumHtml(t)} ${t.has_files?CLIP:''}${kind === 'event' ? regBadge({reg: {task: (t.reg || {}).task}}) : ''}</div><div class="snip"><b>${esc(t.from)}</b> · ${esc(t.snippet)}</div></div>
         <button class="mv" data-key="${esc(t.key)}" data-kind="${kind === 'event' ? 'task' : 'event'}" title="${other}(으)로 옮기기" aria-label="${other}(으)로 옮기기">${kind === 'event' ? '→' : '←'}</button></div>`;
     }
     if (lastGrp) html += '</div>';

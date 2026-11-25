@@ -1339,7 +1339,7 @@ def _todos(con, lookback_days=21, upcoming_days=30, include_past=False, past_day
                 continue
             items.append({**d, 'key': key, 'kind': kd.get('k') or rule_kind(d['snippet']),
                           'kind_by': ('user' if kd.get('u') else 'ai') if kd else 'rule', 'label': kd.get('l', ''),
-                          'reg': {k: ('dup' if v == 'dup' else 'new') for k, v in reg.get(key, {}).items()}, 'done': key in done, 'msg_id': m['id'], 'from': m['from'],
+                          'reg': {k: (v if isinstance(v, str) else 'new') for k, v in reg.get(key, {}).items()}, 'done': key in done, 'msg_id': m['id'], 'from': m['from'],
                           'title': m['title'], 'summary': m.get('summary', ''),
                           'received': m['date'], 'has_files': bool(m['files']),
                           'unread': m.get('unread', False)})
@@ -1362,7 +1362,7 @@ def _todos(con, lookback_days=21, upcoming_days=30, include_past=False, past_day
         items.append({'due': due, 'weekday': WEEKDAY[dt.date.fromisoformat(due).weekday()] if due else '',
                       'snippet': re.sub(r'\s+', ' ', own)[:80], 'key': key, 'manual': True,
                       'kind': kd.get('k') or 'task', 'kind_by': 'user', 'label': kd.get('l', ''),
-                      'reg': {k: ('dup' if v == 'dup' else 'new') for k, v in reg.get(key, {}).items()},
+                      'reg': {k: (v if isinstance(v, str) else 'new') for k, v in reg.get(key, {}).items()},
                       'done': key in done, 'msg_id': m['id'], 'from': m['from'], 'title': m['title'],
                       'summary': m.get('summary', ''), 'received': m['date'], 'has_files': bool(m['files']),
                       'unread': m.get('unread', False)})

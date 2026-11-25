@@ -431,8 +431,10 @@ def google_items(d_from: str, d_to: str, fresh=False) -> dict:
 
     def get(fn):
         try:
-            got = fn(d_from, d_to, hidden) if fn is gtasks.list_events else fn(d_from, d_to)
-            return [x for x in got if x['id'] not in mine], ''
+            if fn is gtasks.list_events:
+                # 쿨메신저 일정을 캘린더에 넣은 것도 돌려준다 → 화면에서 그 쪽지 항목과 하나로 합쳐 캘린더 일정 모양으로 보인다
+                return fn(d_from, d_to, hidden), ''
+            return [x for x in fn(d_from, d_to) if x['id'] not in mine], ''
         except PermissionError as e:
             return [], 'login:' + str(e)
         except Exception as e:  # noqa: BLE001
