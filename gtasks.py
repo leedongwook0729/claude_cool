@@ -193,7 +193,15 @@ def authorize() -> dict:
     return dict(AUTH_STATE)
 
 
+_TOKEN_LOCK = threading.Lock()   # 여러 요청이 동시에 토큰을 갱신하지 않도록
+
+
 def _access_token():
+    with _TOKEN_LOCK:
+        return _access_token_locked()
+
+
+def _access_token_locked():
     c, t = _client(), _load_token()
     if not c or not t or not t.get('refresh_token'):
         raise PermissionError('구글 태스크 연결이 필요합니다')
@@ -305,50 +313,80 @@ def set_task_done(task_id: str, done: bool):
 
 def open_tasks(due_min: str, due_max: str) -> list[dict]:
     """할일 탭용: 기본 목록에서 마감이 기간 안인 것 + 마감 없는 미완료 할 일 (최근 완료 포함)."""
-    out, token = [], ''
-    for _ in range(10):
-        q = {'showCompleted': 'true', 'showHidden': 'true', 'maxResults': '100'}
-        if token:
-            q['pageToken'] = token
-        j = _api('GET', '/lists/@default/tasks?' + urllib.parse.urlencode(q))
-        for t in j.get('items', []):
-            if t.get('deleted') or not (t.get('title') or '').strip():
-                continue
-            due = (t.get('due') or '')[:10]
-            done = t.get('status') == 'completed'
-            if due and not (due_min <= due <= due_max):
-                continue
-            if not due and done:
-                continue
-            out.append({'id': t['id'], 'title': t['title'].strip(), 'due': due, 'done': done,
-                        'notes': (t.get('notes') or '')[:200], 'link': t.get('webViewLink') or 'https://tasks.google.com/'})
-        token = j.get('nextPageToken')
-        if not token:
-            break
+    # 끝낸 할 일이 수백 개라 전부 받으면 느리다 → 안 끝낸 것 + 기간 시작 이후에 끝낸 것만 동시에 받는다
+    def pages(q):
+        got, token = [], ''
+        for _ in range(10):
+            j = _api('GET', '/lists/@default/tasks?' + urllib.parse.urlencode({**q, 'maxResults': '100',
+                                                                              **({'pageToken': token} if token else {})}))
+            got += j.get('items', [])
+            token = j.get('nextPageToken')
+            if not token:
+                break
+        return got
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(2) as ex:
+        a = ex.submit(pages, {'showCompleted': 'false'})
+        # 마감 전에 미리 끝낸 것도 잡도록 기간 시작 30일 전부터 끝낸 것
+        since = (__import__('datetime').date.fromisoformat(due_min) - __import__('datetime').timedelta(days=30)).isoformat()
+        b = ex.submit(pages, {'showCompleted': 'true', 'showHidden': 'true', 'completedMin': f'{since}T00:00:00.000Z'})
+        items = {t['id']: t for t in a.result() + b.result()}.values()
+    out = []
+    for t in items:
+        if t.get('deleted') or not (t.get('title') or '').strip():
+            continue
+        due = (t.get('due') or '')[:10]
+        done = t.get('status') == 'completed'
+        if due and not (due_min <= due <= due_max):
+            continue
+        if not due and done:
+            continue
+        out.append({'id': t['id'], 'title': t['title'].strip(), 'due': due, 'done': done,
+                    'notes': (t.get('notes') or '')[:200], 'link': t.get('webViewLink') or 'https://tasks.google.com/'})
     return out
 
 
-def list_events(date_min: str, date_max: str) -> list[dict]:
-    """할일 탭용: 구글 캘린더에서 '내 캘린더'로 보이는(selected) 캘린더의 일정 (공휴일 캘린더 제외).
-    date_min/date_max: 'YYYY-MM-DD' (한국 시각, 둘 다 포함)."""
+_CALS = {'t': 0, 'v': None}
+
+
+def list_calendars(max_age=300) -> list[dict]:
+    """구글 캘린더 화면에서 체크되어 보이는 캘린더들 (공휴일 캘린더 제외). 설정 탭에서 할일 탭 표시 여부를 고른다.
+    목록은 잘 바뀌지 않으니 5분 동안 재사용한다 (설정 탭은 max_age=0 으로 새로)."""
     if not has_calendar():
         raise PermissionError('캘린더 읽기 권한이 없습니다. 구글 다시 로그인이 필요합니다')
+    if _CALS['v'] is not None and time.time() - _CALS['t'] < max_age:
+        return _CALS['v']
     cals = _api('GET', CAL_API + '/users/me/calendarList?minAccessRole=reader&maxResults=50').get('items', [])
-    cals = [c for c in cals if (c.get('selected') or c.get('primary')) and '#holiday' not in c.get('id', '')
+    _CALS.update(t=time.time())
+    _CALS['v'] = [{'id': c['id'], 'name': c.get('summaryOverride') or c.get('summary') or '', 'primary': bool(c.get('primary')),
+             'color': c.get('backgroundColor') or ''}
+            for c in cals if (c.get('selected') or c.get('primary')) and '#holiday' not in c.get('id', '')
             and not c.get('hidden')]
+    return _CALS['v']
+
+
+def list_events(date_min: str, date_max: str, hidden=()) -> list[dict]:
+    """할일 탭용: 구글 캘린더에서 '내 캘린더'로 보이는(selected) 캘린더의 일정 (공휴일·설정에서 끈 캘린더 제외).
+    date_min/date_max: 'YYYY-MM-DD' (한국 시각, 둘 다 포함)."""
+    cals = [c for c in list_calendars() if c['id'] not in hidden]
     tmin = f'{date_min}T00:00:00+09:00'
     end = (__import__('datetime').date.fromisoformat(date_max) + __import__('datetime').timedelta(days=1)).isoformat()
     tmax = f'{end}T00:00:00+09:00'
-    out = []
-    for c in cals:
-        q = urllib.parse.urlencode({'timeMin': tmin, 'timeMax': tmax, 'singleEvents': 'true',
-                                    'orderBy': 'startTime', 'maxResults': '250', 'timeZone': 'Asia/Seoul'})
+    q = urllib.parse.urlencode({'timeMin': tmin, 'timeMax': tmax, 'singleEvents': 'true',
+                                'orderBy': 'startTime', 'maxResults': '250', 'timeZone': 'Asia/Seoul'})
+
+    def fetch(c):
         try:
-            j = _api('GET', f"{CAL_API}/calendars/{urllib.parse.quote(c['id'])}/events?{q}")
+            return _api('GET', f"{CAL_API}/calendars/{urllib.parse.quote(c['id'])}/events?{q}")
         except RuntimeError:
-            if c.get('primary'):
+            if c['primary']:
                 raise
-            continue               # 공유받은 캘린더 하나가 실패해도 나머지는 보여 준다
+            return {}              # 공유받은 캘린더 하나가 실패해도 나머지는 보여 준다
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max(1, min(6, len(cals)))) as ex:   # 캘린더마다 동시에 가져온다
+        results = list(ex.map(fetch, cals))
+    out = []
+    for c, j in zip(cals, results):
         for e in j.get('items', []):
             if e.get('status') == 'cancelled':
                 continue
@@ -364,6 +402,6 @@ def list_events(date_min: str, date_max: str) -> list[dict]:
                 continue      # 여러 날 일정이 기간 앞에서 시작한 경우
             out.append({'id': e.get('id'), 'title': (e.get('summary') or '(제목 없음)').strip(), 'due': due,
                         'time': time_, 'where': (e.get('location') or '')[:60],
-                        'cal': '' if c.get('primary') else (c.get('summaryOverride') or c.get('summary') or ''),
+                        'cal': '' if c['primary'] else c['name'],
                         'link': e.get('htmlLink') or 'https://calendar.google.com/'})
     return out

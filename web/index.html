@@ -160,6 +160,7 @@ dialog.ask[open]{display:block}
 .gsrc{display:inline-flex;align-items:center;gap:3px;font-weight:600;color:var(--accent)}
 .gsrc .ico{width:12px;height:12px}
 .due .mv-sp{flex:none;width:28px}
+.cdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:0}
 .gnote{margin:4px 0 14px;padding:10px 14px;border-radius:14px;background:var(--fill-2);font-size:13px;color:var(--muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .regb{font-size:11px;font-weight:600;color:var(--ok, #34c759);margin-left:4px;white-space:nowrap}
 .tcol .empty{padding:40px 18px}
@@ -929,6 +930,26 @@ function applySettings(first){
   }
 }
 
+// 설정 → 할일 탭에 보일 구글 캘린더: 캘린더마다 스위치 (끄면 그 캘린더 일정은 할일 탭에서 빠진다)
+async function drawCals(){
+  const box = $('#gcal-sect'); if (!box) return;
+  const j = await api('/api/gcals').catch(() => ({cals: [], error: '불러오지 못했습니다'}));
+  if (!$('#gcal-sect')) return;
+  const hidden = new Set(j.hidden || []);
+  const foot = '구글 캘린더에서 체크해 둔 캘린더만 나옵니다. 끄면 그 캘린더 일정은 할일 탭에 보이지 않습니다(구글 캘린더는 그대로).';
+  const rows = j.cals.length ? j.cals.map(c => row(
+      `<span class="cdot" style="background:${/^#[0-9a-f]{3,8}$/i.test(c.color) ? c.color : 'var(--muted)'}"></span>${esc(c.name || c.id)}`,
+      c.primary ? '기본 캘린더' : '',
+      `<label class="sw"><input type="checkbox" data-cal="${esc(c.id)}" ${hidden.has(c.id) ? '' : 'checked'}><span></span></label>`))
+    : [row('캘린더', j.need_login ? '캘린더 읽기 권한이 없습니다' : esc(j.error || '캘린더가 없습니다'),
+        j.need_login ? '<button class="ghost" id="gcal-login">구글 다시 로그인</button>' : '')];
+  box.innerHTML = sect('할일 탭에 보일 구글 캘린더', rows, foot);
+  box.querySelectorAll('input[data-cal]').forEach(cb => cb.onchange = async () => {
+    const off = [...box.querySelectorAll('input[data-cal]')].filter(x => !x.checked).map(x => x.dataset.cal);
+    await saveSetting('hidden_cals', off); GLAST = null;
+  });
+  if ($('#gcal-login')) $('#gcal-login').onclick = async () => { await fetch('/api/tasks_auth', {method: 'POST'}); $('#gcal-login').outerHTML = '<span class="muted">브라우저에서 로그인 중…</span>'; };
+}
 async function loadSettings(){
   const p = await api('/api/settings'); SETTINGS = p.settings;
   const s = p.settings, d = p.data, tk = p.tasks.state;
@@ -963,6 +984,7 @@ async function loadSettings(){
         `${tk === 'no_client' ? '' : '<span class="ok">등록됨</span>'}<input type="file" id="gc-file" accept=".json,application/json" hidden><button class="ghost" id="gc-up">${tk === 'no_client' ? '파일 올리기' : '바꾸기'}</button>`),
       row('구글 계정', '할 일을 넣을 구글 계정', taskCtl),
     ], '만드는 방법은 bot 폴더의 TASKS_SETUP.md에 있습니다. 클라이언트를 바꾸면 다시 로그인해야 합니다.') +
+    (tk === 'ready' ? '<div id="gcal-sect"></div>' : '') +
     sect('화면', [
       row('시작 화면', '대시보드를 열면 처음 보이는 탭', segHtml('start_tab', [['search','메시지'],['todos','할일']], s.start_tab)),
       row('메시지 기본 기간', '메시지 탭을 열 때 기본으로 보는 기간', segHtml('msg_days', [[7,'1주'],[30,'1개월'],[90,'3개월'],[0,'전체']], s.msg_days)),
@@ -1037,6 +1059,7 @@ async function loadSettings(){
     await copyText(p.url); $('#copy-url').textContent = '복사됨';
     setTimeout(() => { if ($('#copy-url')) $('#copy-url').textContent = '복사'; }, 1500);
   };
+  if ($('#gcal-sect')) drawCals();
   // 구글 태스크 로그인: 브라우저에서 끝나면 저절로 '연결됨'으로 바뀐다 (최대 3분 기다림)
   if ($('#tk-in')) $('#tk-in').onclick = async () => {
     await fetch('/api/tasks_auth', {method:'POST'});

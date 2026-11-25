@@ -529,6 +529,7 @@ DEFAULT_SETTINGS = {
     'my_role': '',              # 예: 3-12 담임, 교무부 기획
     'db_path': '',              # 쿨메신저 쪽지 DB(*.udb). 비우면 자동(가장 큰 파일)
     'download_dir': '',         # 첨부파일 받는 폴더. 비우면 쿨메신저 설정에서 자동
+    'hidden_cals': [],          # 할일 탭에 안 보일 구글 캘린더 id 목록
 }
 
 
@@ -561,7 +562,9 @@ def save_settings(changes: dict) -> dict:
         if k not in DEFAULT_SETTINGS:
             continue
         d = DEFAULT_SETTINGS[k]
-        if isinstance(d, bool):
+        if isinstance(d, list):
+            v = [str(x)[:300] for x in v][:200] if isinstance(v, list) else []
+        elif isinstance(d, bool):
             v = bool(v)
         elif isinstance(d, int):
             v = int(v)

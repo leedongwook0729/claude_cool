@@ -126,6 +126,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._ok(coolmsg.claude_status(q.get('calendar') == '1'))
         if u.path == '/api/google_items':
             return self._ok(google_items(q.get('from', ''), q.get('to', ''), q.get('fresh') == '1'))
+        if u.path == '/api/gcals':   # 설정 탭: 할일 탭에 보일 구글 캘린더 고르기
+            import gtasks
+            try:
+                return self._ok({'cals': gtasks.list_calendars(max_age=0),
+                                 'hidden': coolmsg.load_settings().get('hidden_cals') or []})
+            except PermissionError as e:
+                return self._ok({'cals': [], 'error': str(e), 'need_login': True})
+            except Exception as e:  # noqa: BLE001
+                return self._ok({'cals': [], 'error': str(e)[:200]})
         try:
             with LOCK:
                 con = coolmsg.connect()
@@ -179,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if not self._same_origin():
             return self._send(403, '{"error":"forbidden"}', 'application/json')
-        if u.path in ('/api/bulk', '/api/event_create', '/api/done', '/api/kind'):
+        if u.path in ('/api/bulk', '/api/event_create', '/api/done', '/api/kind', '/api/settings'):
             GCACHE.clear()     # 등록·완료가 바뀌면 다음 할일 탭에서 구글 항목을 새로 가져온다
         if u.path == '/api/open_file':   # 첨부파일 열기 / 폴더에서 보기 (그 쪽지의 첨부로 찾은 파일만)
             try:
@@ -388,9 +397,12 @@ def google_items(d_from: str, d_to: str, fresh=False) -> dict:
     res = {'state': 'ready', 'calendar': st.get('calendar', False), 'events': [], 'tasks': [],
            'done': [k for k in coolmsg.load_done() if k.startswith('g:')]}   # 캘린더 일정에 한 완료 체크 (이 PC에만)
 
+    hidden = set(coolmsg.load_settings().get('hidden_cals') or [])
+
     def get(fn):
         try:
-            return [x for x in fn(d_from, d_to) if x['id'] not in mine], ''
+            got = fn(d_from, d_to, hidden) if fn is gtasks.list_events else fn(d_from, d_to)
+            return [x for x in got if x['id'] not in mine], ''
         except PermissionError as e:
             return [], 'login:' + str(e)
         except Exception as e:  # noqa: BLE001
