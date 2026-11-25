@@ -481,6 +481,12 @@ def extract_deadlines(m: dict, ref: dt.datetime) -> list[dict]:
                 continue
             if NOT_DATE_AFTER.match(line, e) or NOT_DATE_BEFORE.search(line[max(0, s - 8):s]):
                 continue
+            # 목록 번호 오탐: 줄 맨 앞 '2. 11/7까지' → 2월 11일, '2.7일전이란' → 2월 7일 로 읽히던 것
+            if not y and mm.group('m'):
+                sep = line[mm.end('m'):mm.start('d')]
+                if ('.' in sep and not line[:s].strip() and not re.search(r'\(\s*[월화수목금토일]\s*\)', mm.group(0))
+                        and (sep != sep.strip() or re.match(r'\s*(전|이내|간|후)', line[e:]))):
+                    continue
             year = int(y) if y else ref.year
             try:
                 cand = dt.date(year, mo, d)
@@ -752,6 +758,7 @@ def summarize_pending(con, days=60, max_items=300, batch=25) -> dict:
             SUMMARY_STATUS['done'] += len(chunk)
         classify_pending(con)       # 요약이 붙은 뒤 마감 후보를 일정/할 일로 나눈다
         SUMMARY_STATUS.update(state='idle', pending=0)
+        auto_sync_tasks(con)        # 새로 생긴 할 일은 구글 태스크에 바로 넣는다 (일정은 버튼으로)
     except PermissionError as e:
         SUMMARY_STATUS.update(state='login', message=str(e))
     except Exception as e:  # noqa: BLE001
@@ -1102,6 +1109,49 @@ def bulk_register(con, kind: str, keys: list[str], dry_run: bool = False) -> dic
     if dup:
         _mark_registered(dup)
     return result
+
+
+_SYNC_LOCK = __import__('threading').Lock()
+SYNC_STATUS = {'state': 'idle', 'created': 0, 'message': '', 'at': ''}
+
+
+def auto_sync_tasks(con=None) -> dict:
+    """할 일 열의 새 항목(오늘 이후 마감, 미완료, 아직 태스크에 없음)을 구글 태스크에 자동으로 넣는다.
+    일괄 등록과 같은 방식(기존 태스크와 비교해 중복은 건너뜀). 구글 태스크를 연결하지 않았으면 조용히 넘어간다."""
+    import gtasks
+    if gtasks.status().get('state') != 'ready':
+        return SYNC_STATUS
+    if not _SYNC_LOCK.acquire(blocking=False):
+        return SYNC_STATUS
+    own = con is None
+    try:
+        con = con or connect()
+        today = dt.date.today().isoformat()
+        reg = load_registered()
+        keys = [t['key'] for t in todos(con, lookback_days=60, upcoming_days=120, past_days=0)
+                if t['kind'] == 'task' and not t['done'] and t['due'] and t['due'] >= today
+                and 'task' not in reg.get(t['key'], {})]
+        if not keys:
+            return SYNC_STATUS
+        SYNC_STATUS.update(state='running', message='')
+        r = bulk_register(con, 'task', keys)
+        SYNC_STATUS.update(state='idle', created=len(r['created']), at=dt.datetime.now().isoformat(timespec='minutes'),
+                           message='; '.join(f['error'] for f in r['failed'])[:200])
+    except PermissionError as e:
+        SYNC_STATUS.update(state='login', message=str(e))
+    except Exception as e:  # noqa: BLE001
+        SYNC_STATUS.update(state='error', message=str(e)[:200])
+    finally:
+        if own and con is not None:
+            con.close()
+        _SYNC_LOCK.release()
+    return SYNC_STATUS
+
+
+def task_gid(key: str) -> str:
+    """할 일 항목이 연결된 구글 태스크 id (일괄·자동 등록으로 만든 것만). 없으면 ''."""
+    v = load_registered().get(key, {}).get('task')
+    return v if isinstance(v, str) and v != 'dup' else ''
 
 
 def attach_summaries(items: list[dict], key_fn=lambda m: f"{m['box']}#{m['id']}") -> list[dict]:

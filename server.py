@@ -281,7 +281,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, json.dumps(res, ensure_ascii=False), 'application/json; charset=utf-8')
             except Exception as e:  # noqa: BLE001
                 return self._send(500, json.dumps({'error': str(e)}, ensure_ascii=False), 'application/json; charset=utf-8')
-        if u.path in ('/api/tasks_auth', '/api/task_create', '/api/gtask_done'):
+        if u.path in ('/api/tasks_auth', '/api/task_create', '/api/gtask_done', '/api/gevent_add', '/api/gtask_add'):
             try:
                 import gtasks
                 n = int(self.headers.get('Content-Length', '0') or 0)
@@ -292,6 +292,11 @@ class Handler(BaseHTTPRequestHandler):
                 elif u.path == '/api/gtask_done':   # 할일 탭에서 구글 태스크 항목 체크 → 구글에서도 완료
                     gtasks.set_task_done(str(body.get('id', '')), bool(body.get('done')))
                     res = {'ok': True}
+                elif u.path == '/api/gevent_add':   # 할일 탭 [+ 추가] → 구글 캘린더 기본 캘린더
+                    res = gtasks.create_event(body.get('title', ''), body.get('date', ''), body.get('start', ''),
+                                              body.get('end', ''), body.get('location', ''))
+                elif u.path == '/api/gtask_add':    # 할일 탭 [+ 추가] → 구글 태스크
+                    res = gtasks.create_task(body.get('title', ''), body.get('notes', ''), (body.get('date') or '').strip())
                 else:
                     notes = body.get('description') or ''
                     if not body.get('all_day') and body.get('start'):
@@ -370,6 +375,16 @@ class Handler(BaseHTTPRequestHandler):
                     coolmsg.set_kind(key, str(body.get('kind')))
                 else:
                     coolmsg.set_done(key, bool(body.get('done')))
+            if u.path == '/api/kind' and body.get('kind') == 'task':
+                threading.Thread(target=coolmsg.auto_sync_tasks, daemon=True).start()   # 할 일로 옮기면 태스크에도
+            gid = coolmsg.task_gid(key) if u.path == '/api/done' else ''
+            if gid:   # 연결된 구글 태스크도 완료/되돌리기
+                import gtasks
+                try:
+                    gtasks.set_task_done(gid, bool(body.get('done')))
+                except Exception as e:  # noqa: BLE001
+                    return self._send(200, json.dumps({'ok': True, 'warn': '구글 태스크에는 반영하지 못했습니다: ' + str(e)[:120]},
+                                                      ensure_ascii=False), 'application/json; charset=utf-8')
             self._send(200, '{"ok":true}', 'application/json')
         except Exception as e:  # noqa: BLE001
             self._send(400, json.dumps({'error': str(e)}, ensure_ascii=False), 'application/json; charset=utf-8')
@@ -394,7 +409,8 @@ def google_items(d_from: str, d_to: str, fresh=False) -> dict:
     if hit and not fresh and time.time() - hit[0] < 60:
         return hit[1]
     mine = {v for r in coolmsg.load_registered().values() for v in r.values() if v and v != 'dup'}
-    res = {'state': 'ready', 'calendar': st.get('calendar', False), 'events': [], 'tasks': [],
+    res = {'state': 'ready', 'calendar': st.get('calendar', False), 'cal_write': st.get('cal_write', False),
+           'events': [], 'tasks': [],
            'done': [k for k in coolmsg.load_done() if k.startswith('g:')]}   # 캘린더 일정에 한 완료 체크 (이 PC에만)
 
     hidden = set(coolmsg.load_settings().get('hidden_cals') or [])

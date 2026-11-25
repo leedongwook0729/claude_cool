@@ -4,7 +4,8 @@
 준비물: Google Cloud 콘솔에서 받은 'OAuth 클라이언트 ID(데스크톱 앱)' JSON 을
         bot\\google_client.json 으로 저장.
 처음 한 번 authorize() 로 브라우저 로그인 → bot\\google_token.json 에 토큰 저장 (이 PC에만 보관).
-권한은 Tasks(읽기·쓰기)와 Calendar 읽기 전용만 요청한다. 캘린더 일정은 할일 탭에 보여 주기만 한다.
+권한은 Tasks(읽기·쓰기), Calendar 목록 읽기, Calendar 일정 만들기(calendar.events)만 요청한다.
+캘린더 일정은 할일 탭에 보여 주고, 사용자가 대시보드에서 [추가]로 만든 일정만 기본 캘린더에 넣는다.
 """
 import base64
 import hashlib
@@ -24,7 +25,9 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 CLIENT_FILE = os.path.join(BASE, 'google_client.json')
 TOKEN_FILE = os.path.join(BASE, 'google_token.json')
 CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'
-SCOPE = 'https://www.googleapis.com/auth/tasks ' + CAL_SCOPE   # 태스크 읽기·쓰기 + 캘린더 읽기
+CAL_WRITE_SCOPE = 'https://www.googleapis.com/auth/calendar.events'
+# 태스크 읽기·쓰기 + 캘린더 목록 읽기 + 일정 만들기(대시보드에서 직접 추가)
+SCOPE = ' '.join(['https://www.googleapis.com/auth/tasks', CAL_SCOPE, CAL_WRITE_SCOPE])
 CAL_API = 'https://www.googleapis.com/calendar/v3'
 AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 TOKEN_URL = 'https://oauth2.googleapis.com/token'
@@ -87,7 +90,7 @@ def status() -> dict:
     t = _load_token()
     if not t or not t.get('refresh_token'):
         return {'state': 'need_login', 'message': AUTH_STATE.get('message', '')}
-    return {'state': 'ready', 'calendar': has_calendar(t)}
+    return {'state': 'ready', 'calendar': has_calendar(t), 'cal_write': CAL_WRITE_SCOPE in (t.get('scope') or '')}
 
 
 def has_calendar(t=None) -> bool:
@@ -344,6 +347,31 @@ def open_tasks(due_min: str, due_max: str) -> list[dict]:
         out.append({'id': t['id'], 'title': t['title'].strip(), 'due': due, 'done': done,
                     'notes': (t.get('notes') or '')[:200], 'link': t.get('webViewLink') or 'https://tasks.google.com/'})
     return out
+
+
+def create_event(title: str, date: str, start: str = '', end: str = '', location: str = '', notes: str = '') -> dict:
+    """대시보드에서 직접 추가하는 일정 → 기본 캘린더. start/end: 'HH:MM' (비우면 종일)."""
+    import datetime as _dt
+    title = (title or '').strip()[:200]
+    if not title:
+        raise ValueError('제목을 입력해 주세요')
+    d = _dt.date.fromisoformat((date or '').strip())
+    tok = _load_token() or {}
+    if CAL_WRITE_SCOPE not in (tok.get('scope') or ''):
+        raise PermissionError('일정을 만들 권한이 없습니다. 구글 다시 로그인이 필요합니다')
+    body = {'summary': title, 'location': (location or '').strip()[:200], 'description': (notes or '')[:2000]}
+    if start:
+        s = _dt.datetime.combine(d, _dt.time.fromisoformat(start))
+        e = _dt.datetime.combine(d, _dt.time.fromisoformat(end)) if end else s + _dt.timedelta(hours=1)
+        if e <= s:
+            e = s + _dt.timedelta(hours=1)
+        body['start'] = {'dateTime': s.isoformat(timespec='seconds'), 'timeZone': 'Asia/Seoul'}
+        body['end'] = {'dateTime': e.isoformat(timespec='seconds'), 'timeZone': 'Asia/Seoul'}
+    else:
+        body['start'] = {'date': d.isoformat()}
+        body['end'] = {'date': (d + _dt.timedelta(days=1)).isoformat()}
+    r = _api('POST', CAL_API + '/calendars/primary/events', body, retry=False)
+    return {'ok': True, 'id': r.get('id'), 'link': r.get('htmlLink') or 'https://calendar.google.com/'}
 
 
 _CALS = {'t': 0, 'v': None}
