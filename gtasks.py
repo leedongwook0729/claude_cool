@@ -349,8 +349,10 @@ def open_tasks(due_min: str, due_max: str) -> list[dict]:
     return out
 
 
-def create_event(title: str, date: str, start: str = '', end: str = '', location: str = '', notes: str = '') -> dict:
-    """대시보드에서 직접 추가하는 일정 → 기본 캘린더. start/end: 'HH:MM' (비우면 종일)."""
+def create_event(title: str, date: str, start: str = '', end: str = '', location: str = '', notes: str = '',
+                 remind='default') -> dict:
+    """대시보드에서 직접 추가하는 일정 → 기본 캘린더. start/end: 'HH:MM' (비우면 종일).
+    remind: 'default'(캘린더 기본 알림) / 'none' / 시작 몇 분 전(숫자, 종일 일정은 그날 0시 기준)."""
     import datetime as _dt
     title = (title or '').strip()[:200]
     if not title:
@@ -370,6 +372,11 @@ def create_event(title: str, date: str, start: str = '', end: str = '', location
     else:
         body['start'] = {'date': d.isoformat()}
         body['end'] = {'date': (d + _dt.timedelta(days=1)).isoformat()}
+    remind = str(remind or 'default')
+    if remind == 'none':
+        body['reminders'] = {'useDefault': False, 'overrides': []}
+    elif remind.isdigit() and 0 < int(remind) <= 40320:
+        body['reminders'] = {'useDefault': False, 'overrides': [{'method': 'popup', 'minutes': int(remind)}]}
     r = _api('POST', CAL_API + '/calendars/primary/events', body, retry=False)
     return {'ok': True, 'id': r.get('id'), 'link': r.get('htmlLink') or 'https://calendar.google.com/'}
 

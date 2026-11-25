@@ -358,6 +358,25 @@ LIST_COLS = {
 }
 
 
+_TEXT_IDX = {'db': None, 'rows': {}}
+_TEXT_LOCK = __import__('threading').Lock()
+
+
+def _text_ids(con, b: str, terms: list[str]) -> list[int]:
+    """키워드 검색용: 제목·평문·첨부 경로를 소문자로 메모리에 올려 두고 찾는다.
+    DB 스냅숏이 바뀔 때만 다시 읽으므로, 입력할 때마다 표 전체를 LIKE 로 훑지 않는다."""
+    db = con.execute('PRAGMA database_list').fetchone()[2]
+    with _TEXT_LOCK:
+        if _TEXT_IDX['db'] != db:
+            rows = {}
+            for bx, t in (('recv', 'tbl_recv'), ('send', 'tbl_send')):
+                rows[bx] = [(r[0], ' '.join(filter(None, (r[1], r[2], r[3]))).lower())
+                            for r in con.execute(f'SELECT MessageKey, Title, MessageText, FilePath FROM {t}')]
+            _TEXT_IDX.update(db=db, rows=rows)
+        rows = _TEXT_IDX['rows'][b]
+    return [k for k, hay in rows if all(t in hay for t in terms)]
+
+
 def query(con, box='recv', q=None, person=None, since=None, until=None,
           has_files=False, limit=50, full=False, include_recalled=False, unread=False):
     boxes = ['recv', 'send'] if box == 'all' else [box]
@@ -369,10 +388,12 @@ def query(con, box='recv', q=None, person=None, since=None, until=None,
         where, args = ["(DeletedDate IS NULL OR DeletedDate='')"], []
         if not include_recalled:
             where.append('MessageType<>28')
-        if q:
-            for term in q.split():
-                where.append('(MessageText LIKE ? OR Title LIKE ? OR FilePath LIKE ?)')
-                args += [f'%{term}%'] * 3
+        if q and q.split():
+            ids = _text_ids(con, b, [term.lower() for term in q.split()])
+            if not ids:
+                continue
+            where.append('MessageKey IN (SELECT value FROM json_each(?))')
+            args.append(json.dumps(ids))
         if person:
             where.append(f'{pcol} LIKE ?')
             args.append(f'%{person}%')
@@ -385,7 +406,7 @@ def query(con, box='recv', q=None, person=None, since=None, until=None,
         if has_files:
             where.append("FilePath<>''")
         if unread:
-            where.append('IsUnRead<>0')
+            where.append('IsUnRead>0')     # '>0' 이어야 색인을 탄다
         # 목록에는 서식 본문(MessageBody, DB 용량 대부분)이 필요 없다. 평문(MessageText)이 빈 쪽지만 본문을 읽는다
         cols = LIST_COLS[b] + ", CASE WHEN MessageText IS NULL OR MessageText='' THEN MessageBody END AS MessageBody"
         sql = f'SELECT {cols} FROM {t} WHERE {" AND ".join(where)} ORDER BY {dcol} DESC LIMIT ?'
@@ -419,8 +440,9 @@ def find_files(con, q=None, person=None, since=None, limit=50):
         for term in (q or '').split():
             where.append('(FilePath LIKE ? OR Title LIKE ?)'); args += [f'%{term}%'] * 2
         cols = LIST_COLS[b].replace(', MessageText', '')
+        # 쪽지마다 첨부가 1개 이상이므로 상자마다 limit 개 쪽지면 충분하다 (전에는 2000개씩 읽었다)
         msgs += [row_to_msg(r, b) for r in con.execute(
-            f'SELECT {cols} FROM {t} WHERE {" AND ".join(where)} ORDER BY {dcol} DESC LIMIT 2000', args)]
+            f'SELECT {cols} FROM {t} WHERE {" AND ".join(where)} ORDER BY {dcol} DESC LIMIT ?', args + [max(int(limit), 1)])]
     msgs.sort(key=lambda m: m['date'], reverse=True)
     msgs = attach_summaries(msgs)
     out = []
@@ -1036,8 +1058,9 @@ def _parse_plan(text: str) -> dict:
     return json.loads(j.group(0))
 
 
-def bulk_register(con, kind: str, keys: list[str], dry_run: bool = False) -> dict:
-    """할 일 탭의 일정(kind='event') 또는 할 일(kind='task')을 한 번에 등록. 이미 있는 것은 건너뛴다."""
+def bulk_register(con, kind: str, keys: list[str], dry_run: bool = False, settle_skips: bool = False) -> dict:
+    """할 일 탭의 일정(kind='event') 또는 할 일(kind='task')을 한 번에 등록. 이미 있는 것은 건너뛴다.
+    settle_skips: 건너뛴 것을 모두 기록해 다시 묻지 않는다 (자동 동기화가 같은 후보로 Claude를 거듭 부르지 않도록)."""
     reg = load_registered()
     slot = 'cal' if kind == 'event' else 'task'
     items = [it for it in _bulk_items(con, keys) if slot not in reg.get(it['id'], {})][:40]
@@ -1105,7 +1128,7 @@ def bulk_register(con, kind: str, keys: list[str], dry_run: bool = False) -> dic
             except Exception as e:  # noqa: BLE001
                 result['failed'].append({'id': k, 'title': title, 'error': str(e)[:200]})
     # 이미 있다고 판단한 것도 다음 일괄 등록에서 다시 묻지 않도록 기록
-    dup = {s['id']: {slot: 'dup'} for s in result['skipped'] if s['reason'].startswith(('이미', '후보 중복'))}
+    dup = {s['id']: {slot: 'dup'} for s in result['skipped'] if settle_skips or s['reason'].startswith(('이미', '후보 중복'))}
     if dup:
         _mark_registered(dup)
     return result
@@ -1134,7 +1157,7 @@ def auto_sync_tasks(con=None) -> dict:
         if not keys:
             return SYNC_STATUS
         SYNC_STATUS.update(state='running', message='')
-        r = bulk_register(con, 'task', keys)
+        r = bulk_register(con, 'task', keys, settle_skips=True)
         SYNC_STATUS.update(state='idle', created=len(r['created']), at=dt.datetime.now().isoformat(timespec='minutes'),
                            message='; '.join(f['error'] for f in r['failed'])[:200])
     except PermissionError as e:
@@ -1263,8 +1286,35 @@ def classify_pending(con, batch=30, max_items=150, model=None) -> int:
     return n
 
 
+_TODO_CACHE = {}
+
+
+def _todo_sig(con) -> tuple:
+    """할일 목록이 바뀌는 조건: 쪽지 DB 스냅숏(원본이 바뀌면 새 파일), 요약·분류·완료·등록 기록, 날짜."""
+    try:
+        db = con.execute('PRAGMA database_list').fetchone()[2]
+    except Exception:  # noqa: BLE001
+        db = ''
+    return (db, dt.date.today().isoformat(),
+            *(_sig(p) for p in (SUMMARY_FILE, KINDS_FILE, DONE_FILE, REG_FILE, MANUAL_FILE)))
+
+
 def todos(con, lookback_days=21, upcoming_days=30, include_past=False, past_days=3):
-    """past_days: 밀린 일을 놓치지 않도록 지난 N일 마감까지 기본 포함 (include_past면 전부)."""
+    """past_days: 밀린 일을 놓치지 않도록 지난 N일 마감까지 기본 포함 (include_past면 전부).
+    바뀐 게 없으면 앞서 만든 결과를 다시 쓴다 (2천여 쪽지에서 날짜를 다시 뽑지 않도록)."""
+    key = (lookback_days, upcoming_days, include_past, past_days)
+    sig = _todo_sig(con)
+    hit = _TODO_CACHE.get(key)
+    if hit and hit[0] == sig:
+        return [dict(t) for t in hit[1]]
+    res = _todos(con, lookback_days, upcoming_days, include_past, past_days)
+    if len(_TODO_CACHE) > 16:
+        _TODO_CACHE.clear()
+    _TODO_CACHE[key] = (sig, res)
+    return [dict(t) for t in res]
+
+
+def _todos(con, lookback_days=21, upcoming_days=30, include_past=False, past_days=3):
     since = (dt.date.today() - dt.timedelta(days=lookback_days)).isoformat()
     msgs = query(con, 'recv', since=since, limit=2000, full=True)
     today = dt.date.today()

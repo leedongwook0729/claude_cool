@@ -294,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
                     res = {'ok': True}
                 elif u.path == '/api/gevent_add':   # 할일 탭 [+ 추가] → 구글 캘린더 기본 캘린더
                     res = gtasks.create_event(body.get('title', ''), body.get('date', ''), body.get('start', ''),
-                                              body.get('end', ''), body.get('location', ''))
+                                              body.get('end', ''), body.get('location', ''), remind=body.get('remind', 'default'))
                 elif u.path == '/api/gtask_add':    # 할일 탭 [+ 추가] → 구글 태스크
                     res = gtasks.create_task(body.get('title', ''), body.get('notes', ''), (body.get('date') or '').strip())
                 else:
@@ -391,6 +391,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 GCACHE = {}   # (from, to) → (시각, 결과). 탭을 오갈 때마다 구글을 부르지 않도록 잠깐 보관
+GREFRESH = {}  # 뒤에서 새로 가져오는 중인 기간
 
 
 def google_items(d_from: str, d_to: str, fresh=False) -> dict:
@@ -406,8 +407,21 @@ def google_items(d_from: str, d_to: str, fresh=False) -> dict:
     if st['state'] != 'ready':
         return {'state': st['state']}
     hit = GCACHE.get((d_from, d_to))
-    if hit and not fresh and time.time() - hit[0] < 60:
-        return hit[1]
+    if hit and not fresh:
+        age = time.time() - hit[0]
+        if age < 60:
+            return hit[1]
+        if age < 900:   # 조금 지난 결과는 바로 돌려주고, 새로 가져오는 건 뒤에서 (다음에 열 때 반영)
+            if not GREFRESH.get((d_from, d_to)):
+                GREFRESH[(d_from, d_to)] = True
+
+                def bg():
+                    try:
+                        google_items(d_from, d_to, fresh=True)
+                    finally:
+                        GREFRESH.pop((d_from, d_to), None)
+                threading.Thread(target=bg, daemon=True).start()
+            return hit[1]
     mine = {v for r in coolmsg.load_registered().values() for v in r.values() if v and v != 'dup'}
     res = {'state': 'ready', 'calendar': st.get('calendar', False), 'cal_write': st.get('cal_write', False),
            'events': [], 'tasks': [],
@@ -460,6 +474,7 @@ def start_watcher(interval=15):
         with LOCK:
             con = coolmsg.connect()
         try:
+            coolmsg._text_ids(con, 'recv', ['\0'])   # 키워드 검색용 글 목록을 미리 올려 둔다 (첫 검색이 느리지 않게)
             return (con.execute('SELECT max(ReceiveDate) FROM tbl_recv').fetchone()[0],
                     con.execute('SELECT max(SendDate) FROM tbl_send').fetchone()[0])
         finally:
@@ -467,8 +482,10 @@ def start_watcher(interval=15):
 
     def run():
         sig = seen = None
+        first = True
         while True:
-            time.sleep(interval)
+            time.sleep(1 if first else interval)   # 시작 직후 한 번은 바로 (검색용 글 목록 준비)
+            first = False
             try:
                 src = coolmsg.find_db()
                 s = coolmsg._sig(src) + '|' + coolmsg._sig(src + '-wal')

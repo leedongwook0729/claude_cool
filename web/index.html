@@ -159,12 +159,40 @@ dialog.ask[open]{display:block}
 /* 구글에서 가져온 항목: 출처만 작게 */
 .due .gsrc{flex:none;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--muted);opacity:.8}
 .due .snip .tm{color:var(--text);font-weight:600}
-.add-f{display:grid;gap:10px;padding:4px 20px 6px}
-.add-f label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
-.add-f input,.add-f textarea{font:inherit;font-size:14px;color:var(--text);background:var(--fill-2);border:0;border-radius:10px;padding:9px 12px;outline:none}
-.add-f input:focus,.add-f textarea:focus{box-shadow:0 0 0 3px var(--ring)}
-.add-f .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+/* 일정·할 일 추가 창 */
+#add-dlg{max-width:460px}
+.add-f{display:grid;gap:12px;padding:2px 20px 8px}
+.add-f .add-title{font-size:17px;font-weight:600;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:6px 2px 10px;margin:0}
+.add-f .add-title:focus{box-shadow:none;border-bottom-color:var(--accent)}
+.add-f .add-in{font-size:14px;background:var(--fill-2);border:0;border-radius:12px;padding:10px 14px;resize:vertical;margin:0}
 .add-f .err{color:var(--danger, #ff3b30);font-size:13px;min-height:1em}
+.pk{display:grid;background:var(--fill-2);border-radius:14px;padding:4px 14px}
+.prow{display:flex;align-items:center;gap:12px;min-height:46px;padding:4px 0}
+.prow+.prow,.mcal+.prow,.tlist+.prow{border-top:1px solid var(--line)}
+.pl{flex:none;width:34px;font-size:13.5px;color:var(--muted)}
+.pchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:auto;justify-content:flex-end}
+.pchip{font:inherit;font-size:12.5px;font-weight:500;border:0;border-radius:980px;padding:5px 11px;background:var(--panel);color:var(--text);cursor:pointer;box-shadow:0 0 0 1px var(--line) inset;transition:background .15s}
+.pchip:hover{background:var(--fill)}
+.pchip.on{background:var(--accent);color:#fff;box-shadow:none}
+.pchip.open{box-shadow:0 0 0 2px var(--accent) inset}
+.pchip.tm{font-variant-numeric:tabular-nums;font-weight:600;min-width:92px}
+.pk .arrow{color:var(--muted);font-size:12px}
+.sw.sm{width:42px;height:26px;margin-left:auto}.sw.sm span::after{width:22px;height:22px}.sw.sm input:checked+span::after{transform:translateX(16px)}
+.mcal{padding:4px 0 10px}
+.mcal-h{display:flex;align-items:center;justify-content:space-between;padding:2px 0 6px;font-size:14px}
+.mcal-w,.mcal-g{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;gap:2px}
+.mcal-w span{font-size:11px;color:var(--muted);padding:2px 0}
+.mcal-w span:first-child{color:#ff3b30}
+.cd{font:inherit;font-size:13px;border:0;background:none;color:var(--text);width:34px;height:34px;border-radius:50%;margin:auto;cursor:pointer;font-variant-numeric:tabular-nums}
+.cd:hover{background:var(--fill)}
+.cd.now{color:var(--accent);font-weight:700}
+.cd.past{color:var(--muted)}
+.cd.on{background:var(--accent);color:#fff;font-weight:600}
+.tlist{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;max-height:176px;overflow-y:auto;padding:2px 0 10px;overscroll-behavior:contain}
+.tl{font:inherit;font-size:12.5px;border:0;background:none;color:var(--text);border-radius:8px;padding:7px 0;cursor:pointer;font-variant-numeric:tabular-nums}
+.tl:hover{background:var(--fill)}
+.tl.on{background:var(--accent);color:#fff;font-weight:600}
+.tcol-h .add{font-size:18px;line-height:1;width:28px;height:28px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;align-self:center;font-weight:400}
 .due .mv-sp{flex:none;width:28px}
 .cdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:0}
 .gnote{margin:4px 0 14px;padding:10px 14px;border-radius:14px;background:var(--fill-2);font-size:13px;color:var(--muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -431,7 +459,7 @@ a.ghost{text-decoration:none;display:inline-block}
     <button class="btn" id="d-opencool">답장하기</button>
   </div>
 </dialog>
-<dialog id="add-dlg" style="max-width:440px"></dialog>
+<dialog id="add-dlg"></dialog>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -687,22 +715,84 @@ let GLAST = null;   // 마지막으로 가져온 구글 일정·할 일 (탭을 
 const isoDay = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const WD = '일월화수목금토';
 // 할일 탭 [+ 추가]: 일정 → 구글 캘린더(기본 캘린더), 할 일 → 구글 태스크
+// 날짜·시간 고르기: 브라우저 기본 달력/시계 대신 앱 디자인에 맞춘 칩·미니 달력·시간 목록
+const fmtDay = iso => { const d = new Date(iso + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()} (${WD[d.getDay()]})`; };
+const fmtTime = hm => { const [h, m] = hm.split(':').map(Number); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(m).padStart(2, '0')}`; };
+const addMin = (hm, n) => { const [h, m] = hm.split(':').map(Number); const t = Math.min(h * 60 + m + n, 23 * 60 + 59); return `${String(t / 60 | 0).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+// 알림: '기본' = 구글 캘린더에 정해 둔 기본 알림. 종일 일정은 그날 0시 기준이라 '전날 ○시'로 고른다
+const REMIND = {timed: [['default', '기본'], ['none', '없음'], ['10', '10분 전'], ['30', '30분 전'], ['60', '1시간 전']],
+                allday: [['default', '기본'], ['none', '없음'], ['900', '전날 9시'], ['360', '전날 18시']]};
 function openAdd(kind){
   const ev = kind === 'event', d = $('#add-dlg');
-  d.innerHTML = `<form method="dialog"><div class="dlg-h"><h2>${ev ? '일정 추가' : '할 일 추가'}</h2></div>
+  const today = isoDay(new Date()), plus = n => { const x = new Date(); x.setDate(x.getDate() + n); return isoDay(x); };
+  const nowH = new Date().getHours();
+  const S = {date: ev ? today : '', allDay: false, start: `${String(Math.min(nowH + 1, 22)).padStart(2, '0')}:00`, end: '', remind: 'default', open: '', month: today.slice(0, 7)};
+  S.end = addMin(S.start, 60);
+  d.innerHTML = `<form method="dialog" novalidate><div class="dlg-h"><h2>${ev ? '일정 추가' : '할 일 추가'}</h2></div>
     <div class="add-f">
-      <label>제목<input name="title" required maxlength="200" autocomplete="off" placeholder="${ev ? '예: 학년 협의회' : '예: 출결 확인서 제출'}"></label>
-      <label>${ev ? '날짜' : '마감 (비워 두면 기한 없음)'}<input name="date" type="date" ${ev ? 'required' : ''} value="${isoDay(new Date())}"></label>
-      ${ev ? `<div class="two"><label>시작 (비우면 종일)<input name="start" type="time"></label><label>끝<input name="end" type="time"></label></div>
-      <label>장소<input name="location" maxlength="200" autocomplete="off"></label>` : `<label>메모<textarea name="notes" rows="2" maxlength="2000"></textarea></label>`}
+      <input class="add-title" name="title" maxlength="200" autocomplete="off" placeholder="${ev ? '일정 제목' : '할 일'}">
+      <div class="pk" id="pk"></div>
+      ${ev ? '<input class="add-in" name="location" maxlength="200" autocomplete="off" placeholder="장소 (선택)">' : '<textarea class="add-in" name="notes" rows="2" maxlength="2000" placeholder="메모 (선택)"></textarea>'}
       <div class="err"></div>
     </div>
-    <div class="dlg-f"><button class="ghost" value="cancel" formnovalidate>취소</button><button class="btn" value="ok">${ev ? '캘린더에 추가' : '태스크에 추가'}</button></div></form>`;
-  const f = d.querySelector('form');
+    <div class="dlg-f"><button type="button" class="ghost" id="add-cancel">취소</button><button class="btn" value="ok">${ev ? '캘린더에 추가' : '태스크에 추가'}</button></div></form>`;
+  const f = d.querySelector('form'), pk = d.querySelector('#pk'), titleIn = d.querySelector('.add-title');
+  d.querySelector('#add-cancel').onclick = () => d.close();
+  const chip = (v, label, on) => `<button type="button" class="pchip${on ? ' on' : ''}" data-v="${v}">${label}</button>`;
+  function cal(){   // 미니 달력 (월 단위)
+    const [y, m] = S.month.split('-').map(Number), first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate();
+    let cells = '';
+    for (let i = 0; i < first.getDay(); i++) cells += '<span></span>';
+    for (let i = 1; i <= days; i++) {
+      const iso = `${S.month}-${String(i).padStart(2, '0')}`;
+      cells += `<button type="button" class="cd${iso === S.date ? ' on' : ''}${iso === today ? ' now' : ''}${iso < today ? ' past' : ''}" data-d="${iso}">${i}</button>`;
+    }
+    return `<div class="mcal"><div class="mcal-h"><button type="button" class="x" data-mv="-1" aria-label="이전 달">‹</button><b>${y}년 ${m}월</b><button type="button" class="x" data-mv="1" aria-label="다음 달">›</button></div>
+      <div class="mcal-w">${[...WD].map(w => `<span>${w}</span>`).join('')}</div><div class="mcal-g">${cells}</div></div>`;
+  }
+  function times(which){   // 15분 간격 시간 목록 (끝 시각은 시작 이후만)
+    let h = '';
+    for (let t = 6 * 60; t < 24 * 60; t += 15) {
+      const hm = `${String(t / 60 | 0).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+      if (which === 'end' && hm <= S.start) continue;
+      h += `<button type="button" class="tl${hm === S[which] ? ' on' : ''}" data-t="${hm}">${fmtTime(hm)}</button>`;
+    }
+    return `<div class="tlist">${h}</div>`;
+  }
+  function draw(){
+    const custom = S.date && ![today, plus(1), plus(2)].includes(S.date);
+    const rem = REMIND[S.allDay ? 'allday' : 'timed'];
+    if (!rem.some(([v]) => v === S.remind)) S.remind = 'default';
+    pk.innerHTML = `
+      <div class="prow"><span class="pl">${ev ? '날짜' : '마감'}</span><div class="pchips">
+        ${ev ? '' : chip('', '없음', !S.date)}${chip(today, '오늘', S.date === today)}${chip(plus(1), '내일', S.date === plus(1))}${chip(plus(2), '모레', S.date === plus(2))}
+        <button type="button" class="pchip${custom ? ' on' : ''}${S.open === 'cal' ? ' open' : ''}" data-open="cal">${custom ? fmtDay(S.date) : '날짜 선택'}</button></div></div>
+      ${S.open === 'cal' ? cal() : ''}
+      ${ev ? `<div class="prow"><span class="pl">종일</span><label class="sw sm"><input type="checkbox" id="pk-allday" ${S.allDay ? 'checked' : ''}><span></span></label></div>
+      ${S.allDay ? '' : `<div class="prow"><span class="pl">시간</span><div class="pchips">
+        <button type="button" class="pchip tm${S.open === 'start' ? ' open' : ''}" data-open="start">${fmtTime(S.start)}</button><span class="arrow">→</span>
+        <button type="button" class="pchip tm${S.open === 'end' ? ' open' : ''}" data-open="end">${fmtTime(S.end)}</button></div></div>
+      ${S.open === 'start' || S.open === 'end' ? times(S.open) : ''}`}
+      <div class="prow"><span class="pl">알림</span><div class="pchips">${rem.map(([v, l]) => chip('r' + v, l, S.remind === v)).join('')}</div></div>` : ''}`;
+    pk.querySelector('.tlist .on')?.scrollIntoView({block: 'center'});
+  }
+  pk.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.open) S.open = S.open === b.dataset.open ? '' : b.dataset.open;
+    else if (b.dataset.mv) { const [y, m] = S.month.split('-').map(Number), x = new Date(y, m - 1 + +b.dataset.mv, 1); S.month = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; }
+    else if (b.dataset.d) { S.date = b.dataset.d; S.open = ''; }
+    else if (b.dataset.t) { S[S.open] = b.dataset.t; if (S.open === 'start' && S.end <= S.start) S.end = addMin(S.start, 60); S.open = ''; }
+    else if (b.dataset.v?.startsWith('r')) S.remind = b.dataset.v.slice(1);
+    else if (b.dataset.v !== undefined) { S.date = b.dataset.v; S.open = ''; if (S.date) S.month = S.date.slice(0, 7); }
+    draw();
+  };
+  pk.onchange = e => { if (e.target.id === 'pk-allday') { S.allDay = e.target.checked; S.open = ''; draw(); } };
+  draw();
   f.onsubmit = async e => {
     e.preventDefault();
-    if (e.submitter?.value === 'cancel') return d.close();
-    const body = Object.fromEntries(new FormData(f)), btn = e.submitter;
+    const fd = Object.fromEntries(new FormData(f)), btn = f.querySelector('.btn');
+    if (!fd.title.trim()) { f.querySelector('.err').textContent = '제목을 입력해 주세요'; titleIn.focus(); return; }
+    const body = ev ? {...fd, date: S.date, start: S.allDay ? '' : S.start, end: S.allDay ? '' : S.end, remind: S.remind} : {...fd, date: S.date};
     btn.disabled = true; btn.textContent = '추가 중…';
     const r = await fetch(ev ? '/api/gevent_add' : '/api/gtask_add', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     const j = await r.json().catch(() => ({}));
@@ -710,7 +800,7 @@ function openAdd(kind){
     f.querySelector('.err').textContent = j.need_login ? '구글에 다시 로그인해야 합니다 (위쪽 안내줄의 [구글 다시 로그인])' : (j.error || '추가하지 못했습니다');
     btn.disabled = false; btn.textContent = ev ? '캘린더에 추가' : '태스크에 추가';
   };
-  d.showModal(); f.title.focus();
+  d.showModal(); titleIn.focus();
 }
 // 쿨메신저에서 '이미 있던 항목(dup)'으로 표시한 것과 같은 날·비슷한 제목인 구글 항목은 한 번만 보이게
 const bigrams = s => { s = String(s || '').replace(/[\s\p{P}]/gu, ''); const b = new Set(); for (let i = 0; i < s.length - 1; i++) b.add(s.slice(i, i + 2)); return b; };
@@ -794,7 +884,7 @@ function renderTodos(cool, g){
     return `<button class="ghost bulk" data-kind="${k}" ${n ? '' : 'disabled'} title="${k === 'event' ? '구글 캘린더' : '구글 태스크'}에 아직 없는 ${n}건을 한 번에 등록합니다 (이미 있는 것은 건너뜀)">일괄 등록</button>`; };
   const note = googleNote(g);
   const gready = g && g.state === 'ready';
-  const addBtn = k => gready ? `<button class="ghost add" data-kind="${k}" title="${k === 'event' ? '구글 캘린더' : '구글 태스크'}에 바로 추가합니다">+ 추가</button>` : '';
+  const addBtn = k => gready ? `<button class="ghost add" data-kind="${k}" title="${k === 'event' ? '일정 추가 (구글 캘린더)' : '할 일 추가 (구글 태스크)'}" aria-label="${k === 'event' ? '일정 추가' : '할 일 추가'}">+</button>` : '';
   // 할 일은 구글 태스크에 자동으로 들어가므로 일괄 등록 버튼이 없다 (일정은 지금처럼 버튼으로)
   $('#t-list').innerHTML = (note ? `<div class="gnote">${note}</div>` : '') + `<div class="tcols">
     <div class="tcol"><div class="tcol-h">일정<span class="n">${ev.n}</span>${addBtn('event')}${bulkBtn('event')}</div><div class="bulk-st" id="bulk-event" hidden></div>${ev.html}</div>
