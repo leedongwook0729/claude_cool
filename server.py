@@ -124,6 +124,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._ok(settings_payload())
         if u.path == '/api/claude_status':
             return self._ok(coolmsg.claude_status(q.get('calendar') == '1'))
+        if u.path == '/api/google_items':
+            return self._ok(google_items(q.get('from', ''), q.get('to', ''), q.get('fresh') == '1'))
         try:
             with LOCK:
                 con = coolmsg.connect()
@@ -177,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if not self._same_origin():
             return self._send(403, '{"error":"forbidden"}', 'application/json')
+        if u.path in ('/api/bulk', '/api/event_create', '/api/done', '/api/kind'):
+            GCACHE.clear()     # 등록·완료가 바뀌면 다음 할일 탭에서 구글 항목을 새로 가져온다
         if u.path == '/api/open_file':   # 첨부파일 열기 / 폴더에서 보기 (그 쪽지의 첨부로 찾은 파일만)
             try:
                 body = self._json()
@@ -268,13 +272,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, json.dumps(res, ensure_ascii=False), 'application/json; charset=utf-8')
             except Exception as e:  # noqa: BLE001
                 return self._send(500, json.dumps({'error': str(e)}, ensure_ascii=False), 'application/json; charset=utf-8')
-        if u.path in ('/api/tasks_auth', '/api/task_create'):
+        if u.path in ('/api/tasks_auth', '/api/task_create', '/api/gtask_done'):
             try:
                 import gtasks
                 n = int(self.headers.get('Content-Length', '0') or 0)
                 body = json.loads(self.rfile.read(n) or b'{}') if n else {}
+                GCACHE.clear()
                 if u.path == '/api/tasks_auth':
                     res = gtasks.authorize()
+                elif u.path == '/api/gtask_done':   # 할일 탭에서 구글 태스크 항목 체크 → 구글에서도 완료
+                    gtasks.set_task_done(str(body.get('id', '')), bool(body.get('done')))
+                    res = {'ok': True}
                 else:
                     notes = body.get('description') or ''
                     if not body.get('all_day') and body.get('start'):
@@ -356,6 +364,46 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, '{"ok":true}', 'application/json')
         except Exception as e:  # noqa: BLE001
             self._send(400, json.dumps({'error': str(e)}, ensure_ascii=False), 'application/json; charset=utf-8')
+
+
+GCACHE = {}   # (from, to) → (시각, 결과). 탭을 오갈 때마다 구글을 부르지 않도록 잠깐 보관
+
+
+def google_items(d_from: str, d_to: str, fresh=False) -> dict:
+    """할일 탭에 함께 보여 줄 구글 캘린더 일정·구글 태스크 할 일.
+    쿨메신저 쪽지에서 등록한 것(registered.json 의 id)은 이미 할일 탭에 있으니 뺀다."""
+    import re as _re
+    import time
+    import gtasks
+    from concurrent.futures import ThreadPoolExecutor
+    if not (_re.fullmatch(r'\d{4}-\d{2}-\d{2}', d_from or '') and _re.fullmatch(r'\d{4}-\d{2}-\d{2}', d_to or '')):
+        return {'error': '기간이 올바르지 않습니다'}
+    st = gtasks.status()
+    if st['state'] != 'ready':
+        return {'state': st['state']}
+    hit = GCACHE.get((d_from, d_to))
+    if hit and not fresh and time.time() - hit[0] < 60:
+        return hit[1]
+    mine = {v for r in coolmsg.load_registered().values() for v in r.values() if v and v != 'dup'}
+    res = {'state': 'ready', 'calendar': st.get('calendar', False), 'events': [], 'tasks': [],
+           'done': [k for k in coolmsg.load_done() if k.startswith('g:')]}   # 캘린더 일정에 한 완료 체크 (이 PC에만)
+
+    def get(fn):
+        try:
+            return [x for x in fn(d_from, d_to) if x['id'] not in mine], ''
+        except PermissionError as e:
+            return [], 'login:' + str(e)
+        except Exception as e:  # noqa: BLE001
+            return [], str(e)[:200]
+    with ThreadPoolExecutor(2) as ex:
+        ft = ex.submit(get, gtasks.open_tasks)
+        fe = ex.submit(get, gtasks.list_events) if res['calendar'] else None
+        res['tasks'], res['task_error'] = ft.result()
+        if fe:
+            res['events'], res['event_error'] = fe.result()
+    if not res.get('task_error') and not res.get('event_error'):
+        GCACHE[(d_from, d_to)] = (time.time(), res)
+    return res
 
 
 def start_summarizer():

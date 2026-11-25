@@ -156,6 +156,11 @@ dialog.ask[open]{display:block}
 .bulk-st .x{position:absolute;right:8px;top:6px;width:22px;height:22px;line-height:22px;font-size:13px}
 .bulk-st details{margin-top:6px} .bulk-st ul{margin:6px 0 0;padding-left:18px;color:var(--text)} .bulk-st li{margin:2px 0}
 .bulk-st .bad{color:var(--danger)} .bulk-st .muted{color:var(--muted)}
+/* 구글에서 가져온 항목: 출처만 작게 */
+.gsrc{display:inline-flex;align-items:center;gap:3px;font-weight:600;color:var(--accent)}
+.gsrc .ico{width:12px;height:12px}
+.due .mv-sp{flex:none;width:28px}
+.gnote{margin:4px 0 14px;padding:10px 14px;border-radius:14px;background:var(--fill-2);font-size:13px;color:var(--muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .regb{font-size:11px;font-weight:600;color:var(--ok, #34c759);margin-left:4px;white-space:nowrap}
 .tcol .empty{padding:40px 18px}
 .due .mv{flex:none;width:28px;height:28px;padding:0;border-radius:50%;border:0;background:var(--fill-2);color:var(--muted);font-size:13px;opacity:0;transition:opacity .15s;cursor:pointer}
@@ -632,7 +637,7 @@ const tState = {days: 30, past: false, hide: true, pastDays: 3};
 const SLOT = {event: 'cal', task: 'task'};
 function bulkTargets(res, kind){
   const n = new Date(), today = new Date(n - n.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);   // 한국 시각 기준
-  return res.filter(t => t.kind === kind && !t.done && t.due >= today && !(t.reg || {})[SLOT[kind]]);
+  return res.filter(t => t.kind === kind && !t.g && !t.done && t.due >= today && !(t.reg || {})[SLOT[kind]]);
 }
 // 캘린더·태스크 어느 쪽이든 등록된 곳은 모두 표시 (일괄 등록이든 쪽지 창에서 하나씩 등록했든)
 function regBadge(t){
@@ -670,12 +675,53 @@ async function bulkRegister(btn, res){
 }
 let SETTINGS = {};
 let todoSeq = 0;
+let GLAST = null;   // 마지막으로 가져온 구글 일정·할 일 (탭을 열 때 먼저 보여 주고 새로 가져와 바꾼다)
+const isoDay = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const WD = '일월화수목금토';
+const GICON = {
+  cal: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  task: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.6-4.9"/></svg>'};
+// 쿨메신저에서 '이미 있던 항목(dup)'으로 표시한 것과 같은 날·비슷한 제목인 구글 항목은 한 번만 보이게
+const bigrams = s => { s = String(s || '').replace(/[\s\p{P}]/gu, ''); const b = new Set(); for (let i = 0; i < s.length - 1; i++) b.add(s.slice(i, i + 2)); return b; };
+const similar = (a, b) => { const A = bigrams(a), B = bigrams(b); if (!A.size || !B.size) return false; let n = 0; for (const x of A) if (B.has(x)) n++; return n / Math.min(A.size, B.size) >= .4; };
+function googleRows(g, res){
+  if (!g || g.state !== 'ready') return [];
+  const doneSet = new Set(g.done || []);
+  const dups = res.filter(t => t.due && Object.values(t.reg || {}).includes('dup'));
+  const wd = due => WD[new Date(due + 'T00:00:00').getDay()];
+  const rows = [
+    ...(g.events || []).map(e => ({g: 'cal', kind: 'event', key: 'g:' + e.id, gid: e.id, due: e.due, weekday: wd(e.due), label: e.title,
+      from: e.cal || '구글 캘린더', snippet: [e.time || '종일', e.where].filter(Boolean).join(' · '), done: doneSet.has('g:' + e.id), link: e.link})),
+    ...(g.tasks || []).map(t => ({g: 'task', kind: 'task', key: 'gt:' + t.id, gid: t.id, due: t.due, weekday: t.due ? wd(t.due) : '', label: t.title,
+      from: '구글 태스크', snippet: t.notes.split('\n')[0], done: t.done, link: t.link})),
+  ];
+  return rows.filter(r => !dups.some(t => t.kind === r.kind && t.due === r.due && similar(t.label || t.summary || t.snippet, r.label)));
+}
+function googleNote(g){
+  if (!g) return '';
+  const relogin = '<button class="ghost sm" id="g-relogin">구글 다시 로그인</button>';
+  if (g.state === 'need_login') return `구글 캘린더·태스크도 함께 보려면 로그인해 주세요 ${relogin}`;
+  if (g.state === 'ready' && !g.calendar) return `구글 캘린더 일정도 함께 보려면 한 번 더 로그인해 주세요 (읽기 권한 추가) ${relogin}`;
+  const err = [g.event_error, g.task_error].filter(Boolean)[0];
+  if (err) return err.startsWith('login:') ? `구글 로그인이 만료되었습니다 ${relogin}` : '⚠ ' + esc(err);
+  return '';
+}
 async function loadTodos(){
   terms = [];
   const my = ++todoSeq;
+  const now = new Date(), from = new Date(now), to = new Date(now);
+  from.setDate(from.getDate() - (tState.past ? 365 : tState.pastDays)); to.setDate(to.getDate() + tState.days);
+  const gp = api('/api/google_items', {from: isoDay(from), to: isoDay(to)}).catch(() => null);
   // 마감 안내는 미리 오는 경우가 많아 최근 60일(또는 조회 기간 이상) 받은 쪽지를 본다
   const res = await api('/api/todos', {lookback: Math.max(60, tState.days), days: tState.days, past: tState.past ? 1 : '', past_days: tState.pastDays});
   if (my !== todoSeq) return;
+  renderTodos(res, GLAST);
+  const g = await gp;
+  if (my !== todoSeq || !g) return;
+  if (JSON.stringify(g) !== JSON.stringify(GLAST)) { GLAST = g; renderTodos(res, g); }
+}
+function renderTodos(cool, g){
+  const res = [...cool, ...googleRows(g, cool)].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
   const today = new Date(); today.setHours(0,0,0,0);
   let doneN = 0;
   const P = tState.pastDays;
@@ -693,6 +739,14 @@ async function loadTodos(){
       if (grp !== lastGrp) { html += (lastGrp ? '</div>' : '') + `<div class="grp${diff<0 ? ' dim' : ''}">${grp}</div><div class="group">`; lastGrp = grp; }
       const cls = [diff<-P ? 'past' : diff<0 ? 'overdue' : diff===0 ? 'today' : diff<=2 ? 'soon' : '', t.done ? 'done' : ''].join(' ');
       const other = kind === 'event' ? '할 일' : '일정';
+      if (t.g) {   // 구글에서 가져온 항목: 누르면 구글 캘린더/태스크에서 연다
+        html += `<div class="due g ${cls}" data-glink="${esc(t.link)}" title="${t.g === 'cal' ? '구글 캘린더' : '구글 태스크'}에서 열기">
+        <label class="chkwrap" title="${t.g === 'task' ? '완료 표시 (구글 태스크에도 반영)' : '완료 표시'}"><input type="checkbox" class="tc" ${t.g === 'task' ? `data-gtask="${esc(t.gid)}"` : `data-key="${esc(t.key)}"`} ${t.done?'checked':''}></label>
+        <div class="d">${t.due ? `${t.due.slice(5).replace('-','/')} (${t.weekday})<small>${diff<0?(-diff)+'일 전':diff===0?'오늘':'D-'+diff}</small>` : '—<small>기한 없음</small>'}</div>
+        <div class="b"><div class="t">${esc(t.label)}</div><div class="snip"><span class="gsrc">${GICON[t.g]}${esc(t.from)}</span>${t.snippet ? ' · ' + esc(t.snippet) : ''}</div></div>
+        <span class="mv-sp"></span></div>`;
+        continue;
+      }
       html += `<div class="due ${cls}" data-id="${t.msg_id}" data-box="recv">
         <label class="chkwrap" title="완료 표시"><input type="checkbox" class="tc" data-key="${esc(t.key)}" ${t.done?'checked':''}></label>
         <div class="d">${t.due ? `${t.due.slice(5).replace('-','/')} (${t.weekday})<small>${diff<0?(-diff)+'일 전':diff===0?'오늘':'D-'+diff}</small>` : '—<small>기한 없음</small>'}</div>
@@ -706,12 +760,39 @@ async function loadTodos(){
   const ev = column('event'), tk = column('task');
   const bulkBtn = k => { const n = bulkTargets(res, k).length;
     return `<button class="ghost bulk" data-kind="${k}" ${n ? '' : 'disabled'} title="${k === 'event' ? '구글 캘린더' : '구글 태스크'}에 아직 없는 ${n}건을 한 번에 등록합니다 (이미 있는 것은 건너뜀)">일괄 등록</button>`; };
-  $('#t-list').innerHTML = `<div class="tcols">
+  const note = googleNote(g);
+  $('#t-list').innerHTML = (note ? `<div class="gnote">${note}</div>` : '') + `<div class="tcols">
     <div class="tcol"><div class="tcol-h">일정<span class="n">${ev.n}</span>${bulkBtn('event')}</div><div class="bulk-st" id="bulk-event" hidden></div>${ev.html}</div>
     <div class="tcol"><div class="tcol-h">할 일<span class="n">${tk.n}</span>${bulkBtn('task')}</div><div class="bulk-st" id="bulk-task" hidden></div>${tk.html}</div></div>`;
   $('#t-list').querySelectorAll('.bulk').forEach(b => b.onclick = () => bulkRegister(b, res));
   $('#t-count').textContent = `${res.length}건 · 완료 ${doneN}`;
   bindCards($('#t-list'));
+  $('#t-list').querySelectorAll('[data-glink]').forEach(el => el.onclick = () => window.open(el.dataset.glink, '_blank', 'noopener'));
+  const rl = $('#g-relogin');
+  if (rl) rl.onclick = async () => {
+    rl.disabled = true; rl.textContent = '브라우저에서 로그인해 주세요…';
+    await fetch('/api/tasks_auth', {method: 'POST'});
+    for (let i = 0; i < 100; i++) {   // 로그인이 끝나면 다시 그린다 (최대 5분)
+      await new Promise(r => setTimeout(r, 3000));
+      const st = await api('/api/tasks_status').catch(() => ({}));
+      if (st.state === 'ready' && st.calendar) { GLAST = null; return loadTodos(); }
+      if (st.state !== 'waiting' && i > 2) break;
+    }
+    rl.disabled = false; rl.textContent = '구글 다시 로그인';
+  };
+  $('#t-list').querySelectorAll('input[data-gtask]').forEach(cb => {
+    cb.onclick = e => e.stopPropagation();
+    cb.parentElement.onclick = e => e.stopPropagation();
+    cb.onchange = async () => {
+      const row = cb.closest('.due'); row.classList.toggle('done', cb.checked);
+      const r = await fetch('/api/gtask_done', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({id: cb.dataset.gtask, done: cb.checked})});
+      if (!r.ok) { cb.checked = !cb.checked; row.classList.toggle('done', cb.checked); notify('구글 태스크에 반영하지 못했습니다'); return; }
+      doneN += cb.checked ? 1 : -1; $('#t-count').textContent = `${res.length}건 · 완료 ${doneN}`;
+      GLAST = null;
+      if (tState.hide && cb.checked) row.remove();
+    };
+  });
   $('#t-list').querySelectorAll('.mv').forEach(b => b.onclick = async e => {
     e.stopPropagation();
     const r = await fetch('/api/kind', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({key: b.dataset.key, kind: b.dataset.kind})});

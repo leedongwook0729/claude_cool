@@ -4,7 +4,7 @@
 준비물: Google Cloud 콘솔에서 받은 'OAuth 클라이언트 ID(데스크톱 앱)' JSON 을
         bot\\google_client.json 으로 저장.
 처음 한 번 authorize() 로 브라우저 로그인 → bot\\google_token.json 에 토큰 저장 (이 PC에만 보관).
-권한은 Tasks 하나(https://www.googleapis.com/auth/tasks)만 요청한다.
+권한은 Tasks(읽기·쓰기)와 Calendar 읽기 전용만 요청한다. 캘린더 일정은 할일 탭에 보여 주기만 한다.
 """
 import base64
 import hashlib
@@ -23,7 +23,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 BASE = os.path.dirname(os.path.abspath(__file__))
 CLIENT_FILE = os.path.join(BASE, 'google_client.json')
 TOKEN_FILE = os.path.join(BASE, 'google_token.json')
-SCOPE = 'https://www.googleapis.com/auth/tasks'
+CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'
+SCOPE = 'https://www.googleapis.com/auth/tasks ' + CAL_SCOPE   # 태스크 읽기·쓰기 + 캘린더 읽기
+CAL_API = 'https://www.googleapis.com/calendar/v3'
 AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 TOKEN_URL = 'https://oauth2.googleapis.com/token'
 API = 'https://tasks.googleapis.com/tasks/v1'
@@ -85,7 +87,13 @@ def status() -> dict:
     t = _load_token()
     if not t or not t.get('refresh_token'):
         return {'state': 'need_login', 'message': AUTH_STATE.get('message', '')}
-    return {'state': 'ready'}
+    return {'state': 'ready', 'calendar': has_calendar(t)}
+
+
+def has_calendar(t=None) -> bool:
+    """예전(태스크만) 로그인 토큰이면 False → 다시 로그인하면 캘린더 읽기 권한이 붙는다."""
+    t = t or _load_token() or {}
+    return CAL_SCOPE in (t.get('scope') or '')
 
 
 NET_MSG = '구글 서버와 연결이 잠깐 끊겼습니다. 잠시 후 다시 눌러 주세요'
@@ -212,7 +220,7 @@ def _api(method, path, body=None, retry=True):
     """retry: 연결이 잠깐 끊기면 몇 번 다시 시도한다. 새로 만드는 POST 는 중복을 막으려고 호출하는 쪽에서 따로 처리."""
     tries = 4 if retry else 1
     for attempt in range(tries):
-        req = urllib.request.Request(API + path, method=method,
+        req = urllib.request.Request(path if path.startswith('https://') else API + path, method=method,
                                      data=json.dumps(body).encode() if body is not None else None,
                                      headers={'Authorization': 'Bearer ' + _access_token(),
                                               'Content-Type': 'application/json'})
@@ -230,7 +238,10 @@ def _api(method, path, body=None, retry=True):
             if _is_net_error(e) and attempt < tries - 1:
                 time.sleep(1.5 * (attempt + 1))
                 continue
-            raise RuntimeError(f'구글 태스크 오류 {e.code}: {e.read().decode(errors="replace")[:200]}')
+            raw = e.read().decode(errors='replace')
+            if e.code == 403 and 'calendar' in path and ('SERVICE_DISABLED' in raw or 'has not been used' in raw):
+                raise RuntimeError('구글 클라우드 프로젝트에서 Google Calendar API를 켜 주세요 (TASKS_SETUP.md 참고)')
+            raise RuntimeError(f'구글 오류 {e.code}: {raw[:200]}')
         except Exception as e:  # noqa: BLE001
             if not _is_net_error(e):
                 raise
@@ -285,3 +296,74 @@ def list_tasks(due_min: str = '') -> list[dict]:
 
 def delete_task(task_id: str):
     _api('DELETE', f'/lists/@default/tasks/{urllib.parse.quote(task_id)}')
+
+
+def set_task_done(task_id: str, done: bool):
+    body = {'status': 'completed'} if done else {'status': 'needsAction', 'completed': None}
+    _api('PATCH', f'/lists/@default/tasks/{urllib.parse.quote(task_id)}', body)
+
+
+def open_tasks(due_min: str, due_max: str) -> list[dict]:
+    """할일 탭용: 기본 목록에서 마감이 기간 안인 것 + 마감 없는 미완료 할 일 (최근 완료 포함)."""
+    out, token = [], ''
+    for _ in range(10):
+        q = {'showCompleted': 'true', 'showHidden': 'true', 'maxResults': '100'}
+        if token:
+            q['pageToken'] = token
+        j = _api('GET', '/lists/@default/tasks?' + urllib.parse.urlencode(q))
+        for t in j.get('items', []):
+            if t.get('deleted') or not (t.get('title') or '').strip():
+                continue
+            due = (t.get('due') or '')[:10]
+            done = t.get('status') == 'completed'
+            if due and not (due_min <= due <= due_max):
+                continue
+            if not due and done:
+                continue
+            out.append({'id': t['id'], 'title': t['title'].strip(), 'due': due, 'done': done,
+                        'notes': (t.get('notes') or '')[:200], 'link': t.get('webViewLink') or 'https://tasks.google.com/'})
+        token = j.get('nextPageToken')
+        if not token:
+            break
+    return out
+
+
+def list_events(date_min: str, date_max: str) -> list[dict]:
+    """할일 탭용: 구글 캘린더에서 '내 캘린더'로 보이는(selected) 캘린더의 일정 (공휴일 캘린더 제외).
+    date_min/date_max: 'YYYY-MM-DD' (한국 시각, 둘 다 포함)."""
+    if not has_calendar():
+        raise PermissionError('캘린더 읽기 권한이 없습니다. 구글 다시 로그인이 필요합니다')
+    cals = _api('GET', CAL_API + '/users/me/calendarList?minAccessRole=reader&maxResults=50').get('items', [])
+    cals = [c for c in cals if (c.get('selected') or c.get('primary')) and '#holiday' not in c.get('id', '')
+            and not c.get('hidden')]
+    tmin = f'{date_min}T00:00:00+09:00'
+    end = (__import__('datetime').date.fromisoformat(date_max) + __import__('datetime').timedelta(days=1)).isoformat()
+    tmax = f'{end}T00:00:00+09:00'
+    out = []
+    for c in cals:
+        q = urllib.parse.urlencode({'timeMin': tmin, 'timeMax': tmax, 'singleEvents': 'true',
+                                    'orderBy': 'startTime', 'maxResults': '250', 'timeZone': 'Asia/Seoul'})
+        try:
+            j = _api('GET', f"{CAL_API}/calendars/{urllib.parse.quote(c['id'])}/events?{q}")
+        except RuntimeError:
+            if c.get('primary'):
+                raise
+            continue               # 공유받은 캘린더 하나가 실패해도 나머지는 보여 준다
+        for e in j.get('items', []):
+            if e.get('status') == 'cancelled':
+                continue
+            st, en = e.get('start', {}), e.get('end', {})
+            if 'date' in st:   # 종일 일정 (여러 날이면 시작일 기준)
+                due, time_ = st['date'], ''
+            else:
+                s = st.get('dateTime', '')
+                due, time_ = s[:10], s[11:16]
+                if en.get('dateTime', '')[11:16]:
+                    time_ += '~' + en['dateTime'][11:16] if en['dateTime'][:10] == due else ''
+            if not (date_min <= due <= date_max):
+                continue      # 여러 날 일정이 기간 앞에서 시작한 경우
+            out.append({'id': e.get('id'), 'title': (e.get('summary') or '(제목 없음)').strip(), 'due': due,
+                        'time': time_, 'where': (e.get('location') or '')[:60],
+                        'cal': '' if c.get('primary') else (c.get('summaryOverride') or c.get('summary') or ''),
+                        'link': e.get('htmlLink') or 'https://calendar.google.com/'})
+    return out

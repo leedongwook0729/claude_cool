@@ -1,16 +1,18 @@
 # 구글 태스크 연결 (처음 한 번, 약 10분)
 
 대시보드의 **✓ 태스크** 버튼이 구글 태스크에 할 일을 넣으려면, 내 구글 계정에 "이 PC의 대시보드가 태스크를 써도 된다"는 열쇠를 하나 만들어 줘야 합니다.
-비용은 없습니다. 요청하는 권한은 **태스크 하나**뿐입니다.
+비용은 없습니다. 요청하는 권한은 **태스크(읽기·쓰기)** 와 **캘린더 읽기 전용** 두 가지입니다.
+캘린더 권한은 할일 탭에 내 구글 캘린더 일정을 함께 보여 주는 데만 쓰고, 일정을 바꾸거나 지우지 않습니다.
 
 ## 1. 프로젝트 만들기
 1. https://console.cloud.google.com/ 에 캘린더를 쓰는 구글 계정으로 로그인합니다.
 2. 맨 위 프로젝트 선택 → **새 프로젝트** → 이름 `coolmessenger-dashboard` → **만들기**.
 3. 만든 프로젝트가 선택되어 있는지 위쪽에서 확인합니다.
 
-## 2. Tasks API 켜기
-1. https://console.cloud.google.com/apis/library/tasks.googleapis.com 를 엽니다.
-2. **사용** 을 누릅니다.
+## 2. Tasks API · Calendar API 켜기
+1. https://console.cloud.google.com/apis/library/tasks.googleapis.com 를 열고 **사용** 을 누릅니다.
+2. https://console.cloud.google.com/apis/library/calendar-json.googleapis.com 를 열고 **사용** 을 누릅니다.
+   (할일 탭에 "Google Calendar API를 켜 주세요" 가 뜨면 이 단계를 빠뜨린 것입니다.)
 
 ## 3. 동의 화면(브랜딩) 설정
 1. https://console.cloud.google.com/auth/overview 를 열고 **시작하기**.
@@ -46,4 +48,7 @@
 ## 참고
 - 열쇠 파일(`google_client.json`)과 로그인 토큰(`google_token.json`)은 이 PC의 bot 폴더에만 있습니다. 다른 사람에게 보내지 마세요.
 - 연결을 끊으려면 `google_token.json` 을 지우거나, https://myaccount.google.com/permissions 에서 `쿨메신저 대시보드` 접근을 삭제하면 됩니다.
+- 할일 탭에는 쿨메신저 항목과 함께 구글 캘린더 일정(왼쪽)과 구글 태스크 할 일(오른쪽)이 날짜별로 섞여 나옵니다.
+  쿨메신저에서 등록한 것은 한 번만 보입니다. 구글 태스크 항목을 체크하면 구글 태스크에서도 완료 처리됩니다.
+- 예전에 태스크만 연결했다면 할일 탭의 **구글 다시 로그인** 을 한 번 누르면 캘린더 읽기 권한이 추가됩니다.
 - 태스크 마감은 날짜만 들어갑니다(구글 태스크 자체 제약). 시각과 장소는 메모란에 적힙니다.
