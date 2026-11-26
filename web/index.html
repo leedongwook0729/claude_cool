@@ -162,6 +162,21 @@ dialog.ask[open]{display:block}
 .due .snip .tm{color:var(--text);font-weight:600}
 /* 일정·할 일 추가 창 */
 #add-dlg{max-width:460px}
+/* 새 쪽지 */
+.compose-btn{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:7px 16px}
+.compose-btn .ico{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#cmp-dlg{max-width:560px;width:calc(100% - 32px)}
+.cmp-row{display:flex;align-items:flex-start;gap:12px;border-bottom:1px solid var(--line);padding:4px 2px 8px}
+.cmp-l{flex:none;width:64px;padding-top:6px;font-size:13px;color:var(--muted)}
+.tokens{flex:1;display:flex;flex-wrap:wrap;gap:6px;min-width:0;align-items:center}
+.tokens input{flex:1;min-width:120px;border:0;background:none;padding:5px 2px;margin:0;font-size:14px;box-shadow:none!important}
+.tok{display:inline-flex;align-items:center;gap:2px;background:var(--accent-soft);color:var(--accent);border-radius:7px;padding:3px 4px 3px 9px;font-size:13px;font-weight:500}
+.tok button{border:0;background:none;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0 4px;opacity:.7}
+.tok button:hover{opacity:1}
+.cmp-oh{font-size:13px;font-weight:600;margin:2px 2px 6px}
+.cmp-oh small{font-weight:400;color:var(--muted);margin-left:6px}
+#cmp-draft{width:100%;line-height:1.65}
+#cmp-status{margin-right:auto;font-size:12.5px;color:var(--muted)}
 .add-f{display:grid;gap:12px;padding:2px 20px 8px}
 .add-f .add-title{font-size:17px;font-weight:600;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:6px 2px 10px;margin:0}
 .add-f .add-title:focus{box-shadow:none;border-bottom-color:var(--accent)}
@@ -495,6 +510,8 @@ a.ghost{text-decoration:none;display:inline-block}
       <div class="seg" id="s-period"><button data-v="7">1주</button><button data-v="30">1개월</button><button data-v="90">3개월</button><button data-v="0">전체</button></div>
       <label class="chip"><input type="checkbox" id="s-unread">안 읽음</label>
       <label class="chip"><input type="checkbox" id="s-files">첨부</label>
+      <button class="btn compose-btn" id="s-compose" title="받는 사람·참조·전할 내용을 적으면 초안을 만들어 줍니다 (보내기는 쿨메신저에서)">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>쪽지 쓰기</button>
       <input type="hidden" id="s-box" value="all"><input type="hidden" id="s-since"><input type="hidden" id="s-until">
     </div>
     <div class="split">
@@ -571,6 +588,26 @@ a.ghost{text-decoration:none;display:inline-block}
   </div>
 </dialog>
 <dialog id="add-dlg"></dialog>
+<dialog id="cmp-dlg" aria-label="새 쪽지">
+  <form method="dialog" novalidate>
+    <div class="dlg-h"><h2>새 쪽지</h2></div>
+    <div class="add-f cmp">
+      <div class="cmp-row"><span class="cmp-l">받는 사람</span><div class="tokens" id="cmp-to"><input list="cmp-people" autocomplete="off" placeholder="이름 입력 후 Enter"></div></div>
+      <div class="cmp-row"><span class="cmp-l">참조</span><div class="tokens" id="cmp-cc"><input list="cmp-people" autocomplete="off" placeholder="선택"></div></div>
+      <textarea class="add-in" id="cmp-content" rows="5" maxlength="2000" placeholder="전할 내용 (예: 내일 조퇴해서 3-12 종례 부탁)"></textarea>
+      <div class="cmp-out" id="cmp-out" hidden>
+        <div class="cmp-oh">초안 <small>고쳐서 쓰셔도 됩니다</small></div>
+        <textarea class="add-in" id="cmp-draft" rows="10"></textarea>
+      </div>
+      <div class="err" id="cmp-err"></div>
+    </div>
+    <div class="dlg-f"><span id="cmp-status"></span>
+      <button type="button" class="ghost" id="cmp-cancel">닫기</button>
+      <button type="button" class="ghost" id="cmp-copy" hidden>복사하고 쿨메신저 열기</button>
+      <button type="button" class="btn" id="cmp-gen">생성</button></div>
+  </form>
+  <datalist id="cmp-people"></datalist>
+</dialog>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -1572,6 +1609,71 @@ async function copyText(s){
   const t = document.createElement('textarea'); t.value = s; t.style.position = 'fixed'; t.style.opacity = '0';
   document.body.append(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} t.remove(); return ok;
 }
+// 새 쪽지: 받는 사람·참조·전할 내용 → [생성] 으로 선생님 말투 초안 → 복사해서 쿨메신저에서 보낸다 (여기서 보내지 않는다)
+let PEOPLE = null;
+function tokenBox(box){
+  const inp = box.querySelector('input'), list = () => [...box.querySelectorAll('.tok')].map(t => t.dataset.n);
+  const add = raw => {
+    for (const n of String(raw).split(/[,;，\n]/).map(s => s.trim()).filter(Boolean)) {
+      if (list().includes(n)) continue;
+      const t = document.createElement('span'); t.className = 'tok'; t.dataset.n = n;
+      t.innerHTML = `${esc(n)}<button type="button" aria-label="${esc(n)} 빼기">×</button>`;
+      t.querySelector('button').onclick = () => { t.remove(); inp.focus(); };
+      box.insertBefore(t, inp);
+    }
+    inp.value = '';
+  };
+  inp.onkeydown = e => {
+    if ((e.key === 'Enter' || e.key === ',') && !e.isComposing && inp.value.trim()) { e.preventDefault(); add(inp.value); }
+    else if (e.key === 'Enter') e.preventDefault();
+    else if (e.key === 'Backspace' && !inp.value) box.querySelector('.tok:last-of-type')?.remove();
+  };
+  // 자동완성 목록에서 고르면 바로 넣는다
+  inp.oninput = e => { if (e.inputType === 'insertReplacementText' || (!e.inputType && PEOPLE?.includes(inp.value))) add(inp.value); };
+  inp.onblur = () => { if (inp.value.trim()) add(inp.value); };
+  box.onclick = e => { if (e.target === box) inp.focus(); };
+  return {list: () => { if (inp.value.trim()) add(inp.value); return list(); },
+          clear: () => box.querySelectorAll('.tok').forEach(t => t.remove())};
+}
+const CMP = {to: tokenBox($('#cmp-to')), cc: tokenBox($('#cmp-cc'))};
+async function openCompose(){
+  const d = $('#cmp-dlg');
+  CMP.to.clear(); CMP.cc.clear();
+  $('#cmp-content').value = ''; $('#cmp-draft').value = ''; $('#cmp-out').hidden = true; $('#cmp-copy').hidden = true;
+  $('#cmp-err').textContent = ''; $('#cmp-status').textContent = ''; $('#cmp-gen').textContent = '생성'; $('#cmp-gen').disabled = false;
+  d.showModal(); $('#cmp-to input').focus();
+  if (!PEOPLE) {
+    PEOPLE = await api('/api/contacts').catch(() => []);
+    $('#cmp-people').innerHTML = PEOPLE.map(p => `<option value="${esc(p)}">`).join('');
+  }
+}
+$('#s-compose').onclick = openCompose;
+$('#cmp-cancel').onclick = () => $('#cmp-dlg').close();
+$('#cmp-gen').onclick = async () => {
+  const b = $('#cmp-gen'), err = $('#cmp-err');
+  const to = CMP.to.list(), cc = CMP.cc.list(), content = $('#cmp-content').value.trim();
+  err.textContent = !to.length ? '받는 사람을 넣어 주세요' : !content ? '전할 내용을 적어 주세요' : '';
+  if (err.textContent) return;
+  b.disabled = true; b.textContent = '만드는 중… (10~20초)';
+  try {
+    const r = await fetch('/api/compose', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({to, cc, content})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || '실패');
+    $('#cmp-draft').value = j.draft; $('#cmp-out').hidden = false; $('#cmp-copy').hidden = false;
+    $('#cmp-status').textContent = ''; b.textContent = '다시 생성';
+    $('#cmp-draft').focus(); $('#cmp-draft').setSelectionRange(0, 0); $('#cmp-draft').scrollTop = 0;
+  } catch (e) {
+    err.textContent = String(e.message).includes('로그인') ? 'Claude 로그인이 필요합니다 (설정 탭)' : '초안을 만들지 못했습니다: ' + e.message;
+    b.textContent = '생성';
+  }
+  b.disabled = false;
+};
+$('#cmp-copy').onclick = async () => {
+  const ok = await copyText($('#cmp-draft').value);
+  await fetch('/api/open_cool', {method: 'POST'}).catch(() => {});
+  const who = [...CMP.to.list(), ...CMP.cc.list().map(n => n + '(참조)')].join(', ');
+  $('#cmp-status').textContent = ok ? `복사했어요 · 쿨메신저 새 쪽지에서 ${who} 고른 뒤 붙여넣기(Ctrl+V)` : '복사하지 못했습니다 — 초안을 직접 선택해 복사해 주세요';
+};
 const dlg = $('#dlg');
 async function openMsg(id, box, inPane = false){
   const m = await api('/api/msg', {id, box});

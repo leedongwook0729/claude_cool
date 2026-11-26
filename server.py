@@ -167,6 +167,8 @@ class Handler(BaseHTTPRequestHandler):
                         done = coolmsg.load_done()
                         res['reg_done'] = {s: res['reg'][s] and all(k in done for k, r in regs.items() if r.get(s))
                                            for s in ('cal', 'task')}
+            elif u.path == '/api/contacts':   # 새 쪽지 받는 사람 자동완성
+                res = coolmsg.contacts(con)
             elif u.path == '/api/files':
                 res = coolmsg.find_files(con, q.get('q'), q.get('person'), q.get('since'),
                                          _int(q.get('limit'), 200))
@@ -356,15 +358,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(401, json.dumps({'error': str(e), 'need_login': 'Claude' not in str(e)}, ensure_ascii=False), 'application/json; charset=utf-8')
             except Exception as e:  # noqa: BLE001
                 return self._send(500, json.dumps({'error': str(e)}, ensure_ascii=False), 'application/json; charset=utf-8')
-        if u.path == '/api/draft':
+        if u.path in ('/api/draft', '/api/compose'):
             try:
                 n = int(self.headers.get('Content-Length', '0'))
                 body = json.loads(self.rfile.read(n) or b'{}')
                 with LOCK:
                     con = coolmsg.connect()
                 try:
-                    res = coolmsg.draft_reply(con, int(body['id']), body.get('box', 'recv'),
-                                              body.get('mode', 'submit'), body.get('note', ''))
+                    if u.path == '/api/compose':   # 새 쪽지 초안 (보내지는 않는다)
+                        res = coolmsg.draft_new(con, body.get('to') or [], body.get('cc') or [], body.get('content', ''))
+                    else:
+                        res = coolmsg.draft_reply(con, int(body['id']), body.get('box', 'recv'),
+                                                  body.get('mode', 'submit'), body.get('note', ''))
                 finally:
                     con.close()
                 return self._send(200, json.dumps(res, ensure_ascii=False), 'application/json; charset=utf-8')
