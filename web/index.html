@@ -371,7 +371,10 @@ dialog .dlg-b{flex:1 1 auto;min-height:90px;max-height:none;overflow-x:hidden;ov
 dialog .dlg-h,dialog .draft,dialog .dlg-f{flex:none}
 .draft{padding:12px 20px 6px;border-top:1px solid var(--line)}
 .draft textarea{width:100%;line-height:1.65;border-radius:12px;padding:12px 14px;resize:vertical}
-#d-note{flex:1;min-width:160px;font-size:13px}
+#d-note{flex:1;min-width:0;font-size:13px}
+/* 답장 줄: 메모 칸과 답장 버튼 3개를 늘 한 줄로 (좁으면 메모 칸이 줄어든다) */
+#d-reply{flex-wrap:nowrap}
+#d-reply button{flex:none;white-space:nowrap}
 #d-status{margin-right:auto}
 
 /* ── 세그먼트 컨트롤 (애플 뮤직 스타일): 회색 트랙 + 미끄러지는 흰 손잡이 + 칸 사이 구분선 ── */
@@ -558,6 +561,7 @@ a.ghost{text-decoration:none;display:inline-block}
   </div>
   <div class="dlg-f" id="d-reply">
     <input id="d-note" placeholder="메모(선택) 예: 첨부 2개 / 양식 위치 문의" maxlength="300">
+    <button class="ghost" id="d-ack" data-mode="ack" title="'네 알겠습니다. 감사합니다.' 같은 짧은 확인 답장">확인 답장</button>
     <button class="ghost" id="d-submit" data-mode="submit">자료 제출 답장</button>
     <button class="ghost" id="d-question" data-mode="question">질문 답장</button>
   </div>
@@ -1593,7 +1597,7 @@ async function openMsg(id, box, inPane = false){
   if (rich) fixColors(body.querySelector('.rich'));
   markTerms(body);
   // 답장 초안: 받은 쪽지에서만. 자료 제출용 / 질문용 두 버전 (Sonnet이 원문·이전 대화·내 말투 참고)
-  const btns = [$('#d-submit'), $('#d-question')], LABEL = {submit: '자료 제출 답장', question: '질문 답장'};
+  const btns = [$('#d-ack'), $('#d-submit'), $('#d-question')], LABEL = {ack: '확인 답장', submit: '자료 제출 답장', question: '질문 답장'};
   const dbox = $('#d-draftbox'), ta = $('#d-draft'), after = $('#d-after'), status = $('#d-status');
   $('#d-reply').hidden = box !== 'recv'; after.hidden = true; dbox.hidden = true; ta.value = ''; $('#d-note').value = '';
   btns.forEach(b => { b.textContent = LABEL[b.dataset.mode]; b.disabled = false; b.classList.remove('on'); });
