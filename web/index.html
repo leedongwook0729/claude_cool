@@ -209,6 +209,61 @@ dialog.ask[open]{display:block}
 .due:hover .mv{opacity:1}
 .due .mv:hover{background:var(--fill);color:var(--text)}
 @media (max-width:860px){.tcols{grid-template-columns:minmax(0,1fr);gap:4px}.due .mv{opacity:.6}.due .mv{transform:rotate(90deg)}}
+/* 할일 탭 달력 보기 (일·주·월) */
+.calnav{display:flex;align-items:center;gap:4px;margin:14px 0 12px;padding:0 4px}
+.calnav h2{margin:0 10px 0 8px;font-size:22px;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.calnav .cnb{width:30px;height:30px;padding:0;border-radius:50%;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.calnav .leg{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+.calnav .leg:first-of-type{margin-left:auto}
+.calnav .leg+.leg{margin-left:14px}
+.calnav .leg .add{font-size:16px;line-height:1;width:24px;height:24px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:400}
+.lg-ev,.lg-tk{width:8px;height:8px;border-radius:50%;display:inline-block}
+.lg-ev{background:var(--accent)}
+.lg-tk{border:1.5px solid var(--muted)}
+.calv{background:var(--panel);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+.mh{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--line-2)}
+.mh span{padding:8px 10px;font-size:11.5px;font-weight:600;color:var(--muted)}
+.mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(112px,auto)}
+.mc{padding:6px 6px 8px;border-right:1px solid var(--line-2);border-bottom:1px solid var(--line-2);cursor:pointer;min-width:0;transition:background .15s;display:flex;flex-direction:column;gap:2px}
+.mc:nth-child(7n){border-right:0}
+.mc:hover{background:var(--panel-2)}
+.mn{padding:0 2px 2px;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.mn span{display:inline-flex;min-width:22px;height:22px;align-items:center;justify-content:center;border-radius:11px}
+.sun .mn,.mh .sun,.wc.sun .wh{color:var(--danger)}
+.sat .mn,.mh .sat,.wc.sat .wh{color:var(--accent)}
+.mc.out .mn{opacity:.35}
+.mc.out .ce{opacity:.55}
+.now .mn span{background:var(--accent);color:#fff}
+.more{font-size:11.5px;color:var(--muted);padding:1px 6px;font-weight:500}
+.ce{display:flex;align-items:baseline;gap:5px;min-width:0;padding:2px 6px;border-radius:5px;font-size:12px;line-height:1.45;white-space:nowrap}
+.ce span{overflow:hidden;text-overflow:ellipsis}
+.ce b{flex:none;font-weight:600;font-variant-numeric:tabular-nums}
+.ce.ad{background:var(--accent-soft)}
+.ce.tm::before,.ce.tk::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;align-self:center}
+.ce.tm::before{background:var(--accent)}
+.ce.tk::before{border:1.5px solid var(--muted);width:5px;height:5px}
+.ce.lk{cursor:pointer}
+.ce.lk:hover{background:var(--fill)}
+.ce.ad.lk:hover{background:var(--ring)}
+.ce.done{opacity:.45}
+.ce.done span{text-decoration:line-through}
+.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.wc{border-right:1px solid var(--line-2);min-width:0;min-height:420px}
+.wc:last-child{border-right:0}
+.wh{display:flex;flex-direction:column;align-items:center;width:100%;padding:10px 0 8px;border:0;background:none;font:inherit;color:var(--text);cursor:pointer;border-bottom:1px solid var(--line-2);transition:background .15s}
+.wh:hover{background:var(--panel-2)}
+.wh small{font-size:11.5px;font-weight:600;opacity:.75}
+.wh b{font-size:20px;font-weight:600;min-width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:17px;font-variant-numeric:tabular-nums}
+.wc.now .wh b{background:var(--accent);color:#fff}
+.wl{padding:8px 6px;display:flex;flex-direction:column;gap:3px}
+.wk .ce{white-space:normal;align-items:flex-start;padding:4px 7px}
+.wk .ce b{display:block}
+.wk .ce.tm,.wk .ce.tk{flex-wrap:wrap}
+.wk .ce.tm::before,.wk .ce.tk::before{margin-top:6px}
+.dayv .group{margin-top:24px}
+@media (max-width:860px){.wk{grid-template-columns:minmax(0,1fr)}.wc{border-right:0;min-height:0;border-bottom:1px solid var(--line-2)}
+  .wh{flex-direction:row;gap:8px;justify-content:flex-start;padding:8px 12px}.wh b{font-size:15px;min-width:26px;height:26px}
+  .mg{grid-auto-rows:minmax(74px,auto)}.ce span{display:none}.ce b{display:none}.calnav .leg{display:none}}
 .due.done{opacity:.4}
 .due.done .b .t,.due.done .b .snip{text-decoration:line-through}
 
@@ -407,6 +462,9 @@ a.ghost{text-decoration:none;display:inline-block}
 
   <section id="tab-todos" hidden>
     <div class="tbar">
+      <div class="seg" id="t-view" title="보기 방식">
+        <button data-v="list" class="on">목록</button><button data-v="day">일</button><button data-v="week">주</button><button data-v="month">월</button>
+      </div>
       <div class="seg" id="t-days">
         <button data-v="7">1주</button><button data-v="14">2주</button><button data-v="30" class="on">1개월</button><button data-v="60">2개월</button>
       </div>
@@ -729,11 +787,11 @@ const addMin = (hm, n) => { const [h, m] = hm.split(':').map(Number); const t = 
 // 알림: '기본' = 구글 캘린더에 정해 둔 기본 알림. 종일 일정은 그날 0시 기준이라 '전날 ○시'로 고른다
 const REMIND = {timed: [['default', '기본'], ['none', '없음'], ['10', '10분 전'], ['30', '30분 전'], ['60', '1시간 전']],
                 allday: [['default', '기본'], ['none', '없음'], ['900', '전날 9시'], ['360', '전날 18시']]};
-function openAdd(kind){
+function openAdd(kind, day){
   const ev = kind === 'event', d = $('#add-dlg');
   const today = isoDay(new Date()), plus = n => { const x = new Date(); x.setDate(x.getDate() + n); return isoDay(x); };
   const nowH = new Date().getHours();
-  const S = {date: ev ? today : '', allDay: false, start: `${String(Math.min(nowH + 1, 22)).padStart(2, '0')}:00`, end: '', remind: 'default', open: '', month: today.slice(0, 7)};
+  const S = {date: day || (ev ? today : ''), allDay: false, start: `${String(Math.min(nowH + 1, 22)).padStart(2, '0')}:00`, end: '', remind: 'default', open: '', month: (day || today).slice(0, 7)};
   S.end = addMin(S.start, 60);
   d.innerHTML = `<form method="dialog" novalidate><div class="dlg-h"><h2>${ev ? '일정 추가' : '할 일 추가'}</h2></div>
     <div class="add-f">
@@ -854,25 +912,99 @@ function googleNote(g){
   if (err) return err.startsWith('login:') ? `구글 로그인이 만료되었습니다 ${relogin}` : '⚠ ' + esc(err);
   return '';
 }
+// 할일 탭 보기 방식: 목록(지금까지의 두 열) · 일 · 주 · 월 달력. 고른 방식은 이 브라우저에 기억
+const tCal = {view: 'list', anchor: new Date()};
+try { const v = localStorage.getItem('todoView'); if (['list', 'day', 'week', 'month'].includes(v)) tCal.view = v; } catch {}
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+function calRange(){   // 달력이 보여 줄 첫날·마지막 날 (주는 일요일부터)
+  const a = new Date(tCal.anchor); a.setHours(0, 0, 0, 0);
+  if (tCal.view === 'day') return [a, a];
+  if (tCal.view === 'week') { const s = addDays(a, -a.getDay()); return [s, addDays(s, 6)]; }
+  const f = new Date(a.getFullYear(), a.getMonth(), 1), s = addDays(f, -f.getDay());
+  const dim = new Date(a.getFullYear(), a.getMonth() + 1, 0).getDate();
+  return [s, addDays(s, Math.ceil((f.getDay() + dim) / 7) * 7 - 1)];
+}
+function syncViewUI(){
+  const cal = tCal.view !== 'list';
+  $('#t-view').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === tCal.view));
+  $('#t-days').hidden = cal; $('#t-opts').querySelector('[data-o=past]').hidden = cal;
+}
 async function loadTodos(){
   terms = [];
   const my = ++todoSeq;
-  const now = new Date(), from = new Date(now), to = new Date(now);
-  from.setDate(from.getDate() - (tState.past ? 365 : tState.pastDays)); to.setDate(to.getDate() + tState.days);
-  const gp = api('/api/google_items', {from: isoDay(from), to: isoDay(to)}).catch(() => null);
-  // 마감 안내는 미리 오는 경우가 많아 최근 60일(또는 조회 기간 이상) 받은 쪽지를 본다
-  const res = await api('/api/todos', {lookback: Math.max(60, tState.days), days: tState.days, past: tState.past ? 1 : '', past_days: tState.pastDays});
+  syncViewUI();
+  let gq, tq;
+  if (tCal.view === 'list') {
+    const now = new Date(), from = new Date(now), to = new Date(now);
+    from.setDate(from.getDate() - (tState.past ? 365 : tState.pastDays)); to.setDate(to.getDate() + tState.days);
+    gq = {from: isoDay(from), to: isoDay(to)};
+    // 마감 안내는 미리 오는 경우가 많아 최근 60일(또는 조회 기간 이상) 받은 쪽지를 본다
+    tq = {lookback: Math.max(60, tState.days), days: tState.days, past: tState.past ? 1 : '', past_days: tState.pastDays};
+  } else {
+    const [s, e] = calRange(), today = new Date(); today.setHours(0, 0, 0, 0);
+    const pd = Math.max(0, Math.round((today - s) / 864e5)), dd = Math.max(0, Math.round((e - today) / 864e5));
+    gq = {from: isoDay(s), to: isoDay(addDays(e, 1))};
+    tq = {lookback: Math.max(60, pd + 60, dd), days: dd, past: '', past_days: pd};
+  }
+  const gkey = gq.from + '~' + gq.to;
+  const gp = api('/api/google_items', gq).then(g => g && Object.assign(g, {_k: gkey})).catch(() => null);
+  const res = await api('/api/todos', tq);
   if (my !== todoSeq) return;
-  renderTodos(res, GLAST);
-  const g = await gp;
-  if (my !== todoSeq || !g) return;
-  if (JSON.stringify(g) !== JSON.stringify(GLAST)) { GLAST = g; renderTodos(res, g); }
+  // 같은 기간의 구글 항목이 있으면 바로, 기간이 바뀌었으면 잠깐 기다렸다 함께 그린다 (깜빡임 방지)
+  let g = GLAST && GLAST._k === gkey ? GLAST : await Promise.race([gp, new Promise(r => setTimeout(() => r(undefined), 500))]);
+  if (my !== todoSeq) return;
+  if (g === undefined) g = null; else if (g) GLAST = g;
+  renderTodos(res, g);
+  const g2 = await gp;
+  if (my !== todoSeq || !g2 || g2 === g) return;
+  if (JSON.stringify(g2) !== JSON.stringify(g)) { GLAST = g2; renderTodos(res, g2); }
+}
+// 달력 칸 안의 한 항목: 종일 일정은 옅은 파란 막대, 시각 있는 일정은 점·시각, 할 일은 빈 동그라미
+// 쿨메신저 쪽지에서 온 것만 누르면 그 쪽지가 열린다
+const calChip = t => {
+  const ev = t.kind === 'event', allday = ev && (!t.time || t.time === '종일');
+  const tm = ev && !allday ? t.time.split('~')[0] : '', title = t.label || t.summary || t.snippet || '';
+  const lk = t.msg_id && (!t.g || t.fromMsg);
+  return `<div class="ce ${ev ? (allday ? 'ad' : 'tm') : 'tk'}${t.done ? ' done' : ''}${lk ? ' lk' : ''}"${lk ? ` data-id="${t.msg_id}" data-box="recv"` : ''} title="${esc((ev && !allday ? t.time + ' ' : '') + title)}">${tm ? `<b>${esc(tm)}</b>` : ''}<span>${esc(title)}</span></div>`;
+};
+function calHtml(res){
+  const [s, e] = calRange(), todayIso = isoDay(new Date()), a = tCal.anchor;
+  const byDay = new Map();
+  for (const t of res) {
+    if (!t.due || (t.done && tState.hide)) continue;
+    if (!byDay.has(t.due)) byDay.set(t.due, []);
+    byDay.get(t.due).push(t);
+  }
+  for (const v of byDay.values()) v.sort((x, y) => (x.kind === 'event' ? 0 : 1) - (y.kind === 'event' ? 0 : 1));   // 하루 안: 일정 먼저
+  const days = []; for (let d = new Date(s); d <= e; d = addDays(d, 1)) days.push(d);
+  const wcls = d => d.getDay() === 0 ? ' sun' : d.getDay() === 6 ? ' sat' : '';
+  const n = days.reduce((k, d) => k + (byDay.get(isoDay(d)) || []).length, 0);
+  if (tCal.view === 'month') {
+    const MAX = 3;
+    const cells = days.map(d => { const iso = isoDay(d), it = byDay.get(iso) || [];
+      return `<div class="mc${d.getMonth() !== a.getMonth() ? ' out' : ''}${iso === todayIso ? ' now' : ''}${wcls(d)}" data-day="${iso}">
+        <div class="mn"><span>${d.getDate()}</span></div>${it.slice(0, it.length > MAX ? MAX - 1 : MAX).map(calChip).join('')}
+        ${it.length > MAX ? `<div class="more">+${it.length - MAX + 1}개</div>` : ''}</div>`; }).join('');
+    return {n, html: `<div class="calv mon"><div class="mh">${[...WD].map((w, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}</div>
+      <div class="mg">${cells}</div></div>`};
+  }
+  // 주: 요일별 열에 그날 항목을 모두
+  return {n, html: `<div class="calv wk">${days.map(d => { const iso = isoDay(d), it = byDay.get(iso) || [];
+    return `<div class="wc${iso === todayIso ? ' now' : ''}${wcls(d)}"><button class="wh" data-day="${iso}" title="이날 자세히"><small>${WD[d.getDay()]}</small><b>${d.getDate()}</b></button>
+      <div class="wl">${it.map(calChip).join('') || '<div class="wempty"></div>'}</div></div>`; }).join('')}</div>`};
+}
+function calTitle(){
+  const [s, e] = calRange(), md = d => `${d.getMonth() + 1}월 ${d.getDate()}일`;
+  if (tCal.view === 'month') return `${tCal.anchor.getFullYear()}년 ${tCal.anchor.getMonth() + 1}월`;
+  if (tCal.view === 'week') return `${md(s)} – ${s.getMonth() === e.getMonth() ? e.getDate() + '일' : md(e)}`;
+  return `${md(s)} (${WD[s.getDay()]})`;
 }
 function renderTodos(cool, g){
   // 날짜순, 같은 날은 종일 → 시각순 → 시각 없는 쪽지 항목
   const order = t => (t.due || '9999') + (t.time ? (t.time === '종일' ? '0' : '1' + t.time) : '2');
   const res = mergeRows(cool, googleRows(g, cool)).sort((a, b) => order(a).localeCompare(order(b)));
   const today = new Date(); today.setHours(0,0,0,0);
+  const only = tCal.view === 'day' ? isoDay(calRange()[0]) : '';
   let doneN = 0;
   const P = tState.pastDays;
   // 7일 이내는 날짜별로 묶는다: 오늘 · 11/25 (수), 내일 · 11/26 (목), 11/27 (금) …
@@ -884,10 +1016,13 @@ function renderTodos(cool, g){
     for (const t of res) {
       if (t.kind !== kind || (t.done && tState.hide)) continue;
       const d = new Date(t.due+'T00:00:00'); const diff = t.due ? Math.round((d - today)/864e5) : 9999;
-      if (kind === 'event' && diff < 0) continue;   // 지난 일정은 볼 필요가 없다 (할 일만 밀린 일 표시)
+      if (only ? t.due !== only : kind === 'event' && diff < 0) continue;   // 지난 일정은 볼 필요가 없다 (할 일만 밀린 일 표시)
       n++;
-      const grp = !t.due ? '기한 없음' : diff<-P ? '지난 항목' : diff<0 ? (kind === 'task' ? `밀린 일 (지난 ${P}일)` : `지난 ${P}일`) : diff<=7 ? dayLabel(t, diff) : '그 이후';
-      if (grp !== lastGrp) { html += (lastGrp ? '</div>' : '') + `<div class="grp${diff<0 ? ' dim' : ''}">${grp}</div><div class="group">`; lastGrp = grp; }
+      if (only) { if (!lastGrp) { html += '<div class="group">'; lastGrp = only; } }   // 일 보기: 날짜 묶음 없이 한 카드
+      else {
+        const grp = !t.due ? '기한 없음' : diff<-P ? '지난 항목' : diff<0 ? (kind === 'task' ? `밀린 일 (지난 ${P}일)` : `지난 ${P}일`) : diff<=7 ? dayLabel(t, diff) : '그 이후';
+        if (grp !== lastGrp) { html += (lastGrp ? '</div>' : '') + `<div class="grp${diff<0 ? ' dim' : ''}">${grp}</div><div class="group">`; lastGrp = grp; }
+      }
       const cls = [diff<-P ? 'past' : diff<0 ? 'overdue' : diff===0 ? 'today' : diff<=2 ? 'soon' : '', t.done ? 'done' : ''].join(' ');
       const other = kind === 'event' ? '할 일' : '일정';
       if (t.g) {   // 쿨메신저 쪽지와 합쳐진 일정만 누르면 그 쪽지. 그냥 연동된 구글 항목은 눌리지 않는다
@@ -908,23 +1043,44 @@ function renderTodos(cool, g){
         <button class="mv" data-key="${esc(t.key)}" data-kind="${kind === 'event' ? 'task' : 'event'}" title="${other}(으)로 옮기기" aria-label="${other}(으)로 옮기기">${kind === 'event' ? '→' : '←'}</button></div>`;
     }
     if (lastGrp) html += '</div>';
-    return {html: html || `<div class="empty">기간 내 ${kind === 'event' ? '일정' : '할 일'}이 없습니다</div>`, n};
+    return {html: html || `<div class="empty">${only ? '이날' : '기간 내'} ${kind === 'event' ? '일정' : '할 일'}이 없습니다</div>`, n};
   };
-  for (const t of res) if (t.done) doneN++;
-  const ev = column('event'), tk = column('task');
+  const cal = tCal.view === 'week' || tCal.view === 'month';
+  const inView = t => !cal && !only || t.due && t.due >= isoDay(calRange()[0]) && t.due <= isoDay(calRange()[1]);
+  for (const t of res) if (t.done && inView(t)) doneN++;
+  const ev = cal ? null : column('event'), tk = cal ? null : column('task');
   const bulkBtn = k => { const n = bulkTargets(res, k).length;
     return `<button class="ghost bulk" data-kind="${k}" ${n ? '' : 'disabled'} title="${k === 'event' ? '구글 캘린더' : '구글 태스크'}에 아직 없는 ${n}건을 한 번에 등록합니다 (이미 있는 것은 건너뜀)">일괄 등록</button>`; };
   const note = googleNote(g);
   const gready = g && g.state === 'ready';
-  const addBtn = k => gready ? `<button class="ghost add" data-kind="${k}" title="${k === 'event' ? '일정 추가 (구글 캘린더)' : '할 일 추가 (구글 태스크)'}" aria-label="${k === 'event' ? '일정 추가' : '할 일 추가'}">+</button>` : '';
-  // 할 일은 구글 태스크에 자동으로 들어가므로 일괄 등록 버튼이 없다 (일정은 지금처럼 버튼으로)
-  $('#t-list').innerHTML = (note ? `<div class="gnote">${note}</div>` : '') + `<div class="tcols">
-    <div class="tcol"><div class="tcol-h">일정<span class="n">${ev.n}</span>${addBtn('event')}${bulkBtn('event')}</div><div class="bulk-st" id="bulk-event" hidden></div>${ev.html}</div>
-    <div class="tcol"><div class="tcol-h">할 일<span class="n">${tk.n}</span>${addBtn('task')}${gready ? '' : bulkBtn('task')}</div><div class="bulk-st" id="bulk-task" hidden></div>${tk.html}</div></div>`;
-  $('#t-list').querySelectorAll('.add').forEach(b => b.onclick = () => openAdd(b.dataset.kind));
+  const addBtn = k => gready ? `<button class="ghost add" data-kind="${k}"${only ? ` data-day="${only}"` : ''} title="${k === 'event' ? '일정 추가 (구글 캘린더)' : '할 일 추가 (구글 태스크)'}" aria-label="${k === 'event' ? '일정 추가' : '할 일 추가'}">+</button>` : '';
+  // 달력 보기 머리: ‹ › 제목 [오늘] · 오른쪽에 범례 겸 추가 버튼
+  const nav = tCal.view === 'list' ? '' : `<div class="calnav"><button class="ghost cnb" data-nav="-1" aria-label="이전">‹</button><button class="ghost cnb" data-nav="1" aria-label="다음">›</button>
+    <h2>${calTitle()}</h2><button class="ghost sm" data-nav="0">오늘</button>
+    ${cal ? `<span class="leg"><i class="lg-ev"></i>일정${addBtn('event')}</span><span class="leg"><i class="lg-tk"></i>할 일${addBtn('task')}</span>` : ''}</div>`;
+  let body, shown;
+  if (cal) { const c = calHtml(res); body = c.html; shown = c.n; }
+  else {
+    shown = ev.n + tk.n;
+    // 할 일은 구글 태스크에 자동으로 들어가므로 일괄 등록 버튼이 없다 (일정은 지금처럼 버튼으로)
+    body = `<div class="tcols${only ? ' dayv' : ''}">
+    <div class="tcol"><div class="tcol-h">일정<span class="n">${ev.n}</span>${addBtn('event')}${only ? '' : bulkBtn('event')}</div><div class="bulk-st" id="bulk-event" hidden></div>${ev.html}</div>
+    <div class="tcol"><div class="tcol-h">할 일<span class="n">${tk.n}</span>${addBtn('task')}${gready || only ? '' : bulkBtn('task')}</div><div class="bulk-st" id="bulk-task" hidden></div>${tk.html}</div></div>`;
+  }
+  $('#t-list').innerHTML = (note ? `<div class="gnote">${note}</div>` : '') + nav + body;
+  $('#t-list').querySelectorAll('.add').forEach(b => b.onclick = e => { e.stopPropagation(); openAdd(b.dataset.kind, b.dataset.day); });
   $('#t-list').querySelectorAll('.bulk').forEach(b => b.onclick = () => bulkRegister(b, res));
-  $('#t-count').textContent = `${res.length}건 · 완료 ${doneN}`;
+  const total = tCal.view === 'list' ? res.length : shown;
+  $('#t-count').textContent = `${total}건 · 완료 ${doneN}`;
   bindCards($('#t-list'));
+  $('#t-list').querySelectorAll('.ce[data-id]').forEach(el => { const f = el.onclick; el.onclick = e => { e.stopPropagation(); f(e); }; });
+  $('#t-list').querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
+    const k = +b.dataset.nav, a = tCal.anchor;
+    tCal.anchor = !k ? new Date() : tCal.view === 'month' ? new Date(a.getFullYear(), a.getMonth() + k, 1) : addDays(a, k * (tCal.view === 'week' ? 7 : 1));
+    loadTodos();
+  });
+  // 달력의 날짜(월: 칸, 주: 머리)를 누르면 그날 보기로
+  $('#t-list').querySelectorAll('[data-day]:not(.add)').forEach(el => el.onclick = () => setView('day', new Date(el.dataset.day + 'T00:00:00')));
   $('#t-list').querySelectorAll('.mdot').forEach(b => b.onclick = e => { e.stopPropagation(); openMsg(b.dataset.mid, 'recv', false); });
   const rl = $('#g-relogin');
   if (rl) rl.onclick = async () => {
@@ -970,6 +1126,12 @@ function renderTodos(cool, g){
     };
   });
 }
+function setView(v, anchor){
+  tCal.view = v; tCal.anchor = anchor || new Date();
+  try { localStorage.setItem('todoView', v); } catch {}
+  loadTodos();
+}
+$('#t-view').querySelectorAll('button').forEach(b => b.onclick = () => setView(b.dataset.v, tCal.view === 'list' ? new Date() : tCal.anchor));
 $('#t-days').querySelectorAll('button').forEach(b => b.onclick = () => {
   $('#t-days').querySelectorAll('button').forEach(x => x.classList.toggle('on', x===b));
   tState.days = +b.dataset.v; loadTodos();
