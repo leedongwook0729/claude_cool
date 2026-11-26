@@ -497,13 +497,13 @@ a.ghost{text-decoration:none;display:inline-block}
   <section id="tab-todos" hidden>
     <div class="tbar">
       <div class="seg" id="t-view" title="보기 방식">
-        <button data-v="list" class="on">목록</button><button data-v="day">일</button><button data-v="week">주</button><button data-v="month">월</button>
+        <button data-v="list">목록</button><button data-v="day">일</button><button data-v="week" class="on">주</button><button data-v="month">월</button>
       </div>
-      <div class="seg" id="t-days">
+      <div class="seg" id="t-days" hidden>
         <button data-v="7">1주</button><button data-v="14">2주</button><button data-v="30" class="on">1개월</button><button data-v="60">2개월</button>
       </div>
       <div class="chips" id="t-opts">
-        <button class="chip" data-o="past" title="기본은 지난 3일까지 표시, 켜면 그 이전도 모두 표시">지난 항목 전체</button><button data-o="hide" class="chip on" title="끄면 완료한 항목도 흐리게 표시">완료 숨기기</button>
+        <button class="chip" data-o="past" hidden title="기본은 지난 3일까지 표시, 켜면 그 이전도 모두 표시">지난 항목 전체</button><button data-o="hide" class="chip on" title="끄면 완료한 항목도 흐리게 표시">완료 숨기기</button>
       </div>
       <span class="count" id="t-count"></span>
     </div>
@@ -946,9 +946,8 @@ function googleNote(g){
   if (err) return err.startsWith('login:') ? `구글 로그인이 만료되었습니다 ${relogin}` : '⚠ ' + esc(err);
   return '';
 }
-// 할일 탭 보기 방식: 목록(지금까지의 두 열) · 일 · 주 · 월 달력. 고른 방식은 이 브라우저에 기억
-const tCal = {view: 'list', anchor: new Date()};
-try { const v = localStorage.getItem('todoView'); if (['list', 'day', 'week', 'month'].includes(v)) tCal.view = v; } catch {}
+// 할일 탭 보기 방식: 목록(두 열) · 일 · 주 · 월 달력. 대시보드를 열면 늘 이번 주 달력부터 (탭을 오가는 동안은 고른 보기 유지)
+const tCal = {view: 'week', anchor: new Date()};
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 function calRange(){   // 달력이 보여 줄 첫날·마지막 날 (주는 일요일부터)
   const a = new Date(tCal.anchor); a.setHours(0, 0, 0, 0);
@@ -1228,7 +1227,6 @@ function renderTodos(cool, g){
 }
 function setView(v, anchor){
   tCal.view = v; tCal.anchor = anchor || new Date();
-  try { localStorage.setItem('todoView', v); } catch {}
   loadTodos();
 }
 $('#t-view').querySelectorAll('button').forEach(b => b.onclick = () => setView(b.dataset.v, tCal.view === 'list' ? new Date() : tCal.anchor));
