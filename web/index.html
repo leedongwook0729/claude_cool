@@ -176,6 +176,11 @@ dialog.ask[open]{display:block}
 .cmp-oh{font-size:13px;font-weight:600;margin:2px 2px 6px}
 .cmp-oh small{font-weight:400;color:var(--muted);margin-left:6px}
 #cmp-draft{width:100%;line-height:1.65}
+#cmp-dlg form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+#cmp-dlg .add-f{flex:1 1 auto;min-height:0;grid-template-rows:auto auto auto 1fr auto}
+#cmp-dlg.drafted{height:90vh}
+#cmp-out:not([hidden]){display:flex;flex-direction:column;min-height:0}
+#cmp-dlg.drafted #cmp-draft{flex:1 1 auto;min-height:80px;resize:none}
 #cmp-status{margin-right:auto;font-size:12.5px;color:var(--muted)}
 .add-f{display:grid;gap:12px;padding:2px 20px 8px}
 .add-f .add-title{font-size:17px;font-weight:600;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:6px 2px 10px;margin:0}
@@ -603,8 +608,8 @@ a.ghost{text-decoration:none;display:inline-block}
     </div>
     <div class="dlg-f"><span id="cmp-status"></span>
       <button type="button" class="ghost" id="cmp-cancel">닫기</button>
-      <button type="button" class="ghost" id="cmp-copy" hidden>복사하고 쿨메신저 열기</button>
-      <button type="button" class="btn" id="cmp-gen">생성</button></div>
+      <button type="button" class="btn" id="cmp-gen">생성</button>
+      <button type="button" class="btn" id="cmp-copy" hidden>발송</button></div>
   </form>
   <datalist id="cmp-people"></datalist>
 </dialog>
@@ -1641,6 +1646,7 @@ async function openCompose(){
   CMP.to.clear(); CMP.cc.clear();
   $('#cmp-content').value = ''; $('#cmp-draft').value = ''; $('#cmp-out').hidden = true; $('#cmp-copy').hidden = true;
   $('#cmp-err').textContent = ''; $('#cmp-status').textContent = ''; $('#cmp-gen').textContent = '생성'; $('#cmp-gen').disabled = false;
+  $('#cmp-gen').className = 'btn'; d.classList.remove('drafted'); $('#cmp-content').rows = 5;
   d.showModal(); $('#cmp-to input').focus();
   if (!PEOPLE) {
     PEOPLE = await api('/api/contacts').catch(() => []);
@@ -1660,11 +1666,13 @@ $('#cmp-gen').onclick = async () => {
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || '실패');
     $('#cmp-draft').value = j.draft; $('#cmp-out').hidden = false; $('#cmp-copy').hidden = false;
-    $('#cmp-status').textContent = ''; b.textContent = '다시 생성';
+    $('#cmp-status').textContent = ''; b.textContent = '다시 생성'; b.className = 'ghost';
+    $('#cmp-dlg').classList.add('drafted'); $('#cmp-content').rows = 3;
     $('#cmp-draft').focus(); $('#cmp-draft').setSelectionRange(0, 0); $('#cmp-draft').scrollTop = 0;
   } catch (e) {
     err.textContent = String(e.message).includes('로그인') ? 'Claude 로그인이 필요합니다 (설정 탭)' : '초안을 만들지 못했습니다: ' + e.message;
-    b.textContent = '생성';
+    if (b.className === 'btn') b.textContent = '생성';
+    else b.textContent = '다시 생성';
   }
   b.disabled = false;
 };
