@@ -225,7 +225,8 @@ dialog.ask[open]{display:block}
 .mh{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--line-2)}
 .mh span{padding:8px 10px;font-size:11.5px;font-weight:600;color:var(--muted)}
 .mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(112px,auto)}
-.mc{padding:6px 6px 8px;border-right:1px solid var(--line-2);border-bottom:1px solid var(--line-2);cursor:pointer;min-width:0;transition:background .15s;display:flex;flex-direction:column;gap:2px}
+main:has(#tab-todos:not([hidden]) .mon){padding-bottom:18px}
+.mc{overflow:hidden;padding:6px 6px 8px;border-right:1px solid var(--line-2);border-bottom:1px solid var(--line-2);cursor:pointer;min-width:0;transition:background .15s;display:flex;flex-direction:column;gap:2px}
 .mc:nth-child(7n){border-right:0}
 .mc:hover{background:var(--panel-2)}
 .mn{padding:0 2px 2px;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -1080,7 +1081,7 @@ function calHtml(res){
   const wcls = d => d.getDay() === 0 ? ' sun' : d.getDay() === 6 ? ' sat' : '';
   const n = days.reduce((k, d) => k + (byDay.get(isoDay(d)) || []).length, 0);
   if (tCal.view === 'month') {
-    const MAX = 3;
+    const MAX = tCal.mmax || 3;   // 칸 높이에 들어가는 만큼 (fitMonth 가 정함)
     const cells = days.map(d => { const iso = isoDay(d), it = byDay.get(iso) || [];
       return `<div class="mc${d.getMonth() !== a.getMonth() ? ' out' : ''}${iso === todayIso ? ' now' : ''}${wcls(d)}" data-day="${iso}">
         <div class="mn"><span>${d.getDate()}</span></div>${it.slice(0, it.length > MAX ? MAX - 1 : MAX).map(calChip).join('')}
@@ -1231,7 +1232,23 @@ function renderTodos(cool, g){
       if (tState.hide && cb.checked) row.remove();
     };
   });
+  tCal.last = [cool, g];
+  if (tCal.view === 'month' && fitMonth()) renderTodos(cool, g);   // 칸에 들어갈 개수가 바뀌면 한 번 더 그린다
 }
+// 월 달력을 창 높이에 맞춰 스크롤 없이 한 화면에: 주 수로 나눈 칸 높이, 그 높이에 들어가는 항목 수
+function fitMonth(){
+  const mg = $('#t-list .mg'); if (!mg) return false;
+  const weeks = Math.ceil(mg.children.length / 7);
+  const avail = innerHeight - (mg.getBoundingClientRect().top + scrollY) - 18;
+  const rowh = Math.max(64, Math.min(170, Math.floor(avail / weeks)));
+  mg.style.gridAutoRows = rowh + 'px';
+  const max = Math.max(1, Math.min(6, Math.floor((rowh - 38) / 23)));
+  if (max === tCal.mmax) return false;
+  tCal.mmax = max; return true;
+}
+let fitTimer;
+addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => {
+  if (tCal.view === 'month' && !$('#tab-todos').hidden && tCal.last) renderTodos(...tCal.last); }, 150); });
 function setView(v, anchor){
   tCal.view = v; tCal.anchor = anchor || new Date();
   loadTodos();
