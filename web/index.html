@@ -890,8 +890,8 @@ function renderTodos(cool, g){
       if (grp !== lastGrp) { html += (lastGrp ? '</div>' : '') + `<div class="grp${diff<0 ? ' dim' : ''}">${grp}</div><div class="group">`; lastGrp = grp; }
       const cls = [diff<-P ? 'past' : diff<0 ? 'overdue' : diff===0 ? 'today' : diff<=2 ? 'soon' : '', t.done ? 'done' : ''].join(' ');
       const other = kind === 'event' ? '할 일' : '일정';
-      if (t.g) {   // 구글 캘린더 일정은 누르면 구글 캘린더에서 연다. 구글 태스크는 열 것이 없으니 눌리지 않는다
-        html += t.g === 'cal' ? `<div class="due g ${cls}" data-glink="${esc(t.link)}" title="구글 캘린더에서 열기">` : `<div class="due g still ${cls}">`;
+      if (t.g) {   // 쿨메신저 쪽지와 합쳐진 일정만 누르면 그 쪽지. 그냥 연동된 구글 항목은 눌리지 않는다
+        html += t.fromMsg ? `<div class="due g ${cls}" data-id="${t.msg_id}" data-box="recv">` : `<div class="due g still ${cls}">`;
         html += `
         <label class="chkwrap" title="${t.g === 'task' ? '완료 표시 (구글 태스크에도 반영)' : '완료 표시'}"><input type="checkbox" class="tc" ${t.g === 'task' ? `data-gtask="${esc(t.gid)}"` : `data-key="${esc(t.key)}"`} ${t.done?'checked':''}></label>
         <div class="d">${t.due ? `${t.due.slice(5).replace('-','/')} (${t.weekday})<small>${diff<0?(-diff)+'일 전':diff===0?'오늘':'D-'+diff}</small>` : '—<small>기한 없음</small>'}</div>
@@ -925,7 +925,6 @@ function renderTodos(cool, g){
   $('#t-list').querySelectorAll('.bulk').forEach(b => b.onclick = () => bulkRegister(b, res));
   $('#t-count').textContent = `${res.length}건 · 완료 ${doneN}`;
   bindCards($('#t-list'));
-  $('#t-list').querySelectorAll('[data-glink]').forEach(el => el.onclick = () => window.open(el.dataset.glink, '_blank', 'noopener'));
   $('#t-list').querySelectorAll('.mdot').forEach(b => b.onclick = e => { e.stopPropagation(); openMsg(b.dataset.mid, 'recv', false); });
   const rl = $('#g-relogin');
   if (rl) rl.onclick = async () => {
