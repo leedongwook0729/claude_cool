@@ -161,8 +161,12 @@ class Handler(BaseHTTPRequestHandler):
                         f['local'] = bool(localfiles.locate(f, box, _dl_override(), verify=False))
                     if box == 'recv':   # 이 쪽지에서 구글 캘린더·태스크에 들어간 것이 있는지 (이미 있던 것 포함)
                         pre = f"{res['id']}|"
-                        regs = [v for k, v in coolmsg.load_registered().items() if k.startswith(pre)]
-                        res['reg'] = {s: any(r.get(s) for r in regs) for s in ('cal', 'task')}
+                        regs = {k: v for k, v in coolmsg.load_registered().items() if k.startswith(pre)}
+                        res['reg'] = {s: any(r.get(s) for r in regs.values()) for s in ('cal', 'task')}
+                        # 대시보드에서 완료 체크한 것: 그 칸(캘린더/태스크)에 들어간 항목이 모두 완료면 완료
+                        done = coolmsg.load_done()
+                        res['reg_done'] = {s: res['reg'][s] and all(k in done for k, r in regs.items() if r.get(s))
+                                           for s in ('cal', 'task')}
             elif u.path == '/api/files':
                 res = coolmsg.find_files(con, q.get('q'), q.get('person'), q.get('since'),
                                          _int(q.get('limit'), 200))
