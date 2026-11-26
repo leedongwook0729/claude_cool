@@ -266,9 +266,15 @@ dialog.ask[open]{display:block}
 .ce span{overflow:hidden;text-overflow:ellipsis}
 .ce b{flex:none;font-weight:600;font-variant-numeric:tabular-nums}
 .ce.ad{background:var(--accent-soft)}
-.ce.tm::before,.ce.tk::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;align-self:center}
-.ce.tm::before{background:var(--accent)}
-.ce.tk::before{border:1.5px solid var(--muted);width:5px;height:5px}
+.ce.tm::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;align-self:center;background:var(--accent)}
+/* 할 일 완료 동그라미 (보이는 원 10px, 누르는 자리 18px) */
+.ck{flex:none;align-self:center;position:relative;width:18px;height:18px;margin:-2px -3px -2px -5px;padding:0;border:0;background:none;cursor:pointer;border-radius:50%}
+.ck::before{content:"";position:absolute;inset:4px;border:1.5px solid var(--muted);border-radius:50%;transition:background .15s,border-color .15s}
+.ck:hover::before{border-color:var(--accent);background:var(--accent-soft)}
+.ck.on::before{background:var(--accent);border-color:var(--accent)}
+.ck.on::after{content:"";position:absolute;left:7.5px;top:6px;width:2.5px;height:5px;border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.ck:focus-visible{outline:none;box-shadow:0 0 0 3px var(--ring)}
+.pi .ck{align-self:flex-start;margin:0 -3px 0 -4px}
 .ce.lk{cursor:pointer}
 .ce.lk:hover{background:var(--fill)}
 .ce.ad.lk:hover{background:var(--ring)}
@@ -286,7 +292,8 @@ dialog.ask[open]{display:block}
 .wk .ce{white-space:normal;align-items:flex-start;padding:4px 7px}
 .wk .ce b{display:block}
 .wk .ce.tm,.wk .ce.tk{flex-wrap:wrap}
-.wk .ce.tm::before,.wk .ce.tk::before{margin-top:6px}
+.wk .ce.tm::before{margin-top:6px}
+.wk .ce .ck{align-self:flex-start;margin-top:-1px}
 .dayv .group{margin-top:24px}
 @media (max-width:860px){.wk{grid-template-columns:minmax(0,1fr)}.wc{border-right:0;min-height:0;border-bottom:1px solid var(--line-2)}
   .wh{flex-direction:row;gap:8px;justify-content:flex-start;padding:8px 12px}.wh b{font-size:15px;min-width:26px;height:26px}
@@ -992,8 +999,31 @@ const calChip = t => {
   const ev = t.kind === 'event', allday = ev && (!t.time || t.time === '종일');
   const tm = ev && !allday ? t.time.split('~')[0] : '', title = t.label || t.summary || t.snippet || '';
   const lk = t.msg_id && (!t.g || t.fromMsg);
-  return `<div class="ce ${ev ? (allday ? 'ad' : 'tm') : 'tk'}${t.done ? ' done' : ''}${lk ? ' lk' : ''}"${lk ? ` data-id="${t.msg_id}" data-box="recv"` : ''} title="${esc((ev && !allday ? t.time + ' ' : '') + title)}">${tm ? `<b>${esc(tm)}</b>` : ''}<span>${esc(title)}</span></div>`;
+  return `<div class="ce ${ev ? (allday ? 'ad' : 'tm') : 'tk'}${t.done ? ' done' : ''}${lk ? ' lk' : ''}"${lk ? ` data-id="${t.msg_id}" data-box="recv"` : ''} title="${esc((ev && !allday ? t.time + ' ' : '') + title)}">${ev ? '' : ckBtn(t)}${tm ? `<b>${esc(tm)}</b>` : ''}<span>${esc(title)}</span></div>`;
 };
+// 달력의 할 일 동그라미: 누르면 바로 완료 (쿨메신저 항목은 완료 기록 + 연결된 구글 태스크, 구글 태스크는 구글에)
+let CALKEY = new Map();
+const ckBtn = t => `<button class="ck${t.done ? ' on' : ''}" data-ck="${esc(t.key)}" title="${t.done ? '완료 취소' : '완료 표시'}" aria-label="${t.done ? '완료 취소' : '완료 표시'}"></button>`;
+function bindCk(root){
+  root.querySelectorAll('.ck').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const t = CALKEY.get(b.dataset.ck); if (!t || b.disabled) return;
+    const done = !t.done, sel = `.ck[data-ck="${CSS.escape(t.key)}"]`;
+    const mark = on => document.querySelectorAll(sel).forEach(x => { x.classList.toggle('on', on); x.title = x.ariaLabel = on ? '완료 취소' : '완료 표시';
+      x.parentElement.classList.toggle('done', on); });
+    mark(done); b.disabled = true;   // 먼저 바꿔 보이고, 저장이 안 되면 되돌린다
+    const r = await fetch(t.g === 'task' ? '/api/gtask_done' : '/api/done', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(t.g === 'task' ? {id: t.gid, done} : {key: t.key, done})}).catch(() => null);
+    b.disabled = false;
+    if (!r || !r.ok) { mark(!done); notify(t.g === 'task' ? '구글 태스크에 반영하지 못했습니다' : '저장하지 못했습니다'); return; }
+    const jj = await r.json().catch(() => ({})); if (jj.warn) notify('완료로 표시했습니다', jj.warn);
+    t.done = done; if (t.g === 'task') GLAST = null;
+    const c = $('#t-count'), m = c.textContent.match(/(\d+)건 · 완료 (\d+)/);
+    if (m) c.textContent = `${+m[1] - (tState.hide ? (done ? 1 : -1) : 0)}건 · 완료 ${+m[2] + (done ? 1 : -1)}`;
+    // 완료 숨기기면 달력에서는 잠깐 체크를 보여 준 뒤 사라진다 (열린 작은 창에서는 줄 그어 둔 채로)
+    if (tState.hide && done) setTimeout(() => { if (t.done) $('#t-list').querySelectorAll(sel).forEach(x => x.parentElement.remove()); }, 700);
+  });
+}
 // 월 달력의 '+N개': 그날 항목을 모두, 시각·장소·보낸 사람까지 칸 위에 작은 창으로
 let CALDAY = new Map();
 function closeDayPop(){ document.getElementById('daypop')?.remove(); removeEventListener('keydown', dayPopKey, true); }
@@ -1006,7 +1036,7 @@ function openDayPop(iso, cell){
     const lk = t.msg_id && (!t.g || t.fromMsg);
     const sub = t.g === 'cal' ? [allday ? '종일' : t.time, t.snippet, t.from] : t.g ? [] : [t.from];
     return `<div class="pi${lk ? ' lk' : ''}${t.done ? ' done' : ''}"${lk ? ` data-id="${t.msg_id}" data-box="recv" title="쿨메신저 쪽지 보기"` : ''}>
-      <i class="${ev ? (allday ? 'ad' : 'tm') : 'tk'}"></i>
+      ${ev ? `<i class="${allday ? 'ad' : 'tm'}"></i>` : ckBtn(t)}
       <div class="pb"><div class="pt">${!allday && ev && t.time ? `<b>${esc(t.time.split('~')[0])}</b> ` : ''}${esc(t.label || t.summary || t.snippet || '')}</div>
       ${sub.filter(Boolean).length ? `<div class="ps">${sub.filter(Boolean).map(esc).join(' · ')}</div>` : ''}</div>
       ${lk && ev ? '<span class="pdot"></span>' : ''}</div>`;
@@ -1021,7 +1051,7 @@ function openDayPop(iso, cell){
   const r = cell.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
   p.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2)) + 'px';
   p.style.top = Math.max(12, Math.min(innerHeight - h - 12, r.top - 6)) + 'px';
-  bindCards(p);
+  bindCards(p); bindCk(p);
   p.querySelectorAll('[data-id]').forEach(el => { const f = el.onclick; el.onclick = () => { closeDayPop(); f(); }; });
   p.querySelector('#dp-x').onclick = closeDayPop;
   p.querySelector('#dp-day').onclick = () => { closeDayPop(); setView('day', d); };
@@ -1043,7 +1073,7 @@ function calHtml(res){
     byDay.get(t.due).push(t);
   }
   for (const v of byDay.values()) v.sort((x, y) => (x.kind === 'event' ? 0 : 1) - (y.kind === 'event' ? 0 : 1));   // 하루 안: 일정 먼저
-  CALDAY = byDay;
+  CALDAY = byDay; CALKEY = new Map(res.map(t => [t.key, t]));
   const days = []; for (let d = new Date(s); d <= e; d = addDays(d, 1)) days.push(d);
   const wcls = d => d.getDay() === 0 ? ' sun' : d.getDay() === 6 ? ' sat' : '';
   const n = days.reduce((k, d) => k + (byDay.get(isoDay(d)) || []).length, 0);
@@ -1149,6 +1179,7 @@ function renderTodos(cool, g){
   });
   // 달력의 날짜(월: 칸, 주: 머리)를 누르면 그날 보기로
   $('#t-list').querySelectorAll('[data-day]:not(.add)').forEach(el => el.onclick = () => setView('day', new Date(el.dataset.day + 'T00:00:00')));
+  bindCk($('#t-list'));
   $('#t-list').querySelectorAll('.mc .more').forEach(el => el.onclick = e => { e.stopPropagation(); const c = el.closest('.mc'); openDayPop(c.dataset.day, c); });
   $('#t-list').querySelectorAll('.mdot').forEach(b => b.onclick = e => { e.stopPropagation(); openMsg(b.dataset.mid, 'recv', false); });
   const rl = $('#g-relogin');
