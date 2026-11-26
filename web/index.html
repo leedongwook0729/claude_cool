@@ -217,7 +217,7 @@ dialog.ask[open]{display:block}
 .calnav .leg:first-of-type{margin-left:auto}
 .calnav .leg+.leg{margin-left:14px}
 .calnav .leg .add{font-size:16px;line-height:1;width:24px;height:24px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:400}
-.lg-ev,.lg-tk{width:10px;height:10px;border-radius:50%;display:inline-block}
+.lg-ev,.lg-tk{width:9px;height:9px;border-radius:50%;display:inline-block}
 .lg-ev{background:var(--accent)}
 .lg-tk{border:1.5px solid var(--muted)}
 .calv{background:var(--panel);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
@@ -249,32 +249,32 @@ dialog.ask[open]{display:block}
 #daypop .cnb{width:28px;height:28px;padding:0;border-radius:50%;font-size:17px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
 #daypop .dp-list{overflow:auto;padding:2px 8px 10px}
 #daypop .pe{padding:16px 8px;color:var(--muted);font-size:13px}
-.pi{display:flex;gap:10px;align-items:flex-start;padding:8px;border-radius:9px}
+.pi{display:flex;gap:10px;align-items:baseline;padding:8px;border-radius:9px}
 .pi.lk{cursor:pointer;transition:background .15s}
 .pi.lk:hover{background:var(--fill-2)}
-.pi>i{flex:none;margin-top:6px;width:8px;height:8px;border-radius:50%}
-.pi>i.ad{border-radius:2px;width:4px;height:14px;margin:3px 3px 0;background:var(--accent)}
-.pi>i.tm{width:10px;height:10px;margin-top:4px;background:var(--accent)}
+.pi>i{flex:none;width:9px;height:9px;border-radius:50%}
+.pi>i.ad{border-radius:2px;width:4px;height:14px;margin:0 2.5px -2.5px;background:var(--accent)}
+.pi>i.tm{background:var(--accent)}
 .pi>i.tk{border:1.5px solid var(--muted);width:7px;height:7px}
 .pi .pb{min-width:0;flex:1}
 .pi .pt{font-size:13.5px;font-weight:500;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
 .pi .pt b{font-weight:700;font-variant-numeric:tabular-nums}
 .pi .ps{font-size:12px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pi .pdot{flex:none;width:8px;height:8px;margin-top:6px;border-radius:50%;background:var(--accent)}
+.pi .pdot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--accent)}
 .pi.done{opacity:.45}.pi.done .pt{text-decoration:line-through}
 .ce{display:flex;align-items:baseline;gap:5px;min-width:0;padding:2px 6px;border-radius:5px;font-size:12px;line-height:1.45;white-space:nowrap}
 .ce span{overflow:hidden;text-overflow:ellipsis}
 .ce b{flex:none;font-weight:600;font-variant-numeric:tabular-nums}
 .ce.ad{background:var(--accent-soft)}
-.ce.tm::before{content:"";flex:none;width:10px;height:10px;margin-left:-1px;border-radius:50%;align-self:center;background:var(--accent)}
+.ce.tm::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--accent)}
 /* 할 일 완료 동그라미 (보이는 원 10px, 누르는 자리 18px) */
-.ck{flex:none;align-self:center;position:relative;width:18px;height:18px;margin:-2px -3px -2px -5px;padding:0;border:0;background:none;cursor:pointer;border-radius:50%}
-.ck::before{content:"";position:absolute;inset:4px;border:1.5px solid var(--muted);border-radius:50%;transition:background .15s,border-color .15s}
+.ck{flex:none;position:relative;top:5px;width:18px;height:18px;margin:-4.5px;padding:0;border:0;background:none;cursor:pointer;border-radius:50%}
+.ck::before{content:"";position:absolute;inset:4.5px;border:1.5px solid var(--muted);border-radius:50%;transition:background .15s,border-color .15s}
 .ck:hover::before{border-color:var(--accent);background:var(--accent-soft)}
 .ck.on::before{background:var(--accent);border-color:var(--accent)}
-.ck.on::after{content:"";position:absolute;left:7.5px;top:6px;width:2.5px;height:5px;border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.ck.on::after{content:"";position:absolute;left:7.6px;top:6.2px;width:2.5px;height:5px;border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .ck:focus-visible{outline:none;box-shadow:0 0 0 3px var(--ring)}
-.pi .ck{align-self:flex-start;margin:0 -3px 0 -4px}
+
 .ce.lk{cursor:pointer}
 .ce.lk:hover{background:var(--fill)}
 .ce.ad.lk:hover{background:var(--ring)}
@@ -289,11 +289,11 @@ dialog.ask[open]{display:block}
 .wh b{font-size:20px;font-weight:600;min-width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:17px;font-variant-numeric:tabular-nums}
 .wc.now .wh b{background:var(--accent);color:#fff}
 .wl{padding:8px 6px;display:flex;flex-direction:column;gap:3px}
-.wk .ce{white-space:normal;align-items:flex-start;padding:4px 7px}
+.wk .ce{white-space:normal;padding:4px 7px}
 .wk .ce b{display:block}
-.wk .ce.tm,.wk .ce.tk{flex-wrap:wrap}
-.wk .ce.tm::before{margin-top:3.5px}
-.wk .ce .ck{align-self:flex-start;margin-top:-1px}
+.wk .ce.tm{flex-wrap:wrap}
+
+
 .dayv .group{margin-top:24px}
 @media (max-width:860px){.wk{grid-template-columns:minmax(0,1fr)}.wc{border-right:0;min-height:0;border-bottom:1px solid var(--line-2)}
   .wh{flex-direction:row;gap:8px;justify-content:flex-start;padding:8px 12px}.wh b{font-size:15px;min-width:26px;height:26px}
