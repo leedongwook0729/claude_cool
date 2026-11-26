@@ -210,17 +210,18 @@ dialog.ask[open]{display:block}
 .due .mv:hover{background:var(--fill);color:var(--text)}
 @media (max-width:860px){.tcols{grid-template-columns:minmax(0,1fr);gap:4px}.due .mv{opacity:.6}.due .mv{transform:rotate(90deg)}}
 /* 할일 탭 달력 보기 (일·주·월) */
-.calnav{display:flex;align-items:center;gap:4px;margin:14px 0 12px;padding:0 4px}
-.calnav h2{margin:0 10px 0 8px;font-size:22px;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
-.calnav .cnb{width:30px;height:30px;padding:0;border-radius:50%;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
-.calnav .leg{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
-.calnav .leg:first-of-type{margin-left:auto}
-.calnav .leg+.leg{margin-left:14px}
-.calnav .leg .add{font-size:16px;line-height:1;width:24px;height:24px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:400}
+.calnav{display:flex;align-items:center;gap:2px;margin:0 6px 0 4px}
+.calnav h2{margin:0 6px;font-size:17px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.calnav .cnb{width:26px;height:26px;padding:0;border-radius:50%;font-size:16px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.calleg{display:flex;align-items:center;margin-left:auto}
+.calleg:not([hidden])+.count{margin-left:14px}
+.calleg .leg{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+.calleg .leg+.leg{margin-left:12px}
+.calleg .leg .add{font-size:16px;line-height:1;width:24px;height:24px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:400}
 .lg-ev,.lg-tk{width:9px;height:9px;border-radius:50%;display:inline-block}
 .lg-ev{background:var(--accent)}
 .lg-tk{border:1.5px solid var(--muted)}
-.calv{background:var(--panel);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+.calv{background:var(--panel);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;margin-top:6px}
 .mh{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--line-2)}
 .mh span{padding:8px 10px;font-size:11.5px;font-weight:600;color:var(--muted)}
 .mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(112px,auto)}
@@ -297,7 +298,7 @@ dialog.ask[open]{display:block}
 .dayv .group{margin-top:24px}
 @media (max-width:860px){.wk{grid-template-columns:minmax(0,1fr)}.wc{border-right:0;min-height:0;border-bottom:1px solid var(--line-2)}
   .wh{flex-direction:row;gap:8px;justify-content:flex-start;padding:8px 12px}.wh b{font-size:15px;min-width:26px;height:26px}
-  .mg{grid-auto-rows:minmax(74px,auto)}.ce span{display:none}.ce b{display:none}.calnav .leg{display:none}}
+  .mg{grid-auto-rows:minmax(74px,auto)}.ce span{display:none}.ce b{display:none}.calleg{display:none}}
 .due.done{opacity:.4}
 .due.done .b .t,.due.done .b .snip{text-decoration:line-through}
 
@@ -499,12 +500,14 @@ a.ghost{text-decoration:none;display:inline-block}
       <div class="seg" id="t-view" title="보기 방식">
         <button data-v="list">목록</button><button data-v="day">일</button><button data-v="week" class="on">주</button><button data-v="month">월</button>
       </div>
+      <div class="calnav" id="t-nav" hidden></div>
       <div class="seg" id="t-days" hidden>
         <button data-v="7">1주</button><button data-v="14">2주</button><button data-v="30" class="on">1개월</button><button data-v="60">2개월</button>
       </div>
       <div class="chips" id="t-opts">
         <button class="chip" data-o="past" hidden title="기본은 지난 3일까지 표시, 켜면 그 이전도 모두 표시">지난 항목 전체</button><button data-o="hide" class="chip on" title="끄면 완료한 항목도 흐리게 표시">완료 숨기기</button>
       </div>
+      <span class="calleg" id="t-leg" hidden></span>
       <span class="count" id="t-count"></span>
     </div>
     <div id="t-list"></div>
@@ -1152,9 +1155,13 @@ function renderTodos(cool, g){
   const gready = g && g.state === 'ready';
   const addBtn = k => gready ? `<button class="ghost add" data-kind="${k}"${only ? ` data-day="${only}"` : ''} title="${k === 'event' ? '일정 추가 (구글 캘린더)' : '할 일 추가 (구글 태스크)'}" aria-label="${k === 'event' ? '일정 추가' : '할 일 추가'}">+</button>` : '';
   // 달력 보기 머리: ‹ › 제목 [오늘] · 오른쪽에 범례 겸 추가 버튼
-  const nav = tCal.view === 'list' ? '' : `<div class="calnav"><button class="ghost cnb" data-nav="-1" aria-label="이전">‹</button><button class="ghost cnb" data-nav="1" aria-label="다음">›</button>
-    <h2>${calTitle()}</h2><button class="ghost sm" data-nav="0">오늘</button>
-    ${cal ? `<span class="leg"><i class="lg-ev"></i>일정${addBtn('event')}</span><span class="leg"><i class="lg-tk"></i>할 일${addBtn('task')}</span>` : ''}</div>`;
+  // 달력 보기: ‹ › 제목 [오늘] 과 범례 겸 추가 버튼을 위쪽 막대 한 줄에 (달력 자리를 넓게)
+  const tnav = $('#t-nav'), tleg = $('#t-leg');
+  tnav.hidden = tCal.view === 'list'; tleg.hidden = !cal;
+  tnav.innerHTML = tnav.hidden ? '' : `<button class="ghost cnb" data-nav="-1" aria-label="이전">‹</button><button class="ghost cnb" data-nav="1" aria-label="다음">›</button>
+    <h2>${calTitle()}</h2><button class="ghost sm" data-nav="0">오늘</button>`;
+  tleg.innerHTML = cal ? `<span class="leg"><i class="lg-ev"></i>일정${addBtn('event')}</span><span class="leg"><i class="lg-tk"></i>할 일${addBtn('task')}</span>` : '';
+  const nav = '';
   let body, shown;
   if (cal) { const c = calHtml(res); body = c.html; shown = c.n; }
   else {
@@ -1165,13 +1172,13 @@ function renderTodos(cool, g){
     <div class="tcol"><div class="tcol-h">할 일<span class="n">${tk.n}</span>${addBtn('task')}${gready || only ? '' : bulkBtn('task')}</div><div class="bulk-st" id="bulk-task" hidden></div>${tk.html}</div></div>`;
   }
   $('#t-list').innerHTML = (note ? `<div class="gnote">${note}</div>` : '') + nav + body;
-  $('#t-list').querySelectorAll('.add').forEach(b => b.onclick = e => { e.stopPropagation(); openAdd(b.dataset.kind, b.dataset.day); });
+  $('#tab-todos').querySelectorAll('.add').forEach(b => b.onclick = e => { e.stopPropagation(); openAdd(b.dataset.kind, b.dataset.day); });
   $('#t-list').querySelectorAll('.bulk').forEach(b => b.onclick = () => bulkRegister(b, res));
   const total = tCal.view === 'list' ? res.length : shown;
   $('#t-count').textContent = `${total}건 · 완료 ${doneN}`;
   bindCards($('#t-list'));
   $('#t-list').querySelectorAll('.ce[data-id]').forEach(el => { const f = el.onclick; el.onclick = e => { e.stopPropagation(); f(e); }; });
-  $('#t-list').querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
+  tnav.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
     const k = +b.dataset.nav, a = tCal.anchor;
     tCal.anchor = !k ? new Date() : tCal.view === 'month' ? new Date(a.getFullYear(), a.getMonth() + k, 1) : addDays(a, k * (tCal.view === 'week' ? 7 : 1));
     loadTodos();
