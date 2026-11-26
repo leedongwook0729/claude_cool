@@ -234,7 +234,34 @@ dialog.ask[open]{display:block}
 .mc.out .mn{opacity:.35}
 .mc.out .ce{opacity:.55}
 .now .mn span{background:var(--accent);color:#fff}
-.more{font-size:11.5px;color:var(--muted);padding:1px 6px;font-weight:500}
+.more{align-self:flex-start;font-size:11.5px;color:var(--muted);padding:1px 6px;font-weight:500;border-radius:5px;transition:background .15s,color .15s}
+.more:hover{background:var(--fill);color:var(--text)}
+/* '+N개' 를 누르면 뜨는 그날 자세히 */
+#daypop{position:fixed;z-index:30;width:300px;max-height:min(440px,calc(100vh - 24px));display:flex;flex-direction:column;background:var(--panel);
+  border-radius:var(--r);box-shadow:var(--shadow-lg);border:1px solid var(--line);animation:dpin .16s ease-out}
+@keyframes dpin{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+#daypop .ph{display:flex;align-items:center;gap:4px;padding:12px 10px 8px 16px}
+#daypop .pd{display:flex;align-items:baseline;gap:6px;margin-right:auto}
+#daypop .pd small{font-size:12px;font-weight:600;color:var(--muted)}
+#daypop .pd b{font-size:22px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#daypop .pd.sun small,#daypop .pd.sun b{color:var(--danger)}
+#daypop .pd.sat small,#daypop .pd.sat b{color:var(--accent)}
+#daypop .cnb{width:28px;height:28px;padding:0;border-radius:50%;font-size:17px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+#daypop .dp-list{overflow:auto;padding:2px 8px 10px}
+#daypop .pe{padding:16px 8px;color:var(--muted);font-size:13px}
+.pi{display:flex;gap:10px;align-items:flex-start;padding:8px;border-radius:9px}
+.pi.lk{cursor:pointer;transition:background .15s}
+.pi.lk:hover{background:var(--fill-2)}
+.pi>i{flex:none;margin-top:6px;width:8px;height:8px;border-radius:50%}
+.pi>i.ad{border-radius:2px;width:4px;height:14px;margin:3px 2px 0;background:var(--accent)}
+.pi>i.tm{background:var(--accent)}
+.pi>i.tk{border:1.5px solid var(--muted);width:7px;height:7px}
+.pi .pb{min-width:0;flex:1}
+.pi .pt{font-size:13.5px;font-weight:500;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
+.pi .pt b{font-weight:700;font-variant-numeric:tabular-nums}
+.pi .ps{font-size:12px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pi .pdot{flex:none;width:8px;height:8px;margin-top:6px;border-radius:50%;background:var(--accent)}
+.pi.done{opacity:.45}.pi.done .pt{text-decoration:line-through}
 .ce{display:flex;align-items:baseline;gap:5px;min-width:0;padding:2px 6px;border-radius:5px;font-size:12px;line-height:1.45;white-space:nowrap}
 .ce span{overflow:hidden;text-overflow:ellipsis}
 .ce b{flex:none;font-weight:600;font-variant-numeric:tabular-nums}
@@ -967,6 +994,46 @@ const calChip = t => {
   const lk = t.msg_id && (!t.g || t.fromMsg);
   return `<div class="ce ${ev ? (allday ? 'ad' : 'tm') : 'tk'}${t.done ? ' done' : ''}${lk ? ' lk' : ''}"${lk ? ` data-id="${t.msg_id}" data-box="recv"` : ''} title="${esc((ev && !allday ? t.time + ' ' : '') + title)}">${tm ? `<b>${esc(tm)}</b>` : ''}<span>${esc(title)}</span></div>`;
 };
+// 월 달력의 '+N개': 그날 항목을 모두, 시각·장소·보낸 사람까지 칸 위에 작은 창으로
+let CALDAY = new Map();
+function closeDayPop(){ document.getElementById('daypop')?.remove(); removeEventListener('keydown', dayPopKey, true); }
+function dayPopKey(e){ if (e.key === 'Escape') { e.stopPropagation(); closeDayPop(); } }
+function openDayPop(iso, cell){
+  closeDayPop();
+  const d = new Date(iso + 'T00:00:00'), it = CALDAY.get(iso) || [];
+  const row = t => {
+    const ev = t.kind === 'event', allday = ev && (!t.time || t.time === '종일');
+    const lk = t.msg_id && (!t.g || t.fromMsg);
+    const sub = t.g === 'cal' ? [allday ? '종일' : t.time, t.snippet, t.from] : t.g ? [] : [t.from];
+    return `<div class="pi${lk ? ' lk' : ''}${t.done ? ' done' : ''}"${lk ? ` data-id="${t.msg_id}" data-box="recv" title="쿨메신저 쪽지 보기"` : ''}>
+      <i class="${ev ? (allday ? 'ad' : 'tm') : 'tk'}"></i>
+      <div class="pb"><div class="pt">${!allday && ev && t.time ? `<b>${esc(t.time.split('~')[0])}</b> ` : ''}${esc(t.label || t.summary || t.snippet || '')}</div>
+      ${sub.filter(Boolean).length ? `<div class="ps">${sub.filter(Boolean).map(esc).join(' · ')}</div>` : ''}</div>
+      ${lk && ev ? '<span class="pdot"></span>' : ''}</div>`;
+  };
+  const p = document.createElement('div');
+  p.id = 'daypop'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', `${d.getMonth() + 1}월 ${d.getDate()}일 일정·할 일`);
+  p.innerHTML = `<div class="ph"><div class="pd${d.getDay() === 0 ? ' sun' : d.getDay() === 6 ? ' sat' : ''}"><small>${WD[d.getDay()]}</small><b>${d.getDate()}</b></div>
+    <button class="ghost sm" id="dp-day">하루 보기</button><button class="ghost cnb" id="dp-x" aria-label="닫기">×</button></div>
+    <div class="dp-list">${it.map(row).join('') || '<div class="pe">항목이 없습니다</div>'}</div>`;
+  document.body.append(p);
+  // 칸 위에 겹쳐서, 화면 밖으로 나가지 않게
+  const r = cell.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+  p.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left + r.width / 2 - w / 2)) + 'px';
+  p.style.top = Math.max(12, Math.min(innerHeight - h - 12, r.top - 6)) + 'px';
+  bindCards(p);
+  p.querySelectorAll('[data-id]').forEach(el => { const f = el.onclick; el.onclick = () => { closeDayPop(); f(); }; });
+  p.querySelector('#dp-x').onclick = closeDayPop;
+  p.querySelector('#dp-day').onclick = () => { closeDayPop(); setView('day', d); };
+  addEventListener('keydown', dayPopKey, true);
+  setTimeout(() => {
+    const off = e => { if (!document.getElementById('daypop')) return removeEventListener('pointerdown', off, true);
+      if (!p.contains(e.target)) { closeDayPop(); removeEventListener('pointerdown', off, true); } };
+    addEventListener('pointerdown', off, true);
+  });
+}
+addEventListener('scroll', e => { const p = document.getElementById('daypop'); if (p && !p.contains(e.target)) closeDayPop(); }, true);
+addEventListener('resize', closeDayPop);
 function calHtml(res){
   const [s, e] = calRange(), todayIso = isoDay(new Date()), a = tCal.anchor;
   const byDay = new Map();
@@ -976,6 +1043,7 @@ function calHtml(res){
     byDay.get(t.due).push(t);
   }
   for (const v of byDay.values()) v.sort((x, y) => (x.kind === 'event' ? 0 : 1) - (y.kind === 'event' ? 0 : 1));   // 하루 안: 일정 먼저
+  CALDAY = byDay;
   const days = []; for (let d = new Date(s); d <= e; d = addDays(d, 1)) days.push(d);
   const wcls = d => d.getDay() === 0 ? ' sun' : d.getDay() === 6 ? ' sat' : '';
   const n = days.reduce((k, d) => k + (byDay.get(isoDay(d)) || []).length, 0);
@@ -1081,6 +1149,7 @@ function renderTodos(cool, g){
   });
   // 달력의 날짜(월: 칸, 주: 머리)를 누르면 그날 보기로
   $('#t-list').querySelectorAll('[data-day]:not(.add)').forEach(el => el.onclick = () => setView('day', new Date(el.dataset.day + 'T00:00:00')));
+  $('#t-list').querySelectorAll('.mc .more').forEach(el => el.onclick = e => { e.stopPropagation(); const c = el.closest('.mc'); openDayPop(c.dataset.day, c); });
   $('#t-list').querySelectorAll('.mdot').forEach(b => b.onclick = e => { e.stopPropagation(); openMsg(b.dataset.mid, 'recv', false); });
   const rl = $('#g-relogin');
   if (rl) rl.onclick = async () => {
