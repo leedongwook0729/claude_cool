@@ -159,6 +159,10 @@ class Handler(BaseHTTPRequestHandler):
                     res['html'] = coolmsg.body_html(r[0]) if r else ''
                     for f in res['files']:   # 이 PC에 받아 둔 파일이 있는지 (경로는 보내지 않고 있음/없음만)
                         f['local'] = bool(localfiles.locate(f, box, _dl_override(), verify=False))
+                    if box == 'recv':   # 이 쪽지에서 구글 캘린더·태스크에 들어간 것이 있는지 (이미 있던 것 포함)
+                        pre = f"{res['id']}|"
+                        regs = [v for k, v in coolmsg.load_registered().items() if k.startswith(pre)]
+                        res['reg'] = {s: any(r.get(s) for r in regs) for s in ('cal', 'task')}
             elif u.path == '/api/files':
                 res = coolmsg.find_files(con, q.get('q'), q.get('person'), q.get('since'),
                                          _int(q.get('limit'), 200))

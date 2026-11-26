@@ -342,6 +342,9 @@ body.splitmode .card .snip{-webkit-line-clamp:1}
 .dlg-b{padding:4px 20px 18px;overflow:auto;line-height:1.65}
 .dlg-b .mhead,.dlg-b .plain{white-space:pre-wrap}
 .dlg-b .mhead{color:var(--muted);font-size:13px;margin-bottom:14px}
+.mregs:not(:empty){margin-left:10px}
+.mreg{font-size:11.5px;font-weight:600;color:var(--accent)}
+.mreg+.mreg{margin-left:8px}
 .dlg-b .mfiles{margin-top:18px;padding-top:12px;border-top:1px solid var(--line);white-space:normal}
 .mf-h{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px}
 .mf{display:flex;align-items:center;gap:10px;padding:7px 0}
@@ -1578,7 +1581,10 @@ async function openMsg(id, box, inPane = false){
   const head = (box==='recv' ? '보낸 사람: '+m.from : '받는 사람: '+m.to.join(', ')) + '\n' + m.date;
   const rich = m.html && SETTINGS.rich_body !== false;
   const body = $('#d-body');
-  body.innerHTML = `<div class="mhead">${esc(head)}</div>`
+  // 날짜 옆: 이 쪽지가 구글 캘린더·태스크에 들어갔으면 작게 표시 (쪽지 창에서 등록하면 바로 추가)
+  const REGN = {cal: '캘린더', task: '태스크'};
+  const regTag = s => `<span class="mreg" data-s="${s}" title="구글 ${REGN[s]}에 들어간 쪽지">✓ ${REGN[s]}</span>`;
+  body.innerHTML = `<div class="mhead">${esc(head)}<span class="mregs">${Object.keys(REGN).filter(s => (m.reg || {})[s]).map(regTag).join('')}</span></div>`
     + (rich ? `<div class="rich">${m.html}</div>` : `<div class="plain">${esc(m.text)}</div>`)
     + files;
   bindFileActs(body);
@@ -1655,6 +1661,9 @@ async function openMsg(id, box, inPane = false){
       location: kind === 'task' ? '' : $('#c-loc').value,
       description: kind === 'task' ? ($('#c-notes').value.trim() + '\n\n' + calSrc).trim() : calDesc});
   $('#c-add').onclick = () => kind === 'task' ? addTask() : addEvent();
+  const addRegTag = s => { const w = body.querySelector('.mregs'); if (!w || w.querySelector(`[data-s="${s}"]`)) return;
+    w.insertAdjacentHTML('beforeend', regTag(s));
+    [...w.children].sort((a, b) => (a.dataset.s === 'cal' ? 0 : 1) - (b.dataset.s === 'cal' ? 0 : 1)).forEach(x => w.append(x)); };
   // 구글 태스크: 처음엔 구글 로그인(한 번)이 필요하다
   const addTask = async () => {
     const b = $('#c-add'); b.disabled = true;
@@ -1675,6 +1684,7 @@ async function openMsg(id, box, inPane = false){
       }
       if (!r.ok || !j.ok) throw new Error(j.error || '실패');
       cst.innerHTML = `✓ 태스크에 등록됨 · <a href="${esc(j.link)}" target="_blank" rel="noopener">열기</a>`;
+      addRegTag('task');
     } catch (e) { cst.textContent = '⚠ ' + e.message; b.disabled = false; }
   };
   const addEvent = async () => {
@@ -1685,6 +1695,7 @@ async function openMsg(id, box, inPane = false){
       const j = await r.json();
       if (!r.ok || !j.ok) throw new Error(j.error || '실패');
       cst.innerHTML = '✓ 캘린더에 등록됨' + (j.link ? ` · <a href="${esc(j.link)}" target="_blank" rel="noopener">열기</a>` : '');
+      addRegTag('cal');
     } catch (e) { cst.textContent = '⚠ ' + e.message; b.disabled = false; }
   };
   $('#d-incool').onclick = async () => {
