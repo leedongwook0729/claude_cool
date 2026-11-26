@@ -1670,9 +1670,17 @@ $('#cmp-gen').onclick = async () => {
 };
 $('#cmp-copy').onclick = async () => {
   const ok = await copyText($('#cmp-draft').value);
-  await fetch('/api/open_cool', {method: 'POST'}).catch(() => {});
-  const who = [...CMP.to.list(), ...CMP.cc.list().map(n => n + '(참조)')].join(', ');
-  $('#cmp-status').textContent = ok ? `복사했어요 · 쿨메신저 새 쪽지에서 ${who} 고른 뒤 붙여넣기(Ctrl+V)` : '복사하지 못했습니다 — 초안을 직접 선택해 복사해 주세요';
+  if (!ok) { $('#cmp-status').textContent = '복사하지 못했습니다 — 초안을 직접 선택해 복사해 주세요'; return; }
+  const [first, ...more] = CMP.to.list();
+  const rest = [...more, ...CMP.cc.list().map(n => n + '(참조)')].join(', ');
+  $('#cmp-status').textContent = '쿨메신저 새 쪽지 창을 여는 중…';
+  const r = await fetch('/api/open_cool', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({new_to: first || ''})}).then(x => x.json()).catch(() => ({}));
+  const add = rest ? ` · ${rest} 추가` : '';
+  $('#cmp-status').textContent =
+    r.pasted ? `새 쪽지 창에 붙여 넣었어요${add} 후 보내기를 눌러 주세요`
+    : r.opened ? `새 쪽지 창을 열었어요 · 본문에 붙여넣기(Ctrl+V)${add}`
+    : `복사했어요 · 쿨메신저 새 쪽지에서 ${[first, rest].filter(Boolean).join(', ')} 고른 뒤 붙여넣기(Ctrl+V)`;
 };
 const dlg = $('#dlg');
 async function openMsg(id, box, inPane = false){

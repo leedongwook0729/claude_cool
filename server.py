@@ -268,6 +268,10 @@ class Handler(BaseHTTPRequestHandler):
                                                    reply=bool(body.get('reply')) and box == 'recv',
                                                    paste=bool(body.get('reply')) and box == 'recv'
                                                    and coolmsg.load_settings()['auto_paste'])
+                elif body.get('new_to'):
+                    # 새 쪽지: 조직도에서 첫 받는사람을 열고 초안을 붙여 넣는다 (보내기는 선생님이)
+                    res = cool_window.new_message(str(body['new_to']).split('(')[0].strip(),
+                                                  paste=coolmsg.load_settings()['auto_paste'])
                 else:
                     res = cool_window.bring_to_front()
             except Exception as e:  # noqa: BLE001

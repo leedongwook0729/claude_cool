@@ -270,6 +270,121 @@ def open_message(date: str, box: str = 'recv', person: str = '', reply: bool = F
         rl.close()
 
 
+ID_SEARCH = 1708            # 메인 창: 조직도 검색칸
+ID_ORG = 3013               # 메인 창: 조직도 트리
+ID_RECIP = 8009             # 쪽지 작성 창: 받는사람 입력칸
+TVM_GETNEXTITEM, TVM_GETITEMRECT, TVM_GETITEMW, TVM_ENSUREVISIBLE = 0x110A, 0x1104, 0x113E, 0x1114
+
+
+def _set_text(h, text):
+    buf = ctypes.create_unicode_buffer(text)
+    u.SendMessageW(h, 0x000C, 0, ctypes.addressof(buf))     # WM_SETTEXT
+
+
+def _tree_people(tree, rl):
+    """조직도 트리의 끝 항목(사람)들: [(handle, 표시이름)]."""
+    out, stack = [], [u.SendMessageW(tree, TVM_GETNEXTITEM, 0, 0)]   # TVGN_ROOT
+    while stack:
+        it = stack.pop()
+        while it:
+            ch = u.SendMessageW(tree, TVM_GETNEXTITEM, 4, it)         # TVGN_CHILD
+            if ch:
+                stack.append(ch)
+            else:
+                # 32비트 TVITEMW: mask, hItem, state, stateMask, pszText, cchTextMax, ...
+                item = struct.pack('<IIIIIiiiiI', 0x1, it, 0, 0, rl.mem + rl.TEXT_OFF, 200, 0, 0, 0, 0)
+                k.WriteProcessMemory(rl.hp, rl.mem, item, len(item), None)
+                u.SendMessageW(tree, TVM_GETITEMW, 0, rl.mem)
+                buf = ctypes.create_string_buffer(400)
+                k.ReadProcessMemory(rl.hp, rl.mem + rl.TEXT_OFF, buf, 400, None)
+                out.append((it, buf.raw.decode('utf-16le', 'replace').split('\0')[0]))
+            it = u.SendMessageW(tree, TVM_GETNEXTITEM, 1, it)         # TVGN_NEXT
+    return out
+
+
+def new_message(to: str, paste: bool = False) -> dict:
+    """조직도에서 받는사람을 찾아 더블클릭한 것처럼 새 쪽지 창을 연다.
+    paste=True 면 본문에 클립보드(초안)를 붙여 넣는다. 보내기는 하지 않는다."""
+    to = (to or '').strip()
+    pids = _cool_pids()
+    if not pids:
+        r = bring_to_front()
+        r['note'] = '쿨메신저를 실행했습니다. 로그인 후 다시 눌러 주세요'
+        return r
+    hmain = _main_window(pids)
+    if not hmain:
+        return {'ok': False, 'error': '쿨메신저 창을 찾지 못했습니다'}
+    _foreground(hmain)
+    if not to:
+        return {'ok': True, 'opened': False}
+    ed, tree = u.GetDlgItem(hmain, ID_SEARCH), u.GetDlgItem(hmain, ID_ORG)
+    rl = _RemoteList(tree)
+    try:
+        _set_text(ed, to)
+        hit = None
+        for _ in range(10):
+            time.sleep(0.3)
+            people = _tree_people(tree, rl)
+            hit = next((h for h, t in people if to in t), None)
+            if hit:
+                break
+        if not hit:
+            _set_text(ed, '')
+            return {'ok': True, 'opened': False, 'note': f'조직도에서 {to}을(를) 찾지 못했습니다'}
+        u.SendMessageW(tree, TVM_ENSUREVISIBLE, 0, hit)
+        k.WriteProcessMemory(rl.hp, rl.mem, struct.pack('<Iiii', hit, 0, 0, 0), 16, None)
+        u.SendMessageW(tree, TVM_GETITEMRECT, 1, rl.mem)
+        buf = ctypes.create_string_buffer(16)
+        k.ReadProcessMemory(rl.hp, rl.mem, buf, 16, None)
+        l, t, r, b = struct.unpack('<iiii', buf.raw)
+        before = {h for h, _ in _top_windows(pids)}
+        lp = ((((t + b) // 2) & 0xFFFF) << 16) | (((l + r) // 2) & 0xFFFF)
+        u.PostMessageW(tree, WM_LBUTTONDOWN, 1, lp)
+        u.PostMessageW(tree, WM_LBUTTONUP, 0, lp)
+        u.PostMessageW(tree, 0x0203, 1, lp)          # WM_LBUTTONDBLCLK
+        u.PostMessageW(tree, WM_LBUTTONUP, 0, lp)
+        hc = _wait_new_window(pids, before)
+        time.sleep(0.3)
+        _set_text(ed, '')                            # 검색칸 원래대로
+        if not hc:
+            return {'ok': True, 'opened': False, 'note': '새 쪽지 창이 열리지 않았습니다'}
+        res = {'ok': True, 'opened': True, 'pasted': False}
+        if paste:
+            time.sleep(1.2)                          # 편집기(웹 화면) 로딩 대기
+            if _foreground(hc) or u.GetForegroundWindow() == hc:
+                web = _find_class(hc, 'Chrome_RenderWidgetHostHWND')
+                if web:
+                    # 웹 편집기는 흉내 낸 클릭을 무시하므로 실제로 본문을 한 번 클릭하고 마우스는 제자리로
+                    r, p = w.RECT(), w.POINT()
+                    u.GetWindowRect(web, ctypes.byref(r))
+                    u.GetCursorPos(ctypes.byref(p))
+                    u.SetCursorPos(r.left + 80, r.top + 40)
+                    u.mouse_event(0x0002, 0, 0, 0, 0)
+                    u.mouse_event(0x0004, 0, 0, 0, 0)
+                    u.SetCursorPos(p.x, p.y)
+                    time.sleep(0.3)
+                _ctrl_v()
+                res['pasted'] = True
+        return res
+    finally:
+        rl.close()
+
+
+def _find_class(root, cls):
+    found = []
+
+    @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def cb(h, _):
+        b = ctypes.create_unicode_buffer(64)
+        u.GetClassNameW(h, b, 64)
+        if b.value == cls:
+            found.append(h)
+            return False
+        return True
+    u.EnumChildWindows(root, cb, 0)
+    return found[0] if found else None
+
+
 if __name__ == '__main__':
     import sys
     if len(sys.argv) > 1:
