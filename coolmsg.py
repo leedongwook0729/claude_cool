@@ -1019,6 +1019,9 @@ def create_calendar_event(ev: dict) -> dict:
 
 # ---------------------------------------------------------------- 할 일 탭 일괄 등록 (구글 캘린더 / 태스크)
 # 이미 등록한 항목은 registered.json 에 기록하고, 구글 쪽에 이미 있는 것은 Sonnet이 비교해 건너뛴다.
+if HERE not in sys.path:   # python -I 로 직접 실행해도 찾도록
+    sys.path.insert(0, HERE)
+import newmarks  # noqa: E402  (새로 올라온 항목 초록 점)
 REG_FILE = os.path.join(HERE, 'registered.json')
 
 
@@ -1084,6 +1087,7 @@ def mark_single(msg_id, date: str, slot: str, gid=None, label: str = '') -> list
         kinds[k] = {**kinds.get(k, {}), 'k': kind, 'u': 1, **({'l': label.strip()[:40]} if label.strip() else {})}
     _save_kinds(kinds)
     _mark_registered({k: {slot: gid or True} for k in target + others})
+    newmarks.note_added(target, again=True)
     return target
 
 
@@ -1169,6 +1173,7 @@ def bulk_register(con, kind: str, keys: list[str], dry_run: bool = False, settle
                 if r.get('ok'):
                     result['created'].append({'id': k, 'title': a['summary'], 'date': by_id[k]['due']})
                     _mark_registered({k: {'cal': r.get('id') or True}})
+                    newmarks.note_added([k])
                 else:
                     result['failed'].append({'id': k, 'title': a['summary'], 'error': r.get('error') or '응답 없음'})
     else:
@@ -1190,6 +1195,7 @@ def bulk_register(con, kind: str, keys: list[str], dry_run: bool = False, settle
                 r = gtasks.create_task(title, ((p.get('notes') or '').strip() + '\n\n' + src(it)).strip(), it['due'])
                 result['created'].append({'id': k, 'title': title, 'date': it['due']})
                 _mark_registered({k: {'task': r.get('id') or True}})
+                newmarks.note_added([k])
             except PermissionError:
                 raise
             except Exception as e:  # noqa: BLE001

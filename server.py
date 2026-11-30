@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import coolmsg  # noqa: E402
 import localfiles  # noqa: E402
+import newmarks  # noqa: E402
 
 
 def _dl_override() -> str:
@@ -125,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == '/api/claude_status':
             return self._ok(coolmsg.claude_status(q.get('calendar') == '1'))
         if u.path == '/api/google_items':
-            return self._ok(google_items(q.get('from', ''), q.get('to', ''), q.get('fresh') == '1'))
+            return self._ok(newmarks.mark_google(google_items(q.get('from', ''), q.get('to', ''), q.get('fresh') == '1')))
         if u.path == '/api/gcals':   # 설정 탭: 할일 탭에 보일 구글 캘린더 고르기
             import gtasks
             try:
@@ -177,8 +178,8 @@ class Handler(BaseHTTPRequestHandler):
                     f['local'] = bool(localfiles.locate({'name': f['file'], 'size': f['size'],
                                                          'origin_dir': f['origin_dir']}, f['box'], ov, verify=False))
             elif u.path == '/api/todos':
-                res = coolmsg.todos(con, _int(q.get('lookback'), 21), _int(q.get('days'), 30),
-                                    q.get('past') == '1', _int(q.get('past_days'), 3))
+                res = newmarks.mark_todos(coolmsg.todos(con, _int(q.get('lookback'), 21), _int(q.get('days'), 30),
+                                                        q.get('past') == '1', _int(q.get('past_days'), 3)))
             elif u.path == '/api/stats':
                 res = coolmsg.stats(con)
             elif u.path == '/api/summary_status':
@@ -293,6 +294,13 @@ class Handler(BaseHTTPRequestHandler):
                         pass
                     res = gtasks.status()
                 return self._send(200, json.dumps(res, ensure_ascii=False), 'application/json; charset=utf-8')
+            except Exception as e:  # noqa: BLE001
+                return self._send(500, json.dumps({'error': str(e)}, ensure_ascii=False), 'application/json; charset=utf-8')
+        if u.path == '/api/seen':   # 새 항목(초록 점)을 눌러 봄
+            try:
+                n = int(self.headers.get('Content-Length', '0') or 0)
+                newmarks.see(json.loads(self.rfile.read(n) or b'{}').get('ids') or [])
+                return self._ok({'ok': True})
             except Exception as e:  # noqa: BLE001
                 return self._send(500, json.dumps({'error': str(e)}, ensure_ascii=False), 'application/json; charset=utf-8')
         if u.path in ('/api/tasks_auth', '/api/task_create', '/api/gtask_done', '/api/gevent_add', '/api/gtask_add'):

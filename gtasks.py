@@ -334,6 +334,9 @@ def open_tasks(due_min: str, due_max: str) -> list[dict]:
         since = (__import__('datetime').date.fromisoformat(due_min) - __import__('datetime').timedelta(days=30)).isoformat()
         b = ex.submit(pages, {'showCompleted': 'true', 'showHidden': 'true', 'completedMin': f'{since}T00:00:00.000Z'})
         items = {t['id']: t for t in a.result() + b.result()}.values()
+    import newmarks   # 기간으로 거르기 전의 전체로 '처음 보는 할 일'을 가린다
+    newmarks.note_tasks([{'id': t['id'], 'done': t.get('status') == 'completed'} for t in items
+                         if not t.get('deleted')])
     out = []
     for t in items:
         if t.get('deleted') or not (t.get('title') or '').strip():
@@ -438,5 +441,6 @@ def list_events(date_min: str, date_max: str, hidden=()) -> list[dict]:
             out.append({'id': e.get('id'), 'title': (e.get('summary') or '(제목 없음)').strip(), 'due': due,
                         'time': time_, 'where': (e.get('location') or '')[:60],
                         'cal': '' if c['primary'] else c['name'],
-                        'link': e.get('htmlLink') or 'https://calendar.google.com/'})
+                        'link': e.get('htmlLink') or 'https://calendar.google.com/',
+                        'created': e.get('created') or '', 'nid': e.get('recurringEventId') or e.get('id') or ''})
     return out
