@@ -1369,13 +1369,24 @@ setInterval(refreshUnread, 30000);
 // 켜 둔 동안에도 1분마다. 저장해 둔 결과가 아니라 구글에서 새로 받는다
 let lastPull = 0, pulling = false;
 async function pullTodos(gap){
-  if (pulling || $('#tab-todos').hidden || document.hidden || document.querySelector('dialog[open]') || document.getElementById('daypop') || Date.now() - lastPull < gap) return;
+  if (pulling || $('#tab-todos').hidden || document.hidden || document.querySelector('dialog:modal') || document.getElementById('daypop') || Date.now() - lastPull < gap) return false;
   pulling = true; lastPull = Date.now(); pullFresh = true;
-  try { await loadTodos(); } catch {} finally { pulling = false; }
+  try { await loadTodos(); return true; } catch { return false; } finally { pulling = false; }
 }
 addEventListener('focus', () => pullTodos(5000));
 document.addEventListener('visibilitychange', () => pullTodos(5000));
 setInterval(() => pullTodos(50000), 60000);
+// 서버가 구글에서 바뀐 것을 찾으면 바로 다시 읽고, 프로그램이 새 버전이 되면 화면을 새로고침한다
+let sver = null;
+async function checkSync(){
+  if (document.hidden) return;
+  const v = await api('/api/sync_ver').catch(() => null);
+  if (!v || !v.build) return;
+  if (!sver) { sver = v; return; }
+  if (v.build !== sver.build && !document.querySelector('dialog[open]') && !document.getElementById('daypop')) return location.reload();
+  if ((v.n !== sver.n || v.boot !== sver.boot) && await pullTodos(0)) sver = {...v, build: sver.build};
+}
+checkSync(); setInterval(checkSync, 5000);
 $('#unread-n').onclick = e => {
   e.stopPropagation();
   document.querySelector('nav button[data-tab=search]').click();

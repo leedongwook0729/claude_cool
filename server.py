@@ -22,6 +22,7 @@ def _dl_override() -> str:
 
 HOST, PORT = '127.0.0.1', int(os.environ.get('COOLMSG_PORT', '8765'))
 INDEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web', 'index.html')
+BOOT = os.getpid()
 LOCK = threading.Lock()  # 스냅숏 복사가 동시에 일어나지 않도록
 
 STARTUP_LNK = os.path.join(os.environ.get('APPDATA', ''), r'Microsoft\Windows\Start Menu\Programs\Startup',
@@ -121,6 +122,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == '/api/settings' and q.get('lite'):   # 첫 화면용: 설정값만 빠르게
             return self._send(200, json.dumps({'settings': coolmsg.load_settings()}, ensure_ascii=False),
                               'application/json; charset=utf-8')
+        if u.path == '/api/sync_ver':   # 화면이 5초마다 묻는다 (구글을 부르지 않는 가벼운 조회)
+            return self._ok({'n': SYNC_VER['n'], 'boot': BOOT, 'build': os.stat(INDEX).st_mtime_ns // 10**6})
         if u.path == '/api/settings':
             return self._ok(settings_payload())
         if u.path == '/api/claude_status':
@@ -502,6 +505,40 @@ def start_summarizer():
     threading.Thread(target=run, daemon=True).start()
 
 
+SYNC_VER = {'n': 0}   # 구글 태스크가 바뀔 때마다 하나씩 (화면은 이 값이 달라지면 다시 읽는다)
+
+
+def start_task_sync(interval=15):
+    """화면이 열려 있지 않아도 구글 태스크를 읽어 완료 표시를 앱과 맞춘다."""
+    import time
+    import datetime as _dt
+    import gtasks
+    import tasksync
+
+    def run():
+        last, err = None, ''
+        while True:
+            time.sleep(interval)
+            try:
+                if gtasks.status()['state'] != 'ready':
+                    continue
+                started = time.time()
+                tasks = gtasks.open_tasks((_dt.date.today() - _dt.timedelta(days=30)).isoformat(),
+                                          (_dt.date.today() + _dt.timedelta(days=400)).isoformat())
+                changed = tasksync.sync(tasks, started, gtasks.set_task_done)
+                sig = sorted((t['id'], t['done'], t['due'], t['title'], t['notes']) for t in tasks)
+                if changed or (last is not None and sig != last):
+                    GCACHE.clear()
+                    SYNC_VER['n'] += 1
+                last, err = sig, ''
+            except Exception as e:  # noqa: BLE001
+                if str(e) != err:      # 같은 오류는 한 번만 적는다
+                    err = str(e)
+                    print('task sync:', err[:200])
+                time.sleep(45)
+    threading.Thread(target=run, daemon=True).start()
+
+
 def start_watcher(interval=15):
     """새 쪽지가 오면 바로 요약한다.
     원본 DB 파일의 크기·수정 시각만 가볍게 보다가, 바뀌었을 때만 최근 받은/보낸 시각을 확인해
@@ -576,6 +613,7 @@ def main():
     except Exception as e:  # noqa: BLE001  (첫 설치: 설정 탭에서 DB를 고르게 한다)
         print(e)
     start_watcher()
+    start_task_sync()
     print(f'쿨메신저 대시보드: {url}  (Ctrl+C로 종료)')
     if '--no-browser' not in sys.argv:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
