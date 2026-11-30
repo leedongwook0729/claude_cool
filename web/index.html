@@ -215,12 +215,6 @@ dialog.ask[open]{display:block}
 .tl.on{background:var(--accent);color:#fff;font-weight:600}
 .tcol-h .add{font-size:18px;line-height:1;width:28px;height:28px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;align-self:center;font-weight:400}
 .due .mv-sp{flex:none;width:28px}
-.due .mdot,.due .mdot-sp{flex:none;width:22px;height:22px;padding:0;border:0;background:none;border-radius:50%}
-.due .mdot{cursor:pointer;position:relative}
-.due .mdot::after{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--accent);transition:transform .15s}
-.due .mdot:hover{background:var(--accent-soft)}
-.due .mdot:hover::after{transform:scale(1.2)}
-.due .mdot:focus-visible{outline:none;box-shadow:0 0 0 3px var(--ring)}
 .cdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:0}
 .gnote{margin:4px 0 14px;padding:10px 14px;border-radius:14px;background:var(--fill-2);font-size:13px;color:var(--muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .regb{font-size:11px;font-weight:600;color:var(--ok, #34c759);margin-left:4px;white-space:nowrap}
@@ -282,7 +276,6 @@ main:has(#tab-todos:not([hidden]) .mon){padding-bottom:18px}
 .pi .pt{font-size:13.5px;font-weight:500;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
 .pi .pt b{font-weight:700;font-variant-numeric:tabular-nums}
 .pi .ps{font-size:12px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pi .pdot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--accent)}
 .pi.done{opacity:.45}.pi.done .pt{text-decoration:line-through}
 .ce{display:flex;align-items:baseline;gap:5px;min-width:0;padding:2px 6px;border-radius:5px;font-size:12px;line-height:1.45;white-space:nowrap}
 .ce span{overflow:hidden;text-overflow:ellipsis}
@@ -980,8 +973,6 @@ function googleRows(g, res){
 }
 // 쿨메신저 일정이 구글 캘린더에 들어가 있으면(등록한 id, 또는 '이미 있던' 같은 날 비슷한 제목) 둘을 하나로:
 // 보이는 건 캘린더 일정(제목·시간·캘린더 이름), 누르면 원래 쪽지, 체크는 쪽지 항목 기준
-// 쿨메신저 쪽지에서 온 항목: 오른쪽 파란 점 → 누르면 그 쪽지
-const msgDot = id => `<button class="mdot" data-mid="${id}" title="쿨메신저 쪽지 보기" aria-label="쿨메신저 쪽지 보기"></button>`;
 function mergeRows(cool, grows){
   const coolEv = cool.filter(t => t.kind === 'event' && (t.reg || {}).cal);
   const used = new Set(), out = [];
@@ -1122,7 +1113,7 @@ function openDayPop(iso, cell){
       ${ev ? `<i class="${allday ? 'ad' : 'tm'}"></i>` : ckBtn(t)}
       <div class="pb"><div class="pt">${!allday && ev && t.time ? `<b>${esc(t.time.split('~')[0])}</b> ` : ''}${esc(t.label || t.summary || t.snippet || '')}</div>
       ${sub.filter(Boolean).length ? `<div class="ps">${sub.filter(Boolean).map(esc).join(' · ')}</div>` : ''}</div>
-      ${lk && ev ? '<span class="pdot"></span>' : ''}</div>`;
+</div>`;
   };
   const p = document.createElement('div');
   p.id = 'daypop'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', `${d.getMonth() + 1}월 ${d.getDate()}일 일정·할 일`);
@@ -1213,7 +1204,7 @@ function renderTodos(cool, g){
         <label class="chkwrap" title="${t.g === 'task' ? '완료 표시 (구글 태스크에도 반영)' : '완료 표시'}"><input type="checkbox" class="tc" ${t.g === 'task' ? `data-gtask="${esc(t.gid)}"` : `data-key="${esc(t.key)}"`} ${t.done?'checked':''}></label>
         <div class="d">${t.due ? `${t.due.slice(5).replace('-','/')} (${t.weekday})<small>${diff<0?(-diff)+'일 전':diff===0?'오늘':'D-'+diff}</small>` : '—<small>기한 없음</small>'}</div>
         <div class="b"><div class="t">${esc(t.label)}</div>${t.time || t.snippet ? `<div class="snip">${t.time ? `<span class="tm">${esc(t.time)}</span>` : ''}${t.time && t.snippet ? ' · ' : ''}${esc(t.snippet || '')}</div>` : ''}</div>
-        ${t.g === 'cal' ? `<span class="gsrc" title="${esc(t.from)}">${esc(t.from)}</span>` : ''}${kind !== 'event' ? '' : t.fromMsg ? msgDot(t.msg_id) : '<span class="mdot-sp"></span>'}
+        ${t.g === 'cal' ? `<span class="gsrc" title="${esc(t.from)}">${esc(t.from)}</span>` : ''}
         <span class="mv-sp"></span></div>`;
         continue;
       }
@@ -1221,7 +1212,6 @@ function renderTodos(cool, g){
         <label class="chkwrap" title="완료 표시"><input type="checkbox" class="tc" data-key="${esc(t.key)}" ${t.done?'checked':''}></label>
         <div class="d">${t.due ? `${t.due.slice(5).replace('-','/')} (${t.weekday})<small>${diff<0?(-diff)+'일 전':diff===0?'오늘':'D-'+diff}</small>` : '—<small>기한 없음</small>'}</div>
         <div class="b"><div class="t">${t.unread ? NEW + ' ' : ''}${t.label ? esc(t.label) : sumHtml(t)} ${t.has_files?CLIP:''}${kind === 'event' ? regBadge({reg: {task: (t.reg || {}).task}}) : ''}</div><div class="snip"><b>${esc(t.from)}</b> · ${esc(t.snippet)}</div></div>
-        ${kind === 'event' ? msgDot(t.msg_id) : ''}
         <button class="mv" data-key="${esc(t.key)}" data-kind="${kind === 'event' ? 'task' : 'event'}" title="${other}(으)로 옮기기" aria-label="${other}(으)로 옮기기">${kind === 'event' ? '→' : '←'}</button></div>`;
     }
     if (lastGrp) html += '</div>';
@@ -1269,7 +1259,6 @@ function renderTodos(cool, g){
   $('#t-list').querySelectorAll('[data-day]:not(.add)').forEach(el => el.onclick = () => setView('day', new Date(el.dataset.day + 'T00:00:00')));
   bindCk($('#t-list'));
   $('#t-list').querySelectorAll('.mc .more').forEach(el => el.onclick = e => { e.stopPropagation(); const c = el.closest('.mc'); openDayPop(c.dataset.day, c); });
-  $('#t-list').querySelectorAll('.mdot').forEach(b => b.onclick = e => { e.stopPropagation(); openMsg(b.dataset.mid, 'recv', false); });
   const rl = $('#g-relogin');
   if (rl) rl.onclick = async () => {
     rl.disabled = true; rl.textContent = '브라우저에서 로그인해 주세요…';
