@@ -508,7 +508,7 @@ def start_summarizer():
 SYNC_VER = {'n': 0}   # 구글 태스크가 바뀔 때마다 하나씩 (화면은 이 값이 달라지면 다시 읽는다)
 
 
-def start_task_sync(interval=15):
+def start_task_sync(interval=30):
     """화면이 열려 있지 않아도 구글 태스크를 읽어 완료 표시를 앱과 맞춘다."""
     import time
     import datetime as _dt
