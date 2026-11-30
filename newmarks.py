@@ -84,7 +84,8 @@ def see(ids):
         _save(d)
 
 
-def mark_todos(items: list) -> list:
+def mark_todos(items) -> list:
+    items = list(items)
     with _LOCK:
         d = _load()
     for t in items:

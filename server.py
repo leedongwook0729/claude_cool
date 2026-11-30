@@ -178,8 +178,13 @@ class Handler(BaseHTTPRequestHandler):
                     f['local'] = bool(localfiles.locate({'name': f['file'], 'size': f['size'],
                                                          'origin_dir': f['origin_dir']}, f['box'], ov, verify=False))
             elif u.path == '/api/todos':
-                res = newmarks.mark_todos(coolmsg.todos(con, _int(q.get('lookback'), 21), _int(q.get('days'), 30),
-                                                        q.get('past') == '1', _int(q.get('past_days'), 3)))
+                import datetime as _dt
+                td, old = _dt.date.today().isoformat(), (_dt.date.today() - _dt.timedelta(days=60)).isoformat()
+                # 60일 넘은 쪽지에서 날짜만 보고 뽑은(분류·등록된 적 없는) 앞날 항목은 태스크에도 없으므로 보이지 않는다
+                res = newmarks.mark_todos(t for t in coolmsg.todos(con, _int(q.get('lookback'), 21), _int(q.get('days'), 30),
+                                                        q.get('past') == '1', _int(q.get('past_days'), 3))
+                                          if not (t['kind_by'] == 'rule' and not t['reg'] and t['due'] >= td
+                                                  and t['received'][:10].replace('/', '-') < old))
             elif u.path == '/api/stats':
                 res = coolmsg.stats(con)
             elif u.path == '/api/summary_status':
@@ -312,7 +317,13 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == '/api/tasks_auth':
                     res = gtasks.authorize()
                 elif u.path == '/api/gtask_done':   # 할일 탭에서 구글 태스크 항목 체크 → 구글에서도 완료
-                    gtasks.set_task_done(str(body.get('id', '')), bool(body.get('done')))
+                    import tasksync
+                    gid = str(body.get('id', ''))
+                    tasksync.touch_gid(gid)
+                    gtasks.set_task_done(gid, bool(body.get('done')))
+                    if tasksync.links().get(gid):   # 이어진 쿨메신저 항목도 함께
+                        with LOCK:
+                            coolmsg.set_done(tasksync.links()[gid], bool(body.get('done')))
                     res = {'ok': True}
                 elif u.path == '/api/gevent_add':   # 할일 탭 [+ 추가] → 구글 캘린더 기본 캘린더
                     res = gtasks.create_event(body.get('title', ''), body.get('date', ''), body.get('start', ''),
@@ -399,7 +410,10 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == '/api/kind':   # 일정 ↔ 할 일 직접 옮기기
                     coolmsg.set_kind(key, str(body.get('kind')))
                 else:
+                    import tasksync
+                    tasksync.touch(key)
                     coolmsg.set_done(key, bool(body.get('done')))
+                    GCACHE.clear()
             if u.path == '/api/kind' and body.get('kind') == 'task':
                 threading.Thread(target=coolmsg.auto_sync_tasks, daemon=True).start()   # 할 일로 옮기면 태스크에도
             gid = coolmsg.task_gid(key) if u.path == '/api/done' else ''
@@ -416,7 +430,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 GCACHE = {}   # (from, to) → (시각, 결과). 탭을 오갈 때마다 구글을 부르지 않도록 잠깐 보관
-GREFRESH = {}  # 뒤에서 새로 가져오는 중인 기간
 
 
 def google_items(d_from: str, d_to: str, fresh=False) -> dict:
@@ -436,18 +449,10 @@ def google_items(d_from: str, d_to: str, fresh=False) -> dict:
         age = time.time() - hit[0]
         if age < 60:
             return hit[1]
-        if age < 900:   # 조금 지난 결과는 바로 돌려주고, 새로 가져오는 건 뒤에서 (다음에 열 때 반영)
-            if not GREFRESH.get((d_from, d_to)):
-                GREFRESH[(d_from, d_to)] = True
-
-                def bg():
-                    try:
-                        google_items(d_from, d_to, fresh=True)
-                    finally:
-                        GREFRESH.pop((d_from, d_to), None)
-                threading.Thread(target=bg, daemon=True).start()
-            return hit[1]
-    mine = {v for r in coolmsg.load_registered().values() for v in r.values() if v and v != 'dup'}
+        if age < 900:   # 조금 지난 결과는 바로 돌려주고, 화면이 곧이어 새 것을 달라고 한다 (stale)
+            return {**hit[1], 'stale': True}
+    import tasksync
+    started = time.time()
     res = {'state': 'ready', 'calendar': st.get('calendar', False), 'cal_write': st.get('cal_write', False),
            'events': [], 'tasks': [],
            'done': [k for k in coolmsg.load_done() if k.startswith('g:')]}   # 캘린더 일정에 한 완료 체크 (이 PC에만)
@@ -459,7 +464,7 @@ def google_items(d_from: str, d_to: str, fresh=False) -> dict:
             if fn is gtasks.list_events:
                 # 쿨메신저 일정을 캘린더에 넣은 것도 돌려준다 → 화면에서 그 쪽지 항목과 하나로 합쳐 캘린더 일정 모양으로 보인다
                 return fn(d_from, d_to, hidden), ''
-            return [x for x in fn(d_from, d_to) if x['id'] not in mine], ''
+            return fn(d_from, d_to), ''
         except PermissionError as e:
             return [], 'login:' + str(e)
         except Exception as e:  # noqa: BLE001
@@ -467,11 +472,17 @@ def google_items(d_from: str, d_to: str, fresh=False) -> dict:
     with ThreadPoolExecutor(2) as ex:
         ft = ex.submit(get, gtasks.open_tasks)
         fe = ex.submit(get, gtasks.list_events) if res['calendar'] else None
-        res['tasks'], res['task_error'] = ft.result()
+        tasks, res['task_error'] = ft.result()
         if fe:
             res['events'], res['event_error'] = fe.result()
+    # 쿨메신저 항목과 이어진 태스크: 완료 표시를 서로 맞추고, 날짜·제목은 구글 것을 화면에 쓴다
+    if tasks:
+        res['synced'] = tasksync.sync(tasks, started, gtasks.set_task_done)
+    link = tasksync.links()
+    res['linked'] = {t['id']: {'due': t['due'], 'title': t['title']} for t in tasks if t['id'] in link}
+    res['tasks'] = [{**t, 'ckey': link.get(t['id'], '')} for t in tasks if t['in']]
     if not res.get('task_error') and not res.get('event_error'):
-        GCACHE[(d_from, d_to)] = (time.time(), res)
+        GCACHE[(d_from, d_to)] = (time.time(), {**res, 'synced': False})
     return res
 
 

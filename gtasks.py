@@ -343,11 +343,9 @@ def open_tasks(due_min: str, due_max: str) -> list[dict]:
             continue
         due = (t.get('due') or '')[:10]
         done = t.get('status') == 'completed'
-        if due and not (due_min <= due <= due_max):
-            continue
-        if not due and done:
-            continue
-        out.append({'id': t['id'], 'title': t['title'].strip(), 'due': due, 'done': done,
+        # in: 이 기간에 보일 것 (나머지는 쿨메신저 항목과 완료·날짜를 맞추는 데만 쓴다)
+        shown = due_min <= due <= due_max if due else not done
+        out.append({'in': shown, 'id': t['id'], 'title': t['title'].strip(), 'due': due, 'done': done,
                     'notes': (t.get('notes') or '')[:200], 'link': t.get('webViewLink') or 'https://tasks.google.com/'})
     return out
 
@@ -406,6 +404,8 @@ def list_calendars(max_age=300) -> list[dict]:
 def list_events(date_min: str, date_max: str, hidden=()) -> list[dict]:
     """할일 탭용: 구글 캘린더에서 '내 캘린더'로 보이는(selected) 캘린더의 일정 (공휴일·설정에서 끈 캘린더 제외).
     date_min/date_max: 'YYYY-MM-DD' (한국 시각, 둘 다 포함)."""
+    from datetime import date as _D, timedelta
+    _ONE = timedelta(days=1)
     cals = [c for c in list_calendars() if c['id'] not in hidden]
     tmin = f'{date_min}T00:00:00+09:00'
     end = (__import__('datetime').date.fromisoformat(date_max) + __import__('datetime').timedelta(days=1)).isoformat()
@@ -431,16 +431,23 @@ def list_events(date_min: str, date_max: str, hidden=()) -> list[dict]:
             st, en = e.get('start', {}), e.get('end', {})
             if 'date' in st:   # 종일 일정 (여러 날이면 시작일 기준)
                 due, time_ = st['date'], ''
+                last = (_D.fromisoformat(en['date']) - _ONE).isoformat() if en.get('date') else due   # 끝 날짜는 그날 0시
             else:
-                s = st.get('dateTime', '')
-                due, time_ = s[:10], s[11:16]
-                if en.get('dateTime', '')[11:16]:
-                    time_ += '~' + en['dateTime'][11:16] if en['dateTime'][:10] == due else ''
-            if not (date_min <= due <= date_max):
-                continue      # 여러 날 일정이 기간 앞에서 시작한 경우
-            out.append({'id': e.get('id'), 'title': (e.get('summary') or '(제목 없음)').strip(), 'due': due,
-                        'time': time_, 'where': (e.get('location') or '')[:60],
-                        'cal': '' if c['primary'] else c['name'],
-                        'link': e.get('htmlLink') or 'https://calendar.google.com/',
-                        'created': e.get('created') or '', 'nid': e.get('recurringEventId') or e.get('id') or ''})
+                s, e2 = st.get('dateTime', ''), en.get('dateTime', '')
+                due, time_, last = s[:10], s[11:16], e2[:10] or s[:10]
+                if last > due and e2[11:16] == '00:00':   # 자정에 끝나면 전날까지
+                    last = (_D.fromisoformat(last) - _ONE).isoformat()
+                if e2[11:16]:
+                    time_ += '~' + (e2[11:16] if last == due else '')
+            base = {'id': e.get('id'), 'title': (e.get('summary') or '(제목 없음)').strip(),
+                    'where': (e.get('location') or '')[:60], 'cal': '' if c['primary'] else c['name'],
+                    'link': e.get('htmlLink') or 'https://calendar.google.com/',
+                    'created': e.get('created') or '', 'nid': e.get('recurringEventId') or e.get('id') or ''}
+            # 여러 날 이어지는 일정은 기간 안의 날마다 하나씩 (key 는 날마다 따로: 완료 체크도 그날 것만)
+            day = max(due, date_min)
+            while day <= min(max(last, due), date_max):
+                first = day == due
+                out.append({**base, 'key': e.get('id') if first else f"{e.get('id')}@{day}", 'due': day, 'cont': not first,
+                            'time': time_ if first or 'date' in st else '~' + e2[11:16] if day == last else ''})
+                day = (_D.fromisoformat(day) + _ONE).isoformat()
     return out

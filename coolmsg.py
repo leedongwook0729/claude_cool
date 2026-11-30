@@ -1086,7 +1086,10 @@ def mark_single(msg_id, date: str, slot: str, gid=None, label: str = '') -> list
     for k in target:
         kinds[k] = {**kinds.get(k, {}), 'k': kind, 'u': 1, **({'l': label.strip()[:40]} if label.strip() else {})}
     _save_kinds(kinds)
-    _mark_registered({k: {slot: gid or True} for k in target + others})
+    reg = load_registered()
+    # 한 구글 항목에는 앱 항목 하나만 잇는다. 나머지는 다시 등록하지 않도록 dup 으로만 (이미 이어진 것은 그대로)
+    _mark_registered({k: {slot: (gid or True) if k == target[0] else 'dup'}
+                      for k in target + others if k == target[0] or not reg.get(k, {}).get(slot)})
     newmarks.note_added(target, again=True)
     return target
 
@@ -1116,8 +1119,8 @@ BULK_EVENT_SYSTEM = (
 BULK_TASK_SYSTEM = (
     '너는 {ME}의 쿨메신저 할 일을 구글 태스크에 일괄 등록하기 전에 정리하는 도구다. ' + _BULK_COMMON +
     '입력 existing 은 구글 태스크에 이미 있는 할 일(완료 포함)이다. 후보가 existing 과 같은 일(마감이 같거나 가깝고 의미가 같음)이면 '
-    'skip(reason "이미 태스크에 있음: <기존 제목>"). '
-    '출력은 JSON 하나만: {"<id>": {"action": "create"|"skip", "reason": "...", "title": 동사로 끝나는 30자 이내 할 일, '
+    'skip(reason "이미 태스크에 있음: <기존 제목>", match 에 그 existing 의 n). '
+    '출력은 JSON 하나만: {"<id>": {"action": "create"|"skip", "reason": "...", "match": 같은 일인 existing 의 n 또는 null, "title": 동사로 끝나는 30자 이내 할 일, '
     '"notes": 하는 방법·제출처 등 1~2줄 또는 ""}, ...}'
 )
 
@@ -1179,17 +1182,29 @@ def bulk_register(con, kind: str, keys: list[str], dry_run: bool = False, settle
     else:
         import gtasks
         existing = gtasks.list_tasks((dt.date.fromisoformat(min(it['due'] for it in items)) - dt.timedelta(days=14)).isoformat())
-        payload = {'existing': [{'title': t['title'], 'due': t['due'], 'done': t['done']} for t in existing], 'candidates': items}
+        payload = {'existing': [{'n': n, 'title': t['title'], 'due': t['due'], 'done': t['done']} for n, t in enumerate(existing)],
+                   'candidates': items}
         plan = _parse_plan(_run_claude(BULK_TASK_SYSTEM, json.dumps(payload, ensure_ascii=False), EVENT_MODEL, timeout=240))
         if dry_run:
             result['existing'] = len(existing)
             result['plan'] = {k: {**(plan.get(k) or {}), 'due': it['due']} for k, it in by_id.items()}
             return result
+        linked = {v.get('task') for v in load_registered().values()}
         for k, it in by_id.items():
             p = plan.get(k) or {}
             title = (p.get('title') or it['label'] or it['summary']).strip()
             if p.get('action') != 'create':
-                result['skipped'].append({'id': k, 'title': it['label'] or it['summary'], 'reason': p.get('reason') or '판단 없음'})
+                m = p.get('match')
+                t = existing[m] if isinstance(m, int) and not isinstance(m, bool) and 0 <= m < len(existing) else None
+                if p.get('action') == 'skip' and t and t['id'] not in linked:   # 이미 있는 태스크와 이어서 완료 표시를 함께 쓴다
+                    import tasksync
+                    linked.add(t['id'])
+                    _mark_registered({k: {'task': t['id']}})
+                    tasksync.set_base(k, k in load_done())
+                    result['skipped'].append({'id': k, 'title': it['label'] or it['summary'], 'reason': p.get('reason') or '', 'linked': True})
+                    continue
+                result['skipped'].append({'id': k, 'title': it['label'] or it['summary'], 'reason': p.get('reason') or '판단 없음',
+                                          'undecided': p.get('action') != 'skip'})
                 continue
             try:
                 r = gtasks.create_task(title, ((p.get('notes') or '').strip() + '\n\n' + src(it)).strip(), it['due'])
@@ -1201,7 +1216,8 @@ def bulk_register(con, kind: str, keys: list[str], dry_run: bool = False, settle
             except Exception as e:  # noqa: BLE001
                 result['failed'].append({'id': k, 'title': title, 'error': str(e)[:200]})
     # 이미 있다고 판단한 것도 다음 일괄 등록에서 다시 묻지 않도록 기록
-    dup = {s['id']: {slot: 'dup'} for s in result['skipped'] if settle_skips or s['reason'].startswith(('이미', '후보 중복'))}
+    dup = {s['id']: {slot: 'dup'} for s in result['skipped']
+           if not s.get('linked') and not s.get('undecided') and (settle_skips or s['reason'].startswith(('이미', '후보 중복')))}
     if dup:
         _mark_registered(dup)
     return result
