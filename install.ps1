@@ -1,6 +1,6 @@
 ﻿# 쿨메신저 대시보드 설치 (다른 PC용)
 # install.bat 을 더블클릭하면 이 스크립트가 실행됩니다. 관리자 권한은 필요 없습니다.
-# 하는 일: 쿨메신저 확인 → 파이썬 확인(없으면 설치 여부 묻기) → 프로그램 복사 → 바탕화면 바로가기 → 대시보드 열기
+# 하는 일: 쿨메신저 확인 → 파이썬 확인(없으면 설치 여부 묻기) → 프로그램 복사 → 바탕화면 바로가기 → Claude 커넥터·스킬 등록 → 대시보드 열기
 param([string]$Target = '', [switch]$Test)   # -Target·-Test 는 시험용 (다른 폴더에 복사, 바로가기·실행 생략)
 $ErrorActionPreference = 'Stop'
 $Src = $PSScriptRoot
@@ -8,7 +8,7 @@ $Dst = if ($Target) { $Target } else { Join-Path $env:LOCALAPPDATA 'CoolMessenge
 $Memo = Join-Path $env:LOCALAPPDATA 'CoolMessenger\Memo'
 
 function Say($msg, $color = 'Gray') { Write-Host $msg -ForegroundColor $color }
-function Step($n, $msg) { Write-Host ""; Write-Host "[$n/5] $msg" -ForegroundColor Cyan }
+function Step($n, $msg) { Write-Host ""; Write-Host "[$n/6] $msg" -ForegroundColor Cyan }
 
 Say "=========================================" White
 Say "  쿨메신저 대시보드 설치" White
@@ -70,7 +70,7 @@ if ((Resolve-Path $Src).Path.TrimEnd('\') -ieq $Dst.TrimEnd('\')) {
     # 코드만 복사한다. 설정·요약·로그인 정보 같은 이 PC의 데이터는 덮어쓰지 않는다.
     $items = @('*.py', '*.bat', '*.ps1', '*.md', '.gitignore')
     foreach ($pat in $items) { Copy-Item (Join-Path $Src $pat) $Dst -Force -ErrorAction SilentlyContinue }
-    foreach ($dir in @('web', 'chat-skill')) {
+    foreach ($dir in @('web', 'chat-skill', 'code-skill')) {
         if (Test-Path (Join-Path $Src $dir)) { Copy-Item (Join-Path $Src $dir) $Dst -Recurse -Force }
     }
     Say "  복사했습니다." Green
@@ -94,8 +94,16 @@ foreach ($lnkPath in @((Join-Path $desk '쿨메신저 대시보드.lnk'),
 }
 Say "  바탕화면과 시작 메뉴에 '쿨메신저 대시보드'를 만들었습니다." Green
 
-# ── 5. Claude 확인 후 실행 ───────────────────
-Step 5 'Claude 확인'
+# ── 5. Claude 커넥터·스킬 ────────────────────
+# Claude 데스크톱 앱 설정에 커넥터 한 줄을 더하고(백업 남김), Claude Code 스킬을 설치한다. 실패해도 대시보드 설치는 계속한다.
+Step 5 'Claude에 커넥터와 스킬 등록'
+$claudeOk = $false
+try { & $py -I (Join-Path $Dst 'setup_claude.py'); $claudeOk = ($LASTEXITCODE -eq 0) } catch { Say "  $_" Yellow }
+if ($claudeOk) { Say "  Claude 앱을 완전히 종료(작업 표시줄 오른쪽 트레이 아이콘 → 종료)했다가 다시 열면 적용됩니다." Green }
+else { Say "  일부를 등록하지 못했습니다. 대시보드는 그대로 쓸 수 있습니다 (INSTALL.md 참고)." Yellow }
+
+# ── 6. Claude 확인 후 실행 ───────────────────
+Step 6 'Claude 확인'
 $claude = (Get-Command claude -ErrorAction SilentlyContinue).Source
 if (-not $claude -and (Test-Path "$env:USERPROFILE\.local\bin\claude.exe")) { $claude = "$env:USERPROFILE\.local\bin\claude.exe" }
 if (-not $claude) { $claude = Get-ChildItem "$env:APPDATA\Claude\claude-code" -Recurse -Filter claude.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName }

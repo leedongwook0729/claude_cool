@@ -32,7 +32,8 @@
    2. 파이썬 3.10 이상 확인 — 없으면 `Y` 를 눌러 설치
    3. 프로그램을 `%LOCALAPPDATA%\CoolMessenger\bot` 에 복사
    4. 바탕화면·시작 메뉴에 **쿨메신저 대시보드** 바로가기
-   5. 대시보드 실행 → 브라우저가 열립니다
+   5. Claude에 쿨메신저 **커넥터**와 **스킬** 등록 (아래 4번)
+   6. 대시보드 실행 → 브라우저가 열립니다
 3. 압축을 푼 폴더는 이제 지워도 됩니다.
 
 ## 3. 처음 설정 (대시보드 → 설정 탭)
@@ -50,6 +51,20 @@
 
 설정을 마치면 [메시지] 탭에서 새 쪽지 요약이 백그라운드로 만들어집니다(처음엔 지난 60일, 몇 분 걸림).
 
+## 4. Claude 채팅에서 쪽지 물어보기
+
+`install.bat` 이 Claude 데스크톱 앱에 쿨메신저 커넥터를, Claude Code(Code 탭)에 `/coolmessenger` 스킬을 자동으로 등록합니다.
+
+1. Claude 앱을 **완전히 종료**(작업 표시줄 오른쪽 트레이 아이콘 → 종료)했다가 다시 엽니다.
+2. 채팅이나 Code 탭에서 "오늘 온 쪽지 정리해 줘"라고 물어봅니다.
+3. (선택) 일반 채팅에도 스킬을 넣으려면 Claude 설정의 **스킬** 화면에서
+   `%LOCALAPPDATA%\CoolMessenger\bot\coolmessenger-skill.zip` 을 올립니다. 이 단계는 자동으로 되지 않습니다. 커넥터만 있어도 쪽지를 물어볼 수 있습니다.
+
+- Claude 앱을 나중에 설치했다면 앱을 한 번 연 뒤 `install.bat` 을 다시 실행합니다.
+- Claude의 다른 설정은 바뀌지 않고, 바꾸기 전 파일이 `claude_desktop_config.json.coolmessenger.bak` 으로 남습니다.
+- 직접 만든 coolmessenger 스킬이 있으면 덮어쓰지 않습니다.
+- 쪽지 내용에는 학생 개인정보가 있을 수 있습니다. Claude에 물어보면 그 쪽지 내용이 Claude로 전달됩니다.
+
 ## 업데이트
 
 새 zip 을 받아 압축을 풀고 `install.bat` 을 다시 실행하면 됩니다.
@@ -58,7 +73,10 @@
 ## 지우기
 
 1. 설정 → 시스템 → 자동 실행 끄기, `stop_dashboard.bat` 실행
-2. `%LOCALAPPDATA%\CoolMessenger\bot` 폴더와 바탕화면 바로가기 삭제
+2. Claude에서 커넥터·스킬 지우기 — 시작 메뉴에서 PowerShell을 열고
+   `python -I "$env:LOCALAPPDATA\CoolMessenger\bot\setup_claude.py" --remove` 실행
+   (채팅용 스킬을 올렸다면 Claude 설정에서 직접 삭제)
+3. `%LOCALAPPDATA%\CoolMessenger\bot` 폴더와 바탕화면 바로가기 삭제
    (쿨메신저 프로그램과 쪽지는 건드리지 않습니다)
 
 ## 문제가 생기면
@@ -70,4 +88,5 @@
 | 요약 상태가 "Claude 로그인 필요" | 설정 → Claude 계정 → 로그인 |
 | 캘린더 등록 실패 | 설정 → 구글 캘린더 커넥터 → 연결 확인 |
 | 태스크가 7일마다 로그인을 다시 요구 | 구글 앱이 테스트 상태라 그렇습니다(`TASKS_SETUP.md` 3-6 참고) |
+| Claude 채팅에 쿨메신저 도구가 안 보임 | Claude 앱을 트레이에서 완전히 종료 후 다시 열기. 그래도 없으면 `install.bat` 다시 실행 |
 | 오류 기록 | `%LOCALAPPDATA%\CoolMessenger\bot\server.log` |
