@@ -1019,7 +1019,9 @@ function syncViewUI(){
   $('#t-view').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === tCal.view));
   $('#t-days').hidden = cal; $('#t-opts').querySelector('[data-o=past]').hidden = cal;
 }
+let pullFresh = false, lastCool = '';
 async function loadTodos(){
+  const fresh = pullFresh; pullFresh = false;
   terms = [];
   const my = ++todoSeq;
   syncViewUI();
@@ -1037,20 +1039,21 @@ async function loadTodos(){
     tq = {lookback: Math.max(60, pd + 60, dd), days: dd, past: '', past_days: pd};
   }
   const gkey = gq.from + '~' + gq.to;
-  const gp = api('/api/google_items', gq).then(g => g && Object.assign(g, {_k: gkey})).catch(() => null);
+  const gp = api('/api/google_items', fresh ? {...gq, fresh: 1} : gq).then(g => g && Object.assign(g, {_k: gkey})).catch(() => null);
   const res = await api('/api/todos', tq);
   if (my !== todoSeq) return;
   // 같은 기간의 구글 항목이 있으면 바로, 기간이 바뀌었으면 잠깐 기다렸다 함께 그린다 (깜빡임 방지)
   let g = GLAST && GLAST._k === gkey ? GLAST : await Promise.race([gp, new Promise(r => setTimeout(() => r(undefined), 500))]);
   if (my !== todoSeq) return;
   if (g === undefined) g = null; else if (g) GLAST = g;
-  renderTodos(res, g);
-  let g2 = await gp, cur = g, cool = res;
+  if (!fresh || !GLAST || GLAST._k !== gkey) renderTodos(res, g);   // 저절로 맞출 때는 바뀐 것이 있을 때만 다시 그린다
+  let g2 = await gp, cur = g, cool = res, redraw = fresh && JSON.stringify(res) !== lastCool;
+  lastCool = JSON.stringify(res);
   for (let i = 0; i < 2; i++) {
     if (my !== todoSeq || !g2) return;
     if (g2.synced) cool = await api('/api/todos', tq);   // 구글에서 완료·취소한 것을 앱에 옮겼으면 다시 읽는다
     if (my !== todoSeq) return;
-    if (g2.synced || JSON.stringify(g2) !== JSON.stringify(cur)) { GLAST = cur = g2; renderTodos(cool, g2); }
+    if (g2.synced || redraw || JSON.stringify(g2) !== JSON.stringify(cur)) { GLAST = cur = g2; redraw = false; renderTodos(cool, g2); }
     if (!g2.stale) return;
     g2 = await api('/api/google_items', {...gq, fresh: 1}).then(x => x && Object.assign(x, {_k: gkey})).catch(() => null);
   }
@@ -1363,11 +1366,16 @@ async function refreshUnread(){
 }
 setInterval(refreshUnread, 30000);
 // 다른 창(구글 태스크·휴대폰)에서 바꾸고 돌아오면 할일 탭을 다시 맞춘다
-let lastFocus = 0;
-addEventListener('focus', () => {
-  if (document.querySelector('#tab-todos').hidden || document.querySelector('dialog[open]') || document.getElementById('daypop') || Date.now() - lastFocus < 10000) return;
-  lastFocus = Date.now(); loadTodos();
-});
+// 켜 둔 동안에도 1분마다. 저장해 둔 결과가 아니라 구글에서 새로 받는다
+let lastPull = 0, pulling = false;
+async function pullTodos(gap){
+  if (pulling || $('#tab-todos').hidden || document.hidden || document.querySelector('dialog[open]') || document.getElementById('daypop') || Date.now() - lastPull < gap) return;
+  pulling = true; lastPull = Date.now(); pullFresh = true;
+  try { await loadTodos(); } catch {} finally { pulling = false; }
+}
+addEventListener('focus', () => pullTodos(5000));
+document.addEventListener('visibilitychange', () => pullTodos(5000));
+setInterval(() => pullTodos(50000), 60000);
 $('#unread-n').onclick = e => {
   e.stopPropagation();
   document.querySelector('nav button[data-tab=search]').click();
