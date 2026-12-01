@@ -908,10 +908,10 @@ _EXTRACT_COMMON = (
 EVENT_SYSTEM = (
     '쿨메신저 쪽지에서 {ME}이 캘린더에 넣을 [일정] 하나를 뽑는다. ' + _EXTRACT_COMMON +
     '일정은 선생님이 특정 시각·장소에 있어야 하는 것(회의·행사·면담·연수·시험 감독·출장 등)이다. '
-    '제출 기한 같은 할 일 마감은 일정이 아니다. 일정이 없고 마감만 있으면 그 마감일을 종일 일정으로 둔다. '
+    '제출 기한 같은 할 일 마감은 일정이 아니다. 일정이 없고 마감만 있으면 그 마감일의 일정으로 둔다. '
     '{"summary": 일정 이름(25자 이내, 명사형, 예: "2026 학부모 면담", "3학년 담임 협의회"), '
     '"date": "YYYY-MM-DD" 또는 "", "start": "HH:MM" 또는 "", "end": "HH:MM" 또는 "", '
-    '"all_day": 시각이 없으면 true, "location": 장소 또는 ""}'
+    '"all_day": 쪽지에 하루 종일이라고 분명히 적힌 때만 true(시각을 모르는 것은 false), "location": 장소 또는 ""}'
 )
 # 태스크 = 선생님이 '해야 할 일'과 그 마감
 TASK_SYSTEM = (
@@ -948,7 +948,26 @@ def suggest_event(con, mid: int, box: str = 'recv', kind: str = 'event') -> dict
     ev['kind'] = kind
     ev['source'] = src
     ev.setdefault('summary', summ or '')
-    return ev
+    return _fill_time(ev) if kind == 'event' else ev
+
+
+DEFAULT_START = '09:00'   # 쪽지에 시각이 없는 일정: 이때부터 1시간
+
+
+def _fill_time(ev: dict) -> dict:
+    """Claude 가 뽑은 일정의 시각을 정리한다. 시각을 모르면 종일이 아니라 1시간 일정으로 (하루 종일로 적힌 것만 종일)."""
+    def hm(v):
+        m = re.fullmatch(r'(\d{1,2}):(\d{2})', str(v or '').strip())
+        return f'{int(m[1]):02d}:{m[2]}' if m and int(m[1]) < 24 and int(m[2]) < 60 else ''
+    start, end = hm(ev.get('start')), hm(ev.get('end'))
+    if not start:
+        if ev.get('all_day') is True:
+            return {**ev, 'start': '', 'end': '', 'all_day': True}
+        start, end = DEFAULT_START, ''
+    if end <= start:
+        h, m = map(int, start.split(':'))
+        end = f'{h + 1:02d}:{m:02d}' if h < 23 else '23:59'
+    return {**ev, 'start': start, 'end': end, 'all_day': False}
 
 
 def _event_args(ev: dict) -> dict:
@@ -963,7 +982,9 @@ def _event_args(ev: dict) -> dict:
     if (ev.get('location') or '').strip():
         args['location'] = ev['location'].strip()[:200]
     start, end = (ev.get('start') or '').strip(), (ev.get('end') or '').strip()
-    if ev.get('all_day') or not start:
+    if not ev.get('all_day') and not start:
+        start, end = DEFAULT_START, ''
+    if ev.get('all_day'):
         d = dt.date.fromisoformat(date)
         args.update(allDay=True, startTime=f'{d}T00:00:00', endTime=f'{d + dt.timedelta(days=1)}T00:00:00')
     else:
@@ -1113,7 +1134,7 @@ BULK_EVENT_SYSTEM = (
     '각 후보가 이미 캘린더에 있는 일정과 같은 날 같은 일(제목 표현이 달라도 의미가 같으면 같은 일)이면 skip(reason "이미 캘린더에 있음: <기존 제목>"). '
     'create 할 것은 snippet 에서 시각·장소를 읽어 채운다. '
     '출력은 JSON 하나만: {"<id>": {"action": "create"|"skip", "reason": "...", "summary": 25자 이내 일정 이름, '
-    '"start": "HH:MM" 또는 "", "end": "HH:MM" 또는 "", "all_day": 시각 없으면 true, "location": 장소 또는 ""}, ...} '
+    '"start": "HH:MM" 또는 "", "end": "HH:MM" 또는 "", "all_day": 쪽지에 하루 종일이라고 분명히 적힌 때만 true(시각을 모르는 것은 false), "location": 장소 또는 ""}, ...} '
     '일정을 만들거나 바꾸지 않는다. list_events 외의 도구는 쓰지 않는다.'
 )
 BULK_TASK_SYSTEM = (
@@ -1156,7 +1177,7 @@ def bulk_register(con, kind: str, keys: list[str], dry_run: bool = False, settle
                 result['skipped'].append({'id': k, 'title': it['label'] or it['summary'], 'reason': p.get('reason') or '판단 없음'})
                 continue
             try:
-                args = _event_args({**p, 'date': it['due'], 'summary': p.get('summary') or it['label'] or it['summary'],
+                args = _event_args({**_fill_time(p), 'date': it['due'], 'summary': p.get('summary') or it['label'] or it['summary'],
                                     'description': src(it) + (f"\n{it['summary']}" if it['summary'] else '')})
                 todo.append((k, args))
             except ValueError as e:

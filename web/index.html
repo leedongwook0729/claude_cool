@@ -1810,7 +1810,9 @@ async function openMsg(id, box, inPane = false){
   cal.hidden = true; cst.textContent = '';
   Object.values(KIND).forEach(k => { k.btn.disabled = false; k.btn.textContent = k.label; k.btn.classList.remove('on'); });
   const syncAllDay = () => { const a = $('#c-allday').checked || kind === 'task'; $('#c-start').hidden = a; $('#c-end').hidden = a; };
-  $('#c-allday').onchange = syncAllDay;
+  const fillEnd = () => { const s = $('#c-start'); if (!s.value) s.value = '09:00'; $('#c-end').value = addMin(s.value, 60); };
+  $('#c-allday').onchange = () => { if (!$('#c-allday').checked && !$('#c-start').value) fillEnd(); syncAllDay(); };
+  $('#c-start').onchange = fillEnd;   // 시작을 바꾸면 끝은 1시간 뒤로
   const showKind = () => {
     const t = kind === 'task';
     ['#c-allday-l', '#c-loc'].forEach(s => $(s).hidden = t);
@@ -1830,7 +1832,7 @@ async function openMsg(id, box, inPane = false){
       kind = n;
       $('#c-summary').value = ev.summary || ''; $('#c-date').value = ev.date || '';
       $('#c-start').value = ev.start || ''; $('#c-end').value = ev.end || ''; $('#c-loc').value = ev.location || '';
-      $('#c-allday').checked = ev.all_day !== false && !ev.start;
+      $('#c-allday').checked = !!ev.all_day && !ev.start;
       $('#c-notes').value = ev.notes || '';
       calDesc = ev.description || ''; calSrc = ev.source || '';
       cst.textContent = ev.date ? '' : (n === 'task' ? '마감일이 없으면 비워 둬도 됩니다' : '날짜를 골라 주세요');
