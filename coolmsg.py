@@ -558,6 +558,7 @@ DEFAULT_SETTINGS = {
     'db_path': '',              # 쿨메신저 쪽지 DB(*.udb). 비우면 자동(가장 큰 파일)
     'download_dir': '',         # 첨부파일 받는 폴더. 비우면 쿨메신저 설정에서 자동
     'hidden_cals': [],          # 할일 탭에 안 보일 구글 캘린더 id 목록
+    'agent_enabled': False,     # 추가 기능 '자동 업무' (agent.py). 켜야 탭이 보이고 새 쪽지를 처리한다
 }
 
 

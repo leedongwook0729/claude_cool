@@ -22,6 +22,7 @@ def _dl_override() -> str:
 
 HOST, PORT = '127.0.0.1', int(os.environ.get('COOLMSG_PORT', '8765'))
 INDEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web', 'index.html')
+AGENT_PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web', 'agent.html')
 BOOT = os.getpid()
 LOCK = threading.Lock()  # 스냅숏 복사가 동시에 일어나지 않도록
 
@@ -110,6 +111,24 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get('Content-Length', '0') or 0)
         return json.loads(self.rfile.read(n) or b'{}') if n else {}
 
+    def _agent(self, method, path, arg):
+        """자동 업무 API (/api/agent/...) — agent.py 의 대시보드 연결 함수를 쓴다."""
+        import agent as agent_server
+        sub = '/api/' + path[len('/api/agent/'):]
+        if not agent_server.enabled():   # 추가 기능을 켜지 않았으면 아무것도 하지 않는다
+            return self._ok({} if sub == '/api/map' else {'ok': False, 'error': '자동 업무가 꺼져 있습니다 (설정 → 추가 기능)'},
+                            200 if sub == '/api/map' else 404)
+        try:
+            if sub == '/api/map':     # 쪽지 목록에 붙일 상태 표시: 받은 쪽지 번호 → 상태
+                code, res = 200, agent_server.job_map()
+            elif method == 'GET':
+                code, res = agent_server.api_get(sub, arg)
+            else:
+                code, res = agent_server.api_post(sub, arg)
+        except Exception as e:  # noqa: BLE001
+            code, res = 500, {'ok': False, 'error': f'{type(e).__name__}: {e}'}
+        self._ok(res, code)
+
     def _ok(self, res, code=200):
         self._send(code, json.dumps(res, ensure_ascii=False), 'application/json; charset=utf-8')
 
@@ -119,6 +138,11 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ('/', '/index.html'):
             with open(INDEX, encoding='utf-8') as f:
                 return self._send(200, f.read(), 'text/html; charset=utf-8')
+        if u.path == '/agent' and coolmsg.load_settings().get('agent_enabled'):   # 자동 업무 화면 (탭·쪽지 창 안에 끼워 넣어 쓴다)
+            with open(AGENT_PAGE, encoding='utf-8') as f:
+                return self._send(200, f.read(), 'text/html; charset=utf-8')
+        if u.path.startswith('/api/agent/'):
+            return self._agent('GET', u.path, q)
         if u.path == '/api/settings' and q.get('lite'):   # 첫 화면용: 설정값만 빠르게
             return self._send(200, json.dumps({'settings': coolmsg.load_settings()}, ensure_ascii=False),
                               'application/json; charset=utf-8')
@@ -207,6 +231,8 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if not self._same_origin():
             return self._send(403, '{"error":"forbidden"}', 'application/json')
+        if u.path.startswith('/api/agent/'):
+            return self._agent('POST', u.path, self._json())
         if u.path in ('/api/bulk', '/api/event_create', '/api/done', '/api/kind', '/api/settings'):
             GCACHE.clear()     # 등록·완료가 바뀌면 다음 할일 탭에서 구글 항목을 새로 가져온다
         if u.path == '/api/open_file':   # 첨부파일 열기 / 폴더에서 보기 (그 쪽지의 첨부로 찾은 파일만)
@@ -614,6 +640,11 @@ def main():
         print(e)
     start_watcher()
     start_task_sync()
+    try:                      # 자동 업무(추가 기능): 새 쪽지가 오면 에이전트 실행. 설정에서 꺼 두면 감시만 쉰다
+        import agent
+        agent.start_watcher()
+    except Exception as e:  # noqa: BLE001
+        print('자동 업무 감시를 시작하지 못함:', e)
     print(f'쿨메신저 대시보드: {url}  (Ctrl+C로 종료)')
     if '--no-browser' not in sys.argv:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()

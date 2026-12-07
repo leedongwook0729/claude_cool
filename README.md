@@ -20,6 +20,8 @@
 - **설정** — 내 정보(이름·학교·맡은 일), 쪽지 DB 선택, Claude 로그인, 구글 캘린더 커넥터·태스크 연결
 - **MCP 커넥터 / 스킬** — Claude 앱에서 쪽지를 조회하는 도구 (`mcp_server.py`, `chat-skill/`, `code-skill/`). `install.bat` 이 자동 등록 (`setup_claude.py`)
 
+- **자동 업무 (추가 기능, 기본 꺼짐)** — 새 쪽지를 분류하고 첨부 양식 채우기·답장 초안을 미리 준비. 설정 → 추가 기능에서 켭니다 → [AGENT.md](AGENT.md)
+
 ## 사람마다 다른 것 (모두 설정 탭에서)
 
 | 항목 | 어디에 저장 |
@@ -43,10 +45,11 @@
 | `gtasks.py` | 구글 태스크 API (표준 라이브러리 OAuth) — 설정 방법은 `TASKS_SETUP.md` |
 | `mcp_server.py` | Claude용 읽기 전용 MCP 서버 |
 | `start_dashboard.bat` / `stop_dashboard.bat` | 서버 켜기/끄기 |
+| `agent.py`, `matcher.py`, `history.py`, `web/agent.html` | 추가 기능 *자동 업무* ([AGENT.md](AGENT.md)) |
 
-파이썬 표준 라이브러리만 씁니다(설치할 패키지 없음, Python 3.10 이상).
+파이썬 표준 라이브러리만 씁니다(설치할 패키지 없음, Python 3.10 이상). 추가 기능 *자동 업무*만 `pyhwpxlib` 가 필요합니다.
 
 ## 올리지 않는 파일 (`.gitignore`)
 
-구글 OAuth 클라이언트·토큰, 쪽지 요약/분류/완료/등록 기록, 브리핑, 설정(이름 포함), 로그.
+구글 OAuth 클라이언트·토큰, 쪽지 요약/분류/완료/등록 기록, 브리핑, 설정(이름 포함), 로그, 자동 업무 작업 기록·설정.
 **학생 개인정보와 비밀 키가 들어 있으므로 절대 커밋하지 마세요.**

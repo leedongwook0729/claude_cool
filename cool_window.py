@@ -207,6 +207,25 @@ def _ctrl_v():
     u.keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
 
 
+ID_BOX_SEARCH, ID_BOX_SEARCH_BTN = 3064, 1692    # 관리함: 검색칸 / [검색]
+
+
+def _get_text(h) -> str:
+    n = u.SendMessageW(h, 0x000E, 0, 0)                      # WM_GETTEXTLENGTH
+    buf = ctypes.create_unicode_buffer(n + 1)
+    u.SendMessageW(h, 0x000D, n + 1, ctypes.addressof(buf))  # WM_GETTEXT
+    return buf.value
+
+
+def _clear_search(hbox):
+    """관리함 검색칸에 글자가 남아 있으면 목록이 걸러져 쪽지를 못 찾으므로 비우고 다시 검색한다."""
+    hs = u.GetDlgItem(hbox, ID_BOX_SEARCH)
+    if hs and _get_text(hs).strip():
+        _set_text(hs, '')
+        u.PostMessageW(hbox, 0x0111, ID_BOX_SEARCH_BTN, u.GetDlgItem(hbox, ID_BOX_SEARCH_BTN))
+        time.sleep(1.2)
+
+
 def open_message(date: str, box: str = 'recv', person: str = '', reply: bool = False,
                  paste: bool = False) -> dict:
     """메시지관리함을 열고 해당 쪽지를 클릭한 상태로 만든다.
@@ -236,6 +255,7 @@ def open_message(date: str, box: str = 'recv', person: str = '', reply: bool = F
             return {'ok': False, 'error': '메시지관리함을 열지 못했습니다'}
         time.sleep(0.5)
     _foreground(hbox)
+    _clear_search(hbox)
 
     rl = _RemoteList(lv)
     try:
@@ -383,6 +403,70 @@ def _find_class(root, cls):
         return True
     u.EnumChildWindows(root, cb, 0)
     return found[0] if found else None
+
+
+
+# ---------------------------------------------------------------- 첨부 모두 받기 (자동 처리 에이전트용)
+ID_SAVE_ALL = 3320          # 관리함: 모든파일 저장 (Ctrl+S)
+ID_BOX_CLOSE = 3379         # 관리함: 닫기 (ESC)
+ID_DUP_SKIP = 11104         # '같은 이름을 가진 파일이 이미 존재합니다' 창: 넘어가기
+TITLE_DUP = '같은 이름을 가진 파일'
+TITLE_PROGRESS = '파일 다운로드 중'
+TITLE_ALERT = 'Cool Alert'  # 받을 수 없을 때(기간 만료 등) 잠깐 뜨는 알림
+
+
+def save_all(date: str, person: str = '', timeout: float = 90.0, close_box: bool = True) -> dict:
+    """받은 쪽지 하나의 첨부를 쿨메신저 [모든파일 저장]으로 받는다 (받는 폴더는 쿨메신저 설정값).
+    같은 이름 파일이 있으면 덮어쓰지 않고 '넘어가기'. 쪽지는 보내지 않는다.
+    반환: {ok, found, started(다운로드 창이 떴는지), alert(Cool Alert 감지), skipped_dup, error?}"""
+    pids = _cool_pids()
+    if not pids:
+        return {'ok': False, 'error': '쿨메신저가 실행 중이 아닙니다'}
+    had_box = _box_window(pids)[0] is not None
+    r = {}
+    for _ in range(3):                       # 막 도착한 쪽지는 목록에 늦게 나타날 때가 있다
+        r = open_message(date, 'recv', person)
+        if not r.get('ok') or r.get('found'):
+            break
+        time.sleep(1.5)
+    if not r.get('ok') or not r.get('found'):
+        return {'ok': False, 'found': False, 'error': r.get('error') or r.get('note') or '쪽지를 찾지 못했습니다'}
+    pids = _cool_pids()
+    hbox, _ = _box_window(pids)
+    time.sleep(1.5)                          # 본문·첨부 목록이 불러와질 시간
+    before = {h for h, _ in _top_windows(pids)}
+    u.PostMessageW(hbox, 0x0111, ID_SAVE_ALL, u.GetDlgItem(hbox, ID_SAVE_ALL))
+    res = {'ok': True, 'found': True, 'started': False, 'alert': False, 'skipped_dup': 0}
+    end = time.time() + timeout
+    quiet_since = None
+    while time.time() < end:
+        time.sleep(0.4)
+        progress = False
+        for h, title in _top_windows(pids):
+            if not u.IsWindowVisible(h):
+                continue
+            if title.startswith(TITLE_DUP):
+                u.PostMessageW(h, 0x0111, ID_DUP_SKIP, u.GetDlgItem(h, ID_DUP_SKIP))
+                res['skipped_dup'] += 1
+                progress = True
+            elif title.startswith(TITLE_PROGRESS):
+                res['started'] = progress = True
+            elif title == TITLE_ALERT and h not in before:
+                res['alert'] = True
+        if progress:
+            quiet_since = None
+            continue
+        # 다운로드 창이 닫힌 뒤 2초 조용하면 끝. 창이 한 번도 안 뜨면 5초 뒤 끝(알림만 뜬 경우)
+        quiet_since = quiet_since or time.time()
+        if time.time() - quiet_since > (2.0 if res['started'] else 5.0):
+            break
+    else:
+        res['timeout'] = True
+    if close_box and not had_box:
+        hbox, _ = _box_window(_cool_pids())
+        if hbox:
+            u.PostMessageW(hbox, 0x0111, ID_BOX_CLOSE, u.GetDlgItem(hbox, ID_BOX_CLOSE))
+    return res
 
 
 if __name__ == '__main__':

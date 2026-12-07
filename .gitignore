@@ -24,3 +24,11 @@ web/index.before-apple.html
 *.zip
 __pycache__/
 *.pyc
+
+# ── 자동 처리 에이전트 작업 기록 (학생 개인정보 포함) ──
+agent_jobs/
+agent_state.json
+agent_events.jsonl
+agent.lock
+agent_cache/
+agent_settings.json
