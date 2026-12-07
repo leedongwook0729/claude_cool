@@ -699,7 +699,9 @@ def stage_work(job: dict):
     drive = matcher.drive_dir()
     job_log(job, '작업 시작' + ((' (지시 반영)' if ans.get('instruct') else ' (답 반영해 이어서)') if resume else ''))
     save_job(job)
-    r = _run_agent(prompt, out_dir, [drive, jdir], _work_model(job), resume)
+    model = (ans or {}).get('model') or _work_model(job)     # 채팅 지시에서 고른 모델이 있으면 그것
+    job_log(job, f'모델: {model}')
+    r = _run_agent(prompt, out_dir, [drive, jdir], model, resume)
     job['session'] = r['session_id'] or job.get('session')
     job['cost'] = round((job.get('cost') or 0) + (r['cost'] or 0), 4)
     add_spend(r['cost'])
@@ -726,7 +728,7 @@ def stage_work(job: dict):
             save_job(job)
             fix = ('자동 검사에서 문제가 나왔다: ' + '; '.join(miss) +
                    '. 빠진 단계를 하고, 양식 안내대로 문장을 이 과목·요청에 맞게 고쳐 쓴 뒤(안내 문구는 지움) report_path 를 다시 쓴다.')
-            r = _run_agent(fix, out_dir, [drive, jdir], _work_model(job), job['session'])
+            r = _run_agent(fix, out_dir, [drive, jdir], model, job['session'])
             job['cost'] = round(job['cost'] + (r['cost'] or 0), 4)
             add_spend(r['cost'])
             job['tools'] += r['tools']
@@ -865,19 +867,23 @@ def answer(jid: str, text: str) -> dict:
     return {'ok': True, 'status': job['status']}
 
 
-def instruct(jid: str, text: str) -> dict:
+WORK_MODELS = ('sonnet', 'opus')
+
+
+def instruct(jid: str, text: str, model: str = '') -> dict:
     """대시보드 채팅창: 선생님이 자동 업무에 내린 지시. 같은 작업 세션을 이어서 결과물을 고친다.
     세션이 없으면(아직 작업 전·분류만 됨) 지시를 담아 처음부터 준비한다."""
     job = load_job(jid)
     if not job:
         return {'ok': False, 'error': '작업을 찾지 못했습니다'}
-    job.setdefault('chat', []).append({'who': 'me', 'text': text, 't': now()})
-    job_log(job, f'선생님 지시: {text}')
+    model = model if model in WORK_MODELS else ''
+    job.setdefault('chat', []).append({'who': 'me', 'text': text, 't': now(), 'model': model})
+    job_log(job, f'선생님 지시{f" ({model})" if model else ""}: {text}')
     for x in ('question', 'hold'):
         job.pop(x, None)
     if job['kind'] not in ('form', 'task', 'reply'):
         job['kind'] = 'task'                      # 안내로 분류됐던 쪽지도 지시하면 일로 다룬다
-    job['answer'] = {'text': text, 't': now(), 'instruct': True}
+    job['answer'] = {'text': text, 't': now(), 'instruct': True, 'model': model}
     job['status'] = 'matched' if job.get('session') or job['kind'] != 'form' or job.get('matches') is not None \
         else 'classified'
     save_job(job)
@@ -1191,6 +1197,7 @@ def api_get(path: str, q: dict):
         return 200, {'busy': DASH['busy'], 'busy_job': DASH.get('job', ''), 'busy_since': DASH['since'], 'error': DASH['last_error'],
                      'last_check': DASH['last_check'], 'last_run': st.get('last_run', ''),
                      'auto': auto_on(), 'hwp_forms': _settings().get('hwp_forms', 'convert'),
+                     'work_model': _settings().get('task_model', 'sonnet'),
                      'daily_budget': _settings().get('daily_budget', 5),
                      'spent_today': spent_today(),
                      'info_count': sum(j['kind'] == 'info' for j in jobs),
@@ -1217,6 +1224,8 @@ def api_post(path: str, b: dict):
             s = _settings()
             if 'daily_budget' in b:
                 b['daily_budget'] = max(0.0, float(b['daily_budget']))
+            if b.get('work_model') in WORK_MODELS:      # 자동 처리 기본 모델 (양식·일반 업무 모두)
+                s['form_model'] = s['task_model'] = b.pop('work_model')
             for k in ('auto', 'hwp_forms', 'daily_budget'):
                 if k in b:
                     s[k] = b[k]
@@ -1275,7 +1284,7 @@ def api_post(path: str, b: dict):
             text = str(b.get('text', '')).strip()[:2000]
             if not text:
                 return 200, {'ok': False, 'error': '지시가 비었습니다'}
-            if not background('지시 반영', instruct, jid, text):
+            if not background('지시 반영', instruct, jid, text, str(b.get('model', ''))):
                 return 200, {'ok': False, 'error': '다른 작업이 진행 중입니다. 끝난 뒤 다시 보내 주세요'}
             return 200, {'ok': True}
         if path == '/api/start':           # 보류된 작업 [준비 시작]

@@ -133,6 +133,7 @@ tr.dt td{border-top:0;padding:0 12px 14px 12px;background:var(--panel)}
 .cm .tm{font-size:10.5px;color:var(--faint);margin:1px 6px}
 .chat .free{display:flex;gap:8px;align-items:flex-end}
 .chat .free textarea{flex:1;min-height:40px;resize:vertical}
+.chat .free select{height:34px}
 .mhead2{display:flex;align-items:center;gap:8px;margin:0 0 8px}
 .mhead2 .dot{flex:none}
 </style>
@@ -152,6 +153,8 @@ tr.dt td{border-top:0;padding:0 12px 14px 12px;background:var(--panel)}
   <div class="gear">
     <button class="btn" id="gearBtn" title="설정">⚙</button>
     <div class="pop" id="pop">
+      <label>자동 처리 모델
+        <select id="wmodel"><option value="sonnet">Sonnet (기본)</option><option value="opus">Opus (꼼꼼, 비용↑)</option></select></label>
       <label>hwp 양식
         <select id="hwp"><option value="convert">자동 변환해서 채우기</option><option value="ask">HWPX 저장 부탁하기</option></select></label>
       <label>하루 예산 <span class="muted small">오늘 <span id="spent"></span> 사용</span>
@@ -270,16 +273,21 @@ function detail(j){
 // 채팅창: 선생님 지시 → 같은 AI 작업을 이어서 결과물 고치기
 function chatBox(j){
   const working = S.busy_job === j.id;
-  const msgs = (j.chat||[]).map(c => `<div class="cm ${c.who==='me'?'me':'ai'}"><div class="bub">${esc(c.text)}</div><span class="tm">${esc((c.t||'').slice(5,16))}</span></div>`).join('');
+  const msgs = (j.chat||[]).map(c => `<div class="cm ${c.who==='me'?'me':'ai'}"><div class="bub">${esc(c.text)}</div><span class="tm">${esc((c.t||'').slice(5,16))}${c.model?' · '+esc(c.model==='opus'?'Opus':'Sonnet'):''}</span></div>`).join('');
   return `<div class="chat"><div class="sec">AI에게 지시하기</div>
     ${msgs ? `<div class="cms">${msgs}</div>` : '<div class="small muted">예: “3번 항목을 더 짧게”, “답장 초안을 존댓말로 더 공손하게”, “평균을 소수 첫째 자리까지”</div>'}
     ${working ? '<div class="cm ai"><div class="bub muted">작업 중… (1~5분)</div></div>' : ''}
     <div class="free"><textarea rows="2" placeholder="고칠 점이나 추가로 할 일을 적어 주세요 (Ctrl+Enter 보내기)" data-chat="${esc(j.id)}" ${working?'disabled':''}></textarea>
-    <button class="pri" data-chatbtn="${esc(j.id)}" ${working||S.busy?'disabled':''}>보내기</button></div></div>`;
+    <select data-chatmodel title="이번 지시를 처리할 AI 모델">${[['sonnet','Sonnet'],['opus','Opus']].map(([v,l])=>`<option value="${v}" ${v===chatModel()?'selected':''}>${l}</option>`).join('')}</select>
+    <button class="pri" data-chatbtn="${esc(j.id)}" ${working||S.busy?'disabled':''}>보내기</button></div>
+    <div class="small muted" style="margin-top:4px">Sonnet: 빠르고 저렴 · Opus: 복잡한 양식·긴 글에 더 꼼꼼 (비용이 더 듦)</div></div>`;
 }
+const chatModel = () => localStorage.getItem('chatModel') || S?.work_model || 'sonnet';
 async function sendChat(id){
   const ta = document.querySelector(`[data-chat="${id}"]`); const v = (ta?.value||'').trim(); if (!v) return;
-  const r = await post('/api/instruct', {id, text: v});
+  const sel = ta.closest('.chat').querySelector('[data-chatmodel]');
+  const model = sel ? sel.value : chatModel();
+  const r = await post('/api/instruct', {id, text: v, model});
   if (r.ok){ ta.value=''; toast('지시를 보냈습니다. 반영되면 여기에 답이 옵니다'); }
   editing = false; load();
 }
@@ -352,7 +360,7 @@ function render(){
   $('#lastRun').innerHTML = (S.last_run?`마지막 처리 ${esc(S.last_run.slice(5,16))}`:'') + (S.error?`<div class="err">${esc(S.error)}</div>`:'');
   $('#spent').textContent = '$' + (S.spent_today||0).toFixed(2);
   if (document.activeElement !== $('#budget')) $('#budget').value = S.daily_budget;
-  $('#auto').checked = S.auto; $('#hwp').value = S.hwp_forms; $('#runNow').disabled = !!S.busy;
+  $('#auto').checked = S.auto; $('#hwp').value = S.hwp_forms; $('#wmodel').value = S.work_model || 'sonnet'; $('#runNow').disabled = !!S.busy;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.tab===tab));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on', v.id==='v-'+tab));
   if (editing) return;   // 입력 중이면 목록을 다시 그리지 않는다
@@ -378,7 +386,7 @@ async function load(){
 }
 
 // 입력 중에는 새로 그리지 않기
-const isEdit = el => el && el.matches && el.matches('textarea,input[type=text]:not(#q),select[data-kind]');
+const isEdit = el => el && el.matches && el.matches('textarea,input[type=text]:not(#q),select[data-kind],select[data-chatmodel]');
 document.addEventListener('focusin', e => { if (isEdit(e.target)) editing = true; });
 document.addEventListener('focusout', e => { if (isEdit(e.target)) setTimeout(()=>{ editing = isEdit(document.activeElement); },150); });
 
@@ -417,6 +425,8 @@ document.addEventListener('change', async e => {
     await post('/api/kind', {id: t.dataset.kind, kind: t.value}); editing=false; load(); }
   if (t.id==='auto'){ await post('/api/settings', {auto: t.checked}); toast(t.checked?'새 쪽지가 오면 자동으로 준비합니다':'자동 처리를 껐습니다'); load(); }
   if (t.id==='budget'){ await post('/api/settings', {daily_budget: t.value}); toast('하루 예산을 저장했습니다'); load(); }
+  if (t.dataset.chatmodel !== undefined){ localStorage.setItem('chatModel', t.value); return; }
+  if (t.id==='wmodel'){ await post('/api/settings', {work_model: t.value}); toast('새 쪽지 자동 처리에 쓸 모델을 저장했습니다'); load(); return; }
   if (t.id==='hwp'){ await post('/api/settings', {hwp_forms: t.value}); toast('저장했습니다'); }
 });
 $('#q').addEventListener('input', () => render());
