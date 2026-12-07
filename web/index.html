@@ -301,6 +301,9 @@ main:has(#tab-todos:not([hidden]) .mon){padding-bottom:18px}
 .calv .ce.isnew{padding-right:15px}.pi.isnew{padding-right:22px}.more.isnew{padding-right:16px}
 .isnew.done::after{display:none}
 .ce.done span{text-decoration:line-through}
+.nodue{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin-top:10px;padding:10px 14px;background:var(--panel);border-radius:var(--r);box-shadow:var(--shadow)}
+.nodue .ndh{font-size:12px;font-weight:600;color:var(--muted);margin-right:4px}
+.nodue .ce{max-width:260px}.nodue .ce span{display:inline}
 .wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 .wc{border-right:1px solid var(--line-2);min-width:0;min-height:420px}
 .wc:last-child{border-right:0}
@@ -1164,7 +1167,9 @@ function calHtml(res){
   CALDAY = byDay; CALKEY = new Map(res.map(t => [t.key, t]));
   const days = []; for (let d = new Date(s); d <= e; d = addDays(d, 1)) days.push(d);
   const wcls = d => d.getDay() === 0 ? ' sun' : d.getDay() === 6 ? ' sat' : '';
-  const n = days.reduce((k, d) => k + (byDay.get(isoDay(d)) || []).length, 0);
+  const nodue = res.filter(t => !t.due && t.kind === 'task' && !(t.done && tState.hide));
+  const ndHtml = nodue.length ? `<div class="nodue"><span class="ndh">기한 없음</span>${nodue.map(calChip).join('')}</div>` : '';
+  const n = days.reduce((k, d) => k + (byDay.get(isoDay(d)) || []).length, 0) + nodue.length;
   if (tCal.view === 'month') {
     const MAX = tCal.mmax || 3;   // 칸 높이에 들어가는 만큼 (fitMonth 가 정함)
     const cells = days.map(d => { const iso = isoDay(d), it = byDay.get(iso) || [];
@@ -1172,12 +1177,12 @@ function calHtml(res){
         <div class="mn"><span>${d.getDate()}</span></div>${it.slice(0, it.length > MAX ? MAX - 1 : MAX).map(calChip).join('')}
         ${it.length > MAX ? `<div class="more${moreNew(iso) ? ' isnew' : ''}">+${it.length - MAX + 1}개</div>` : ''}</div>`; }).join('');
     return {n, html: `<div class="calv mon"><div class="mh">${[...WD].map((w, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}</div>
-      <div class="mg">${cells}</div></div>`};
+      <div class="mg">${cells}</div></div>${ndHtml}`};
   }
   // 주: 요일별 열에 그날 항목을 모두
   return {n, html: `<div class="calv wk">${days.map(d => { const iso = isoDay(d), it = byDay.get(iso) || [];
     return `<div class="wc${iso === todayIso ? ' now' : ''}${wcls(d)}"><button class="wh" data-day="${iso}" title="이날 자세히"><small>${WD[d.getDay()]}</small><b>${d.getDate()}</b></button>
-      <div class="wl">${it.map(calChip).join('') || '<div class="wempty"></div>'}</div></div>`; }).join('')}</div>`};
+      <div class="wl">${it.map(calChip).join('') || '<div class="wempty"></div>'}</div></div>`; }).join('')}</div>${ndHtml}`};
 }
 function calTitle(){
   const [s, e] = calRange(), md = d => `${d.getMonth() + 1}월 ${d.getDate()}일`;
@@ -1207,9 +1212,11 @@ function renderTodos(cool, g){
     for (const t of res) {
       if (t.kind !== kind || (t.done && tState.hide)) continue;
       const d = new Date(t.due+'T00:00:00'); const diff = t.due ? Math.round((d - today)/864e5) : 9999;
-      if (only ? t.due !== only : kind === 'event' && diff < 0) continue;   // 지난 일정은 볼 필요가 없다 (할 일만 밀린 일 표시)
+      const nd = only && kind === 'task' && !t.due;   // 일 보기에서도 기한 없는 할 일은 아래 따로
+      if (only ? t.due !== only && !nd : kind === 'event' && diff < 0) continue;   // 지난 일정은 볼 필요가 없다 (할 일만 밀린 일 표시)
       n++;
-      if (only) { if (!lastGrp) { html += '<div class="group">'; lastGrp = only; } }   // 일 보기: 날짜 묶음 없이 한 카드
+      if (only) { const grp = nd ? '기한 없음' : only;
+        if (grp !== lastGrp) { html += (lastGrp ? '</div>' : '') + (nd ? `<div class="grp">기한 없음</div>` : '') + '<div class="group">'; lastGrp = grp; } }   // 일 보기: 날짜 묶음 없이 한 카드
       else {
         const grp = !t.due ? '기한 없음' : diff<-P ? '지난 항목' : diff<0 ? (kind === 'task' ? `밀린 일 (지난 ${P}일)` : `지난 ${P}일`) : diff<=7 ? dayLabel(t, diff) : '그 이후';
         if (grp !== lastGrp) { html += (lastGrp ? '</div>' : '') + `<div class="grp${diff<0 ? ' dim' : ''}">${grp}</div><div class="group">`; lastGrp = grp; }
@@ -1236,7 +1243,7 @@ function renderTodos(cool, g){
     return {html: html || `<div class="empty">${only ? '이날' : '기간 내'} ${kind === 'event' ? '일정' : '할 일'}이 없습니다</div>`, n};
   };
   const cal = tCal.view === 'week' || tCal.view === 'month';
-  const inView = t => !cal && !only || t.due && t.due >= isoDay(calRange()[0]) && t.due <= isoDay(calRange()[1]);
+  const inView = t => !cal && !only || (t.due ? t.due >= isoDay(calRange()[0]) && t.due <= isoDay(calRange()[1]) : t.kind === 'task');
   for (const t of res) if (t.done && inView(t)) doneN++;
   const ev = cal ? null : column('event'), tk = cal ? null : column('task');
   const bulkBtn = k => { const n = bulkTargets(res, k).length;
@@ -1327,7 +1334,8 @@ function renderTodos(cool, g){
 function fitMonth(){
   const mg = $('#t-list .mg'); if (!mg) return false;
   const weeks = Math.ceil(mg.children.length / 7);
-  const avail = innerHeight - (mg.getBoundingClientRect().top + scrollY) - 18;
+  const nd = $('#t-list .nodue');   // 아래 '기한 없음' 줄도 한 화면에 보이게
+  const avail = innerHeight - (mg.getBoundingClientRect().top + scrollY) - 18 - (nd ? nd.offsetHeight + 10 : 0);
   const rowh = Math.max(64, Math.min(170, Math.floor(avail / weeks)));
   mg.style.gridAutoRows = rowh + 'px';
   const max = Math.max(1, Math.min(6, Math.floor((rowh - 38) / 23)));
