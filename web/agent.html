@@ -348,7 +348,7 @@ function bubbles(j){
       if ((c.t||'').slice(0,13) !== lastT.slice(0,13)) o.push(`<div class="ts">${esc(mdt(c.t))}</div>`);
       o.push(`<div class="b me">${esc(c.text)}</div>`);
       if (c.model) o.push(`<div class="meta">${c.model==='opus'?'Opus':'Sonnet'}</div>`);
-    } else { o.push(`<div class="who">AI</div>`); them(esc(c.text)); }
+    } else { o.push(`<div class="who">${c.q ? 'AI가 물었습니다' : 'AI'}</div>`); them(esc(c.text)); }
     lastT = c.t || lastT;
   }
   // 3) 지금 결과 (AI)
@@ -360,8 +360,11 @@ function bubbles(j){
   if (files.length) res.push(`<div class="b them att"><div class="h">만든 파일</div>${files.join('')}</div>`);
   const src = Object.values(j.matches||{}).filter((m,i,a)=>m.pick_path && a.findIndex(x=>x.pick_path===m.pick_path)===i);
   if (src.length) res.push(`<div class="b them att"><div class="h">참고한 예전 자료</div>${src.map(m=>attach(m.pick_path, m.pick)).join('')}</div>`);
+  if ((r.filled||[]).length) res.push(`<div class="b them"><div class="h">칸별로 채운 내용</div><ul>${r.filled.map(f=>`<li><b>${esc(f.field)}</b> — ${esc(f.value)}</li>`).join('')}</ul></div>`);
+  if (r.save_to) res.push(`<div class="b them"><div class="h">넣을 폴더</div>${esc(r.save_to)}<div class="att-a" style="margin-top:4px"><button data-reveal="${esc(r.save_to)}">폴더 열기</button></div></div>`);
   if ((r.needs_check||[]).length) res.push(`<div class="b them"><div class="h">확인해 주세요</div><ul>${r.needs_check.map(c=>`<li><b>${esc(c.field)}</b> — ${esc(c.note)}</li>`).join('')}</ul></div>`);
   if ((r.manual||[]).length) res.push(`<div class="b them"><div class="h">직접 하실 일</div><ul>${r.manual.map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`);
+  if ((r.new_rules||[]).length) res.push(`<div class="b them"><div class="h">새로 정한 작성 규칙 · 프로젝트 「서식별 작성 규칙」에 옮겨 주세요</div><ul>${r.new_rules.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`);
   if (j.neis && (j.neis.values||[]).length) res.push(`<div class="b them"><div class="h">NEIS에서 가져온 값</div><ul>${j.neis.values.map(v=>`<li>${esc(v.what)}: <b>${esc(v.value)}</b></li>`).join('')}</ul></div>`);
   if (r.reply_draft){
     res.push(`<div class="b them draft"><div class="h">답장 초안 · 고쳐 쓸 수 있어요</div><textarea data-draft="${esc(j.id)}">${esc(r.reply_draft)}</textarea></div>`);

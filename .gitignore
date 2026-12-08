@@ -32,3 +32,4 @@ agent_events.jsonl
 agent.lock
 agent_cache/
 agent_settings.json
+agent_guide.md

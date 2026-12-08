@@ -406,6 +406,61 @@ def hwpx_skill_dir() -> str | None:
     return os.path.dirname(max(hits, key=os.path.getmtime)) if hits else None
 
 
+def skill_dir(name: str) -> str | None:
+    """데스크톱 앱에 설치된 스킬 폴더 (예: 'humanizer'). 여러 개면 가장 최근 것."""
+    import glob
+    base = os.path.join(os.environ.get('APPDATA', ''), 'Claude', 'rpm')
+    hits = glob.glob(os.path.join(base, '*', '*', '*', 'skills', name, 'SKILL.md'))
+    return os.path.dirname(max(hits, key=os.path.getmtime)) if hits else None
+
+
+def guide_text() -> str:
+    """선생님 업무 지침 (Claude 프로젝트 지침을 옮겨 둔 파일). 개인 정보가 있어 git 에는 올리지 않는다."""
+    p = _settings().get('guide_file') or os.path.join(HERE, 'agent_guide.md')
+    try:
+        with open(p, encoding='utf-8') as f:
+            return f.read().strip()
+    except OSError:
+        return ''
+
+
+def project_docs_dir() -> str | None:
+    """프로젝트 문서(「서식별 작성 규칙」「일회성 업무·일정」·knowledge) 사본을 둔 폴더 (설정 project_docs_dir)."""
+    d = _settings().get('project_docs_dir') or ''
+    return d if d and os.path.isdir(d) else None
+
+
+GUIDE_BLOCK = """
+[선생님 업무 지침] 선생님이 Claude 프로젝트에서 쓰는 지침이다. 위 규칙과 함께 따른다.
+<<<
+{GUIDE}
+>>>
+[이 지침을 자동 실행에 맞게 읽는 법]
+- '질문한다/물어본다' → [막혔을 때] 방식(status="question"). 빠진 정보는 한 번에 모아서 묻는다.
+- '채팅으로 전달' → report.outputs. 'PC의 해당 기업·사업 폴더에도 저장' → 직접 저장하지 않는다(쓰기는 output_dir 만).
+  넣을 폴더(드라이브 안 절대경로)를 report.save_to 에 적는다.
+- '칸별로 무엇을 채웠는지 요약' → report.filled. 빈칸·추정·검수에서 찾은 문제는 needs_check.
+- 파일명은 지침의 '양식명_대상' 규칙을 따른다(앞의 '_{NAME}' 규칙 대신).
+- 「서식별 작성 규칙」「일회성 업무·일정」·knowledge/ : {DOCS}
+- [규칙 누적] → 이번에 새로 확정된 서식별 규칙은 report.new_rules 에 "서식명: 규칙" 으로 적는다(선생님이 프로젝트 문서에 옮긴다).
+- 자동 실행 규칙(쓰기 범위·원본 수정 금지·쪽지 전송 금지·개인정보)이 이 지침보다 우선한다.
+[말투] 답장 초안과 서술형 문장을 다 쓴 뒤 {HUMANIZER} 를 Read 로 읽고 AI 말투 패턴을 걷어낸다.
+공문 서류 칸은 지침의 개조식('~함', '~임') 규칙이 우선이다.
+"""
+
+
+def guide_block() -> str:
+    g = guide_text()
+    if not g:
+        return ''
+    docs = project_docs_dir()
+    docs_txt = (f'사본 폴더 {docs} 에서 해당 문서를 찾아 Read 로 읽고 따른다.' if docs else
+                '이 PC에 사본이 없다. 그 규칙을 몰라 중요한 부분을 추측해야 하면 needs_check 에 적는다.')
+    hz = skill_dir('humanizer')
+    return (GUIDE_BLOCK.replace('{GUIDE}', g).replace('{DOCS}', docs_txt)
+            .replace('{HUMANIZER}', os.path.join(hz, 'SKILL.md') if hz else '(humanizer 스킬 없음 — 이 단계는 건너뛴다)'))
+
+
 WORK_DENY = ['WebFetch', 'WebSearch']        # MCP 는 --strict-mcp-config 로 모두 끔 (외부 서비스 접근 없음)
 COOLMSG_CLI = f'python -I "{os.path.join(HERE, "coolmsg.py")}"'
 WORK_SYSTEM = """\
@@ -479,6 +534,9 @@ report 의 "neis" 에 필요한 조회를 적고 status="question" 으로 멈춘
  "reply_draft": "답장 초안",
  "checks": {...}  (kind=form 일 때),
  "neis": [...]  (NEIS 조회가 필요할 때만),
+ "filled": [{"field": "칸 이름", "value": "채운 내용(길면 앞부분)"}]  (양식을 채웠을 때),
+ "save_to": "결과 파일을 넣을 드라이브 폴더 절대경로"  (알 때만),
+ "new_rules": ["서식명: 새로 확정된 작성 규칙"]  (있을 때만),
  "chat_reply": "선생님 지시에 대한 짧은 답: 무엇을 어떻게 바꿨는지 1~3문장"  (선생님 지시를 받아 이어서 할 때만),
  "question": {"text": "...", "options": ["...", "..."]}  (status=question 일 때만)}
 """
@@ -498,7 +556,7 @@ def _run_agent(prompt: str, cwd: str, add_dirs: list[str], model: str, resume: s
     if not exe:
         raise RuntimeError('Claude Code CLI(claude.exe)를 찾지 못했습니다')
     skill = hwpx_skill_dir()
-    dirs = list(add_dirs) + ([skill] if skill else [])
+    dirs = list(add_dirs) + [d for d in (skill, skill_dir('humanizer'), project_docs_dir()) if d]
     cmd = [exe, '-p', '--model', model, '--output-format', 'stream-json', '--verbose',
            '--permission-mode', 'acceptEdits',
            '--strict-mcp-config', '--allowedTools', *WORK_TOOLS, '--disallowedTools', *WORK_DENY,
@@ -508,6 +566,7 @@ def _run_agent(prompt: str, cwd: str, add_dirs: list[str], model: str, resume: s
     else:
         sysp = (coolmsg._fill_me(WORK_SYSTEM).replace('{NAME}', coolmsg.load_settings().get('my_name', '')).replace('{CLASS}', _my_class())
                 .replace('{COOLMSG}', COOLMSG_CLI).replace('{SKILL}', skill or '(hwpx 스킬 폴더를 찾지 못함)'))
+        sysp += guide_block().replace('{NAME}', coolmsg.load_settings().get('my_name', ''))
         cmd += ['--append-system-prompt', sysp]
     env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1'}
     p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding='utf-8', timeout=timeout,
@@ -873,6 +932,8 @@ def answer(jid: str, text: str) -> dict:
     if not job or job['status'] != 'needs_input':
         return {'ok': False, 'error': '질문 대기 중인 작업이 아닙니다'}
     q = job.pop('question')
+    job.setdefault('chat', []).append({'who': 'ai', 'text': q.get('text', ''), 't': q.get('asked') or now(), 'q': True})
+    job['chat'].append({'who': 'me', 'text': text, 't': now()})   # 대화창에 질문과 선생님 답을 남긴다
     job_log(job, f'선생님 답: {text}')
     if '직접 처리' in text:
         job['status'] = 'manual'
@@ -882,9 +943,28 @@ def answer(jid: str, text: str) -> dict:
         job['answer'] = {'text': text, 't': now()}
         job['status'] = q.get('resume_stage') or 'classified'
     save_job(job)
-    with Lock():
-        advance(job, manual=True)
+    try:
+        with Lock():
+            advance(job, manual=True)
+    finally:
+        _chat_reply(jid)
     return {'ok': True, 'status': job['status']}
+
+
+def _chat_reply(jid: str):
+    """선생님 답·지시를 처리한 뒤 AI 쪽 말풍선을 남긴다 (다시 질문이면 질문은 화면이 따로 보여 준다)."""
+    job = load_job(jid)
+    if not job:
+        return
+    rep = job.get('report') or {}
+    if job['status'] == 'needs_input':
+        return
+    if job['status'] in ('ready', 'manual', 'closed', 'done'):
+        reply = rep.get('chat_reply') or rep.get('summary') or '반영했습니다'
+    else:
+        reply = '아직 끝나지 않았습니다: ' + (job.get('hold') or job['status'])
+    job.setdefault('chat', []).append({'who': 'ai', 'text': reply, 't': now()})
+    save_job(job)
 
 
 WORK_MODELS = ('sonnet', 'opus')
@@ -911,16 +991,7 @@ def instruct(jid: str, text: str, model: str = '') -> dict:
         with Lock():
             advance(job, manual=True)
     finally:
-        job = load_job(jid) or job
-        rep = job.get('report') or {}
-        if job['status'] == 'needs_input':
-            reply = (job.get('question') or {}).get('text') or '확인이 필요합니다'
-        elif job['status'] in ('ready', 'manual', 'closed', 'done'):
-            reply = rep.get('chat_reply') or rep.get('summary') or '반영했습니다'
-        else:
-            reply = '아직 끝나지 않았습니다: ' + (job.get('hold') or job['status'])
-        job.setdefault('chat', []).append({'who': 'ai', 'text': reply, 't': now()})
-        save_job(job)
+        _chat_reply(jid)
     return {'ok': True}
 
 
@@ -1161,7 +1232,8 @@ def job_view(j: dict) -> dict:
         'matches': {n: {'pick': os.path.basename(m['pick']) if m.get('pick') else '', 'pick_path': m.get('pick') or '',
                         'why': m.get('why', ''), 'confidence': m.get('confidence')}
                     for n, m in (j.get('matches') or {}).items()},
-        'report': {k: rep.get(k) for k in ('status', 'summary', 'outputs', 'needs_check', 'manual', 'reply_draft', 'checks')},
+        'report': {k: rep.get(k) for k in ('status', 'summary', 'outputs', 'needs_check', 'manual', 'reply_draft', 'checks',
+                                           'filled', 'save_to', 'new_rules')},
         'chat': (j.get('chat') or [])[-30:], 'model_default': _work_model(j),
         'hold': j.get('hold', ''), 'neis': j.get('neis'), 'cost': j.get('cost'), 'updated': j.get('updated', ''), 'log': (j.get('log') or [])[-12:],
     }
@@ -1204,6 +1276,10 @@ def allowed_paths() -> set[str]:
                  [o.get('path') for o in ((j.get('report') or {}).get('outputs') or [])]:
             if p:
                 ok.add(os.path.normcase(os.path.abspath(p)))
+        st = (j.get('report') or {}).get('save_to')      # AI가 제안한 저장 폴더: 드라이브 안일 때만
+        drive = os.path.normcase(os.path.join(os.path.expanduser('~'), '내 드라이브'))
+        if st and os.path.normcase(os.path.abspath(st)).startswith(drive + os.sep):
+            ok.add(os.path.normcase(os.path.abspath(st)))
     return ok
 
 
