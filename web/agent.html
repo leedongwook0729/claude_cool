@@ -82,6 +82,19 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 .unread{position:absolute;left:3px;top:50%;width:9px;height:9px;margin-top:-5px;border-radius:50%;background:var(--sel)}
 .d-ask{background:var(--warn)} .d-ready{background:var(--ok)} .d-work{background:var(--accent)} .d-hold{background:transparent;border:1.5px solid var(--faint)}
 .empty{color:var(--faint);font-size:13px;padding:24px 12px;text-align:center}
+/* 업무 목록만 보이고, 누르면 대화가 팝업으로 */
+#v-work{flex-direction:column}
+#v-work .side{width:100%;max-width:880px;margin:0 auto;border-right:0;flex:1;min-height:0}
+#v-work .side-top{flex-direction:row;align-items:center;padding:14px 12px 10px}
+#v-work .side-top .search{flex:1}
+#v-work .side-top .seg2{width:220px;flex:none}
+#v-work .conv{padding:12px 14px 12px 20px;border-bottom:1px solid var(--line);border-radius:0}
+#v-work .conv:hover{border-radius:10px}
+.pop-bg{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.32)}
+.pop-bg.on{display:flex}
+.pop-bg .thread{flex:none;width:min(920px,100%);height:min(88vh,960px);background:var(--panel);border-radius:14px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.x-btn{width:30px;height:30px;border-radius:8px;font-size:16px;color:var(--muted);flex:none}
+.x-btn:hover{background:var(--hover);color:var(--text)}
 
 .thread{flex:1;min-width:0;display:flex;flex-direction:column}
 .t-head{flex:none;padding:10px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;background:color-mix(in srgb,var(--panel) 85%,transparent)}
@@ -171,6 +184,9 @@ td.nowrap{white-space:nowrap} td.num{text-align:right;font-variant-numeric:tabul
 .embed-msg,.embed-msg body{height:auto;overflow:hidden}
 .embed-msg body{display:block}
 .embed-msg .thread{display:block}
+.embed-msg .pop-bg{display:block;position:static;padding:0;background:none}
+.embed-msg .pop-bg .thread{width:auto;height:auto;border-radius:0;box-shadow:none;background:transparent;overflow:visible}
+.embed-msg .x-btn{display:none}
 .embed-msg header,.embed-msg .side,.embed-msg .t-head .av{display:none}
 .embed-msg main,.embed-msg #v-work{display:block}
 .embed-msg #v-work{background:transparent}
@@ -226,7 +242,6 @@ td.nowrap{white-space:nowrap} td.num{text-align:right;font-variant-numeric:tabul
       </div>
       <div class="convs" id="convs"></div>
     </aside>
-    <div class="thread" id="thread"><div class="nosel">왼쪽에서 대화를 고르세요</div></div>
   </section>
   <section class="view" id="v-list"><div class="scroll"><div class="wrap">
     <div class="stats" id="stats"></div>
@@ -239,6 +254,7 @@ td.nowrap{white-space:nowrap} td.num{text-align:right;font-variant-numeric:tabul
   </div></div></section>
   <section class="view" id="v-log"><div class="scroll"><div class="wrap"><div class="evlist" id="events"></div></div></div></section>
 </main>
+<div class="pop-bg" id="tbg"><div class="thread" id="thread"></div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -254,7 +270,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const base = p => String(p || '').split(/[\\/]/).pop();
 let S = null, EV = [], editing = false;
 let tab = EMBED === 'msg' ? 'work' : (localStorage.getItem('tab') || 'work'), kindF = 'all';
-let sel = localStorage.getItem('sel') || '', cfilter = 'open', lastSig = '';
+let sel = localStorage.getItem('sel') || '', cfilter = 'open', lastSig = '', open = false;
 const pick = {};   // 대화별로 고른 모델 (새로 그려도 유지)
 
 function toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),2600); }
@@ -322,12 +338,11 @@ function renderConvs(){
     .filter(j => (groupOf(j)==='closed') === (cfilter==='closed'))
     .filter(j => !q || (j.label + j.msg.from + (j.msg.title||'')).includes(q))
     .sort((a,b) => (ORDER[groupOf(a)]-ORDER[groupOf(b)]) || (b.msg.date > a.msg.date ? 1 : -1));
-  if (!jobs.find(j => j.id===sel) && jobs.length && EMBED!=='msg') sel = jobs[0].id;
   $('#convs').innerHTML = jobs.map(j => {
     const [dc, sl] = stLabel(j), last = (j.chat||[]).slice(-1)[0];
     const prev = brief(last ? (last.who==='me' ? '나: ' : '') + last.text
       : groupOf(j)==='ask' ? (j.question?.text || '') : (j.report?.summary || j.prep || j.why || ''));
-    return `<div class="conv ${j.id===sel?'sel':''}" data-conv="${esc(j.id)}">${groupOf(j)==='ask'?'<span class="unread"></span>':''}
+    return `<div class="conv ${open&&j.id===sel?'sel':''}" data-conv="${esc(j.id)}">${groupOf(j)==='ask'?'<span class="unread"></span>':''}
       <div class="c-body"><div class="c-top"><span class="c-name">${esc(j.label)}</span><span class="c-time">${esc(relTime(last?.t || j.msg.date))}</span></div>
         <div class="c-prev">${esc(prev)}</div>
         <div class="c-st">${dc?`<span class="dot ${dc}"></span>`:''}${esc(sl)} · ${esc(sender(j))}${j.due?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div></div></div>`;
@@ -412,7 +427,8 @@ function renderThread(){
   const el = $('#thread');
   if (!j){
     el.innerHTML = EMBED==='msg' ? `<div class="small muted" style="padding:4px 0">이 쪽지는 자동 업무로 준비한 것이 없습니다${S.auto ? '' : ' (자동 처리가 꺼져 있음)'}.</div>`
-      : '<div class="nosel">왼쪽에서 대화를 고르세요</div>';
+      : '';
+    if (EMBED!=='msg') { open = false; $('#tbg').classList.remove('on'); }
     lastSig = ''; return post2parent();
   }
   const [dc, sl] = stLabel(j), g = groupOf(j), working = S.busy_job===j.id;
@@ -424,7 +440,7 @@ function renderThread(){
   lastSig = sig;
   const ph = g==='ask' ? 'AI에게 답하기…' : 'AI에게 지시하기… (예: 3번 항목을 더 짧게)';
   el.innerHTML = `<div class="t-head"><div class="t-title"><b>${esc(j.label)}</b>
-      <span>${dc?`<span class="dot ${dc}" style="display:inline-block;margin-right:4px"></span>`:''}${esc(sl)} · ${esc(j.kind_label)}${j.due?' · '+esc(dueTxt(j.due)):''}</span></div>${menu(j)}</div>
+      <span>${dc?`<span class="dot ${dc}" style="display:inline-block;margin-right:4px"></span>`:''}${esc(sl)} · ${esc(j.kind_label)}${j.due?' · '+esc(dueTxt(j.due)):''}</span></div>${menu(j)}<button class="x-btn" data-close title="닫기 (Esc)">✕</button></div>
     <div class="msgs" id="msgs">${bubbles(j)}</div>
     <div class="compose">
       <select class="mdl" id="mdl" title="이 지시를 처리할 AI 모델">${[['sonnet','Sonnet'],['opus','Opus']].concat(S.agy?[['neon','Neon'],['hydrogen','Hydrogen']]:[]).map(([v,l])=>`<option value="${v}" ${v===modelOf(j)?'selected':''}>${l}</option>`).join('')}</select>
@@ -491,7 +507,8 @@ function render(){
   $('#pmodel').value = S.pick_model || S.classify_model || 'sonnet';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.tab===tab));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on', v.id==='v-'+tab));
-  if (tab==='work'){ renderConvs(); if (!editing) renderThread(); }
+  $('#tbg').classList.toggle('on', tab==='work' && open);
+  if (tab==='work'){ renderConvs(); if (open && !editing) renderThread(); }
   else if (tab==='list') renderList(); else renderLog();
 }
 // 파일을 직접 열면(file://) 서버에 물어볼 수 없으니 대시보드 주소로 옮긴다
@@ -521,10 +538,11 @@ document.addEventListener('focusout', e => { if (isEdit(e.target)) setTimeout(()
 document.addEventListener('click', async e => {
   if (!e.target.closest('.gear')) $('#pop').classList.remove('on');
   if (!e.target.closest('.more')) $('#menu')?.classList.remove('on');
+  if (e.target.id==='tbg' || e.target.closest('[data-close]')) { closePop(); return; }
   const cv = e.target.closest('[data-conv]');
-  if (cv){ sel = cv.dataset.conv; localStorage.setItem('sel', sel); editing = false; lastSig = ''; render(); return; }
+  if (cv){ open = true; sel = cv.dataset.conv; localStorage.setItem('sel', sel); editing = false; lastSig = ''; render(); return; }
   const go = e.target.closest('[data-go]');
-  if (go){ sel = go.dataset.go; localStorage.setItem('sel', sel); tab = 'work'; localStorage.setItem('tab', tab);
+  if (go){ open = true; sel = go.dataset.go; localStorage.setItem('sel', sel); tab = 'work'; localStorage.setItem('tab', tab);
     cfilter = groupOf(S.jobs.find(j=>j.id===sel)||{})==='closed' ? 'closed' : 'open'; syncCf(); lastSig=''; render(); return; }
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset;
@@ -567,7 +585,9 @@ document.addEventListener('change', async e => {
   if (t.id==='hwp'){ await post('/api/settings', {hwp_forms: t.value}); toast('저장했습니다'); }
 });
 document.addEventListener('input', e => { if (e.target.id==='cmp') { autoGrow(e.target); post2parent(); } });
+function closePop(){ open = false; editing = false; lastSig = ''; $('#menu')?.classList.remove('on'); render(); }
 document.addEventListener('keydown', e => {
+  if (e.key==='Escape' && open && EMBED!=='msg') { if ($('#menu')?.classList.contains('on')) $('#menu').classList.remove('on'); else closePop(); return; }
   if (e.target.id==='cmp' && e.key==='Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); send(); }
 });
 $('#cq').addEventListener('input', () => renderConvs());
