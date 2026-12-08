@@ -578,7 +578,7 @@ def _fill_me(system: str) -> str:
 def load_settings() -> dict:
     s = dict(DEFAULT_SETTINGS)
     try:
-        with open(SETTINGS_FILE, encoding='utf-8') as f:
+        with open(SETTINGS_FILE, encoding='utf-8-sig') as f:
             s.update({k: v for k, v in json.load(f).items() if k in DEFAULT_SETTINGS})
     except (OSError, ValueError):
         pass

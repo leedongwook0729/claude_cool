@@ -23,7 +23,7 @@ AGENT_SETTINGS = os.path.join(HERE, 'agent_settings.json')
 
 def _agent_settings() -> dict:
     try:
-        with open(AGENT_SETTINGS, encoding='utf-8') as f:
+        with open(AGENT_SETTINGS, encoding='utf-8-sig') as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}

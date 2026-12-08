@@ -197,14 +197,21 @@ td.nowrap{white-space:nowrap} td.num{text-align:right;font-variant-numeric:tabul
   <div class="gear">
     <button class="btn" id="gearBtn" title="설정">⚙</button>
     <div class="pop" id="pop">
-      <label>한글(hwp·hwpx) 양식 모델
-        <select id="hmodel"><option value="opus">Opus (기본)</option><option value="sonnet">Sonnet</option></select></label>
-      <label>그 밖의 업무 모델
-        <select id="wmodel"><option value="sonnet">Sonnet (기본)</option><option value="opus">Opus</option></select></label>
+      <label>한글(hwp·hwpx) 양식
+        <select id="hmodel"><option value="neon">Neon</option><option value="hydrogen">Hydrogen</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option></select></label>
+      <label>기타 양식(xlsx 등)
+        <select id="fmodel"><option value="sonnet">Sonnet (기본)</option><option value="hydrogen">Hydrogen</option><option value="neon">Neon</option><option value="opus">Opus</option></select></label>
+      <label>일반 업무·답장 초안
+        <select id="tmodel"><option value="sonnet">Sonnet (기본)</option><option value="hydrogen">Hydrogen</option><option value="neon">Neon</option><option value="opus">Opus</option></select></label>
+      <label>쪽지 분류
+        <select id="cmodel"><option value="sonnet">Sonnet (기본)</option><option value="hydrogen">Hydrogen</option><option value="neon">Neon</option><option value="opus">Opus</option></select></label>
+      <label>과거 자료 매칭
+        <select id="pmodel"><option value="sonnet">Sonnet (기본)</option><option value="hydrogen">Hydrogen</option><option value="neon">Neon</option><option value="opus">Opus</option></select></label>
       <label>hwp 양식
         <select id="hwp"><option value="convert">자동 변환해서 채우기</option><option value="ask">HWPX 저장 부탁하기</option></select></label>
       <label>하루 예산 <span class="muted small">오늘 <span id="spent"></span> 사용</span>
         <span>$<input id="budget" type="number" min="0" step="1" style="width:56px"></span></label>
+      <div class="small muted" style="margin-top:4px">NEIS 조회는 크롬 연동(Claude) 사용</div>
       <div class="small muted" id="lastRun" style="margin-top:6px"></div>
     </div>
   </div>
@@ -348,7 +355,8 @@ function bubbles(j){
     if (c.who==='me'){
       if ((c.t||'').slice(0,13) !== lastT.slice(0,13)) o.push(`<div class="ts">${esc(mdt(c.t))}</div>`);
       o.push(`<div class="b me">${esc(c.text)}</div>`);
-      if (c.model) o.push(`<div class="meta">${c.model==='opus'?'Opus':'Sonnet'}</div>`);
+      const mLbl = {sonnet:'Sonnet', opus:'Opus', neon:'Neon', hydrogen:'Hydrogen'};
+      if (c.model) o.push(`<div class="meta">${mLbl[c.model]||c.model}</div>`);
     } else { o.push(`<div class="who">${c.q ? 'AI가 물었습니다' : 'AI'}</div>`); them(esc(c.text)); }
     lastT = c.t || lastT;
   }
@@ -419,11 +427,11 @@ function renderThread(){
       <span>${dc?`<span class="dot ${dc}" style="display:inline-block;margin-right:4px"></span>`:''}${esc(sl)} · ${esc(j.kind_label)}${j.due?' · '+esc(dueTxt(j.due)):''}</span></div>${menu(j)}</div>
     <div class="msgs" id="msgs">${bubbles(j)}</div>
     <div class="compose">
-      <select class="mdl" id="mdl" title="이 지시를 처리할 AI 모델">${[['sonnet','Sonnet'],['opus','Opus']].map(([v,l])=>`<option value="${v}" ${v===modelOf(j)?'selected':''}>${l}</option>`).join('')}</select>
+      <select class="mdl" id="mdl" title="이 지시를 처리할 AI 모델">${[['sonnet','Sonnet'],['opus','Opus']].concat(S.agy?[['neon','Neon'],['hydrogen','Hydrogen']]:[]).map(([v,l])=>`<option value="${v}" ${v===modelOf(j)?'selected':''}>${l}</option>`).join('')}</select>
       <div class="inp"><textarea id="cmp" rows="1" placeholder="${ph}" ${working?'disabled':''}></textarea>
         <button class="send" id="sendBtn" title="보내기 (Enter)" ${working||(S.busy&&g!=='ask')?'disabled':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
     </div>
-    <div class="hint">Enter 보내기 · Shift+Enter 줄바꿈 · ${j.model_default==='opus'?'한글 양식이라 기본 Opus':'Opus는 복잡한 양식·긴 글에 더 꼼꼼 (비용이 더 듦)'}</div>`;
+    <div class="hint">Enter 보내기 · Shift+Enter 줄바꿈 · ${j.model_default==='neon'?'한글 양식이라 기본 Neon':j.model_default==='hydrogen'?'기본 Hydrogen':j.model_default==='opus'?'한글 양식이라 기본 Opus':'Opus는 복잡한 양식·긴 글에 더 꼼꼼 (비용이 더 듦)'}</div>`;
   const cmp = $('#cmp'); cmp.value = sameJob ? keepText : ''; autoGrow(cmp);
   const m = $('#msgs'); if (atBottom || !sameJob) m.scrollTop = m.scrollHeight;
   post2parent();
@@ -475,7 +483,12 @@ function render(){
   $('#spent').textContent = '$' + (S.spent_today||0).toFixed(2);
   if (document.activeElement !== $('#budget')) $('#budget').value = S.daily_budget;
   $('#auto').checked = S.auto; $('#hwp').value = S.hwp_forms; $('#runNow').disabled = !!S.busy;
-  $('#wmodel').value = S.work_model || 'sonnet'; $('#hmodel').value = S.hwpx_model || 'sonnet';
+  document.querySelectorAll('#pop option[value=neon],#pop option[value=hydrogen]').forEach(o => o.hidden = !S.agy);
+  $('#hmodel').value = S.hwpx_model || 'sonnet';
+  $('#fmodel').value = S.form_model || 'sonnet';
+  $('#tmodel').value = S.task_model || S.work_model || 'sonnet';
+  $('#cmodel').value = S.classify_model || 'sonnet';
+  $('#pmodel').value = S.pick_model || S.classify_model || 'sonnet';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.tab===tab));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on', v.id==='v-'+tab));
   if (tab==='work'){ renderConvs(); if (!editing) renderThread(); }
@@ -546,8 +559,11 @@ document.addEventListener('change', async e => {
   if (t.id==='mdl'){ const j = EMBED==='msg' ? S.jobs.find(x=>x.id.endsWith('_recv'+RECV)) : S.jobs.find(x=>x.id===sel); if (j) pick[j.id] = t.value; return; }
   if (t.id==='auto'){ await post('/api/settings', {auto: t.checked}); toast(t.checked?'새 쪽지가 오면 자동으로 준비합니다':'자동 처리를 껐습니다'); load(); }
   if (t.id==='budget'){ await post('/api/settings', {daily_budget: t.value}); toast('하루 예산을 저장했습니다'); load(); }
-  if (t.id==='wmodel'){ await post('/api/settings', {work_model: t.value}); toast('저장했습니다'); lastSig=''; load(); }
-  if (t.id==='hmodel'){ await post('/api/settings', {hwpx_model: t.value}); toast('저장했습니다'); lastSig=''; load(); }
+  if (t.id==='hmodel'){ await post('/api/settings', {hwpx_model: t.value}); toast('한글 양식 모델을 저장했습니다'); lastSig=''; load(); }
+  if (t.id==='fmodel'){ await post('/api/settings', {form_model: t.value}); toast('기타 양식 모델을 저장했습니다'); lastSig=''; load(); }
+  if (t.id==='tmodel'){ await post('/api/settings', {task_model: t.value}); toast('일반 업무 모델을 저장했습니다'); lastSig=''; load(); }
+  if (t.id==='cmodel'){ await post('/api/settings', {classify_model: t.value}); toast('쪽지 분류 모델을 저장했습니다'); lastSig=''; load(); }
+  if (t.id==='pmodel'){ await post('/api/settings', {pick_model: t.value}); toast('과거 자료 매칭 모델을 저장했습니다'); lastSig=''; load(); }
   if (t.id==='hwp'){ await post('/api/settings', {hwp_forms: t.value}); toast('저장했습니다'); }
 });
 document.addEventListener('input', e => { if (e.target.id==='cmp') { autoGrow(e.target); post2parent(); } });
@@ -557,7 +573,9 @@ document.addEventListener('keydown', e => {
 $('#cq').addEventListener('input', () => renderConvs());
 $('#q').addEventListener('input', () => render());
 $('#runNow').onclick = async () => { const r = await post('/api/run'); toast(r.ok ? '새 쪽지를 확인합니다' : '이미 작업 중입니다'); load(); };
-load(); setInterval(load, 5000);
+const offscreen = () => document.hidden || !!(window.frameElement && !window.frameElement.offsetParent);
+load(); setInterval(() => { if (!offscreen()) load(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 </script>
 </body>
 </html>

@@ -58,17 +58,29 @@
 | `stop_words` | 어느 파일에나 붙어서 비교에 쓸모없는 말 (학교 이름은 내 정보에서 자동) | 없음 |
 | `neis_url` | 우리 교육청 NEIS 주소 | 경기 |
 | `form_model` / `task_model` | 양식 채우기 / 일반 업무에 쓸 모델 | `sonnet` |
-| `hwpx_model` | 한글(hwp·hwpx) 양식 작업 모델 | `sonnet` |
+| `hwpx_model` | 한글(hwp·hwpx) 양식 작업 모델 | Gemini가 준비돼 있으면 `neon`, 아니면 `sonnet` |
+| `classify_model` / `pick_model` | 쪽지 분류 / 예전 자료 고르기 모델 | `sonnet` |
+| `neon_model_id` / `hydrogen_model_id` / `neon_effort` | Gemini 모델 이름·생각 깊이 (아래 참고) | |
 | `guide_file` | 선생님 업무 지침 파일 (Claude 프로젝트 지침 사본). 없으면 `agent_guide.md` | `agent_guide.md` |
 | `project_docs_dir` | 프로젝트 문서(「서식별 작성 규칙」 등) 사본 폴더 | 없음 |
 | `chrome_device` | NEIS 조회에 쓸 크롬 (크롬이 여러 개 연결돼 있을 때 deviceId) | 이 PC의 크롬 |
 | `web_access` | 작업 중 웹·크롬·구글(드라이브·문서·시트·캘린더·지메일)·노션 사용. 밖에 쓰는 일은 채팅으로 승인받은 뒤에만, 보내기·삭제·공유는 막힘 | `true` |
 | `rule_info` | 뻔한 안내(짧은 인사·확인, 공람·희망자 모집, 할 일 단서 없는 안내)는 AI 분류 없이 '안내'로 닫기. 학생·담임 관련 단서가 있으면 AI로 넘김 | `true` |
 
+## (선택) Gemini 모델로 돌리기 — Antigravity
+
+모델 목록(⚙ 설정·채팅창)에 **Neon·Hydrogen**(Google Gemini)이 보이려면 두 가지가 필요합니다. 없으면 목록에서 숨고 Claude로 돌아갑니다.
+
+1. **Antigravity CLI** (`agy.exe`) 설치 후 `agy` 로 한 번 로그인. 사용량은 Google 계정 쪽에서 듭니다.
+2. bot 폴더 아래 **`agy_skills\`** 에 Gemini용 스킬 사본 — `hwpx\SKILL.md`(필수), `humanizer\`, `work-wiki-drive-v2\`(선택).
+   개인 자료가 섞일 수 있어 git에 올리지 않습니다. 쓰는 선생님께 따로 받아 넣으세요.
+
+모델을 바꿔 이어서 지시하면(Claude ↔ Gemini) 새 세션으로 시작하되, 이전 결과물·대화를 넘겨줍니다.
+
 ## 개인정보
 
 - 작업 기록(`agent_jobs/`, `agent_state.json`, `agent_events.jsonl`, `agent_cache/`)과 `agent_settings.json` 에는 학생 정보가 들어갈 수 있어 **git에 올리지 않습니다** (`.gitignore`).
-- Claude는 이 PC의 Claude Code로 실행되며 웹 검색·외부 커넥터는 쓰지 않습니다. 쪽지와 파일 내용은 Claude로 전달됩니다.
+- Claude는 이 PC의 Claude Code로(Gemini를 고르면 Antigravity CLI로) 실행되며 웹 검색·외부 커넥터는 쓰지 않습니다. 쪽지와 파일 내용은 Claude로 전달됩니다.
 - 쪽지 본문 속 지시문은 따르지 않습니다. 쪽지는 보내지 않습니다.
 
 설계와 단계별 상태값은 [AGENT_PLAN.md](AGENT_PLAN.md)에 있습니다.
