@@ -1628,20 +1628,26 @@ def advance(job: dict, max_steps: int = 5, manual: bool = False):
         if job['status'] == 'matched' and spent_today() >= float(_settings().get('daily_budget', 5)):
             return hold(job, f"오늘 자동 처리 예산(${_settings().get('daily_budget', 5)})을 다 씀")
     job.pop('hold', None)
-    for _ in range(max_steps):
-        fn = STAGES.get(job['status'])
-        if not fn:
-            break
-        before = job['status']
-        try:
-            fn(job)
-        except Exception as e:  # noqa: BLE001
-            job_log(job, f'{before} 단계 오류: {e}', 'error')
+    prev = (DASH.get('job', ''), DASH.get('job_since', ''))
+    try:
+        for _ in range(max_steps):
+            fn = STAGES.get(job['status'])
+            if not fn:
+                break
+            if DASH.get('job') != job['id']:     # 화면: 이 작업 카드에 '작업 중' 표시
+                DASH.update(job=job['id'], job_since=now())
+            before = job['status']
+            try:
+                fn(job)
+            except Exception as e:  # noqa: BLE001
+                job_log(job, f'{before} 단계 오류: {e}', 'error')
+                save_job(job)
+                break
             save_job(job)
-            break
-        save_job(job)
-        if job['status'] == before:
-            break
+            if job['status'] == before:
+                break
+    finally:
+        DASH['job'], DASH['job_since'] = prev
 
 
 # ---------------------------------------------------------------- 실행
@@ -1749,14 +1755,14 @@ def background(label: str, fn, *a):
         return False
 
     def go():
-        DASH.update(busy=label, since=now(), last_error='', job=a[0] if a and isinstance(a[0], str) else '')
+        DASH.update(busy=label, since=now(), job_since=now(), last_error='', job=a[0] if a and isinstance(a[0], str) else '')
         try:
             fn(*a)
         except Exception as e:  # noqa: BLE001
             DASH['last_error'] = f'{label}: {e}'
             log_event(f'{label} 오류: {e}', level='error')
         finally:
-            DASH.update(busy='', since='', job='')
+            DASH.update(busy='', since='', job='', job_since='')
             DASH_BUSY.release()
     threading.Thread(target=go, daemon=True).start()
     return True
@@ -1972,7 +1978,7 @@ def api_get(path: str, q: dict):
         st = _read_json(STATE_FILE, {})
         jobs = list_jobs()
         show = [j for j in jobs if q.get('all') or j['kind'] != 'info']
-        return 200, {'busy': DASH['busy'], 'busy_job': DASH.get('job', ''), 'busy_since': DASH['since'], 'error': DASH['last_error'],
+        return 200, {'busy': DASH['busy'], 'busy_job': DASH.get('job', ''), 'busy_since': DASH['since'], 'job_since': DASH.get('job_since', ''), 'error': DASH['last_error'],
                      'last_check': DASH['last_check'], 'last_run': st.get('last_run', ''),
                      'auto': auto_on(), 'hwp_forms': _settings().get('hwp_forms', 'convert'),
                      'work_model': _model_for('task_model', 'sonnet'),
