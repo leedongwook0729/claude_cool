@@ -1749,23 +1749,50 @@ DASH = {'busy': '', 'since': '', 'last_error': '', 'last_check': ''}
 DASH_BUSY = threading.Lock()
 
 
-def background(label: str, fn, *a):
-    """에이전트 작업을 스레드로. 이미 돌고 있으면 False. 작업 하나에 대한 것이면 첫 인자가 작업 id."""
-    if not DASH_BUSY.acquire(blocking=False):
-        return False
+QUEUE: list[dict] = []          # AI 가 바쁠 때 들어온 일: 앞 작업이 끝나면 차례로 (한 번에 하나씩은 그대로)
+QLOCK = threading.Lock()
 
-    def go():
-        DASH.update(busy=label, since=now(), job_since=now(), last_error='', job=a[0] if a and isinstance(a[0], str) else '')
+
+def background(label: str, fn, *a, queue: bool = True):
+    """에이전트 작업을 스레드로. 작업 하나에 대한 것이면 첫 인자가 작업 id.
+    바로 시작하면 True, 다른 작업 중이라 대기열에 넣으면 'queued', queue=False 인데 바쁘면 False.
+    선생님이 누른 작업(작업 id 있음)은 대기열에서 '정기 확인' 같은 전체 실행보다 앞에 선다."""
+    jid = a[0] if a and isinstance(a[0], str) else ''
+    item = {'label': label, 'fn': fn, 'a': a, 'job': jid, 't': now()}
+    with QLOCK:
+        if DASH_BUSY.acquire(blocking=False):
+            threading.Thread(target=_worker, args=(item,), daemon=True).start()
+            return True
+        if not queue:
+            return False
+        if not jid and any(q['label'] == label and not q['job'] for q in QUEUE):
+            return 'queued'                      # 같은 전체 실행이 이미 줄 서 있음
+        if jid:
+            i = next((k for k, q in enumerate(QUEUE) if not q['job']), len(QUEUE))
+            QUEUE.insert(i, item)
+        else:
+            QUEUE.append(item)
+    log_event(f'{label}: 대기열에 넣음 ({len(QUEUE)}번째)')
+    return 'queued'
+
+
+def _worker(item: dict):
+    """한 번에 하나씩: 일을 마치면 대기열의 다음 일을 이어서 한다. 대기열이 비면 자물쇠를 푼다."""
+    while True:
+        label = item['label']
+        DASH.update(busy=label, since=now(), job_since=now(), last_error='', job=item['job'])
         try:
-            fn(*a)
+            item['fn'](*item['a'])
         except Exception as e:  # noqa: BLE001
             DASH['last_error'] = f'{label}: {e}'
             log_event(f'{label} 오류: {e}', level='error')
         finally:
             DASH.update(busy='', since='', job='', job_since='')
-            DASH_BUSY.release()
-    threading.Thread(target=go, daemon=True).start()
-    return True
+        with QLOCK:
+            if not QUEUE:
+                DASH_BUSY.release()
+                return
+            item = QUEUE.pop(0)
 
 
 def _advance_one(jid: str):
@@ -1818,12 +1845,12 @@ def start_watcher(interval=15, catchup=3600):
                     if seen is None:
                         seen = n
                     elif n != seen:
-                        if background('새 쪽지 처리', run):
+                        if background('새 쪽지 처리', run, queue=False):
                             seen, last_full = n, time.time()
                         else:
                             sig = None          # 지금 다른 작업 중 → 다음 확인 때 다시
                         continue
-                if due and background('정기 확인', run):
+                if due and background('정기 확인', run, queue=False):
                     last_full = time.time()
             except Exception as e:  # noqa: BLE001
                 DASH['last_error'] = f'감시: {e}'
@@ -1978,7 +2005,7 @@ def api_get(path: str, q: dict):
         st = _read_json(STATE_FILE, {})
         jobs = list_jobs()
         show = [j for j in jobs if q.get('all') or j['kind'] != 'info']
-        return 200, {'busy': DASH['busy'], 'busy_job': DASH.get('job', ''), 'busy_since': DASH['since'], 'job_since': DASH.get('job_since', ''), 'error': DASH['last_error'],
+        return 200, {'busy': DASH['busy'], 'busy_job': DASH.get('job', ''), 'busy_since': DASH['since'], 'job_since': DASH.get('job_since', ''), 'queue': [{'label': q['label'], 'job': q['job'], 't': q['t']} for q in list(QUEUE)], 'error': DASH['last_error'],
                      'last_check': DASH['last_check'], 'last_run': st.get('last_run', ''),
                      'auto': auto_on(), 'hwp_forms': _settings().get('hwp_forms', 'convert'),
                      'work_model': _model_for('task_model', 'sonnet'),
@@ -2009,7 +2036,8 @@ def api_post(path: str, b: dict):
     job = load_job(jid) if jid else None
     try:
         if path == '/api/run':
-            return 200, {'ok': background('지금 확인', run)}
+            r = background('지금 확인', run)
+            return 200, {'ok': bool(r), 'queued': r == 'queued'}
         if path == '/api/settings':
             s = _settings()
             if 'daily_budget' in b:
@@ -2046,7 +2074,8 @@ def api_post(path: str, b: dict):
             text = str(b.get('text', '')).strip()
             if not text:
                 return 200, {'ok': False, 'error': '답이 비었습니다'}
-            return 200, {'ok': background('답 반영', _answer, jid, text)}
+            r = background('답 반영', _answer, jid, text)
+            return 200, {'ok': bool(r), 'queued': r == 'queued'}
         if path == '/api/status':          # 직접 처리 / 끝냄(숨김) / 다시 열기
             st = b.get('status')
             if st not in ('manual', 'closed', 'done', 'reopen'):
@@ -2084,11 +2113,11 @@ def api_post(path: str, b: dict):
             text = str(b.get('text', '')).strip()[:2000]
             if not text:
                 return 200, {'ok': False, 'error': '지시가 비었습니다'}
-            if not background('지시 반영', instruct, jid, text, str(b.get('model', ''))):
-                return 200, {'ok': False, 'error': '다른 작업이 진행 중입니다. 끝난 뒤 다시 보내 주세요'}
-            return 200, {'ok': True}
+            r = background('지시 반영', instruct, jid, text, str(b.get('model', '')))
+            return 200, {'ok': bool(r), 'queued': r == 'queued'}
         if path == '/api/start':           # 보류된 작업 [준비 시작]
-            return 200, {'ok': background('준비', _advance_one, jid)}
+            r = background('준비', _advance_one, jid)
+            return 200, {'ok': bool(r), 'queued': r == 'queued'}
         if path == '/api/retry':           # 결과가 마음에 안 들 때: 작업 단계만 다시
             for x in ('question', 'session', 'session_provider', 'report', 'answer', 'tools', 'skill_retry', 'tries', 'neis_req'):
                 job.pop(x, None)
@@ -2097,7 +2126,8 @@ def api_post(path: str, b: dict):
             job['status'] = 'matched' if job['kind'] != 'form' or job.get('matches') is not None else 'classified'
             job_log(job, '다시 준비 요청' + (f": {b['note']}" if b.get('note') else ''))
             save_job(job)
-            return 200, {'ok': background('다시 준비', _advance_one, jid)}
+            r = background('다시 준비', _advance_one, jid)
+            return 200, {'ok': bool(r), 'queued': r == 'queued'}
         if path == '/api/rule':            # 새 규칙을 「서식별 작성 규칙」에 넣기
             rules = (job.get('report') or {}).get('new_rules') or []
             i = int(b.get('idx', -1))

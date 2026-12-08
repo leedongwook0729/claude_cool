@@ -168,6 +168,8 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 @keyframes slide{from{background-position:-60% 0}to{background-position:160% 0}}
 .flow{background:linear-gradient(90deg,transparent,var(--accent),transparent) no-repeat;background-size:40% 100%;animation:slide 1.3s linear infinite}
 .card.working{box-shadow:0 0 0 1.5px var(--accent),0 4px 14px color-mix(in srgb,var(--accent) 22%,transparent);overflow:hidden}
+.card.queued{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 45%,transparent)}
+.card.queued .live{color:color-mix(in srgb,var(--accent) 75%,var(--muted))} .card.queued .live::before{animation:none;opacity:.6}
 .card.working::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2.5px;background:linear-gradient(90deg,transparent,var(--accent),transparent) no-repeat;background-size:40% 100%;animation:slide 1.3s linear infinite}
 .live{color:var(--accent);font-weight:600}
 .live::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:5px;vertical-align:1px;animation:pulse 1.1s infinite}
@@ -332,8 +334,10 @@ const STAGES = [['new','접수'],['run','진행 중'],['wait','지시 대기'],[
 const WAIT_TAG = {ask:'질문', ready:'검토'};
 let pendingJob = null;   // 방금 지시를 보냈는데 서버가 아직 작업을 시작하지 않은 작업 {id, t}
 const isWorking = j => S.busy_job===j.id;
-const isPending = j => !isWorking(j) && pendingJob && pendingJob.id===j.id && Date.now()-pendingJob.t < 20000;
-const liveText = j => isWorking(j) ? (STAGE[j.status]||'작업 중') : '지시 전달 중';
+const queuePos = j => { const i = (S.queue||[]).findIndex(q => q.job===j.id); return i < 0 ? 0 : i + 1; };
+const isQueued = j => !isWorking(j) && queuePos(j) > 0;
+const isPending = j => !isWorking(j) && !isQueued(j) && pendingJob && pendingJob.id===j.id && Date.now()-pendingJob.t < 20000;
+const liveText = j => isWorking(j) ? (STAGE[j.status]||'작업 중') : isQueued(j) ? `차례 기다리는 중 · ${queuePos(j)}번째` : '지시 전달 중';
 const elapsed = s => { if (!s) return ''; const d = Math.max(0, (Date.now() - new Date(s.replace(' ','T'))) / 1000 | 0);
   return d < 60 ? d + '초' : `${d/60|0}분 ${String(d%60).padStart(2,'0')}초`; };
 const elHtml = (job) => { const s = job ? (S.job_since || S.busy_since) : S.busy_since;   // 작업 하나 / 전체
@@ -341,10 +345,10 @@ const elHtml = (job) => { const s = job ? (S.job_since || S.busy_since) : S.busy
 function stageOf(j){
   const g = groupOf(j);
   if (g==='closed') return 'done';
-  if (isWorking(j) || isPending(j)) return 'run';   // 지시를 반영하는 동안은 진행 중 칸으로
+  if (isWorking(j) || isPending(j) || isQueued(j)) return 'run';   // 지시를 반영하는 동안(줄 선 동안도)은 진행 중 칸으로
   if (g==='manual') return 'mine';
   if (WAIT_TAG[g]) return 'wait';
-  return isWorking(j) || isPending(j) || ['downloaded','matched','neis'].includes(j.status) ? 'run' : 'new';
+  return isWorking(j) || isPending(j) || isQueued(j) || ['downloaded','matched','neis'].includes(j.status) ? 'run' : 'new';
 }
 function stLabel(j){
   const g = groupOf(j);
@@ -394,11 +398,11 @@ function renderConvs(){
   for (const k of ['new','run','wait','mine']) by[k].sort((a,b) => (ORDER[groupOf(a)]-ORDER[groupOf(b)]) || (b.msg.date > a.msg.date ? 1 : -1));
   by.done.sort((a,b) => (b.updated||'') > (a.updated||'') ? 1 : -1);
   const card = j => { const g = groupOf(j), rid = j.id.split('_recv').pop();
-    const live = isWorking(j) || isPending(j);
-    return `<div class="card ${open&&j.id===sel?'sel':''} ${live?'working':''}" data-conv="${esc(j.id)}">
+    const q = isQueued(j), live = isWorking(j) || isPending(j) || q;
+    return `<div class="card ${open&&j.id===sel?'sel':''} ${q?'queued':live?'working':''}" data-conv="${esc(j.id)}">
       <button class="odot" data-openmsg="${esc(rid)}" title="쪽지 원문 보기" aria-label="쪽지 원문 보기"></button>
       <div class="card-t" title="${esc(j.label)}">${esc(j.label)}</div>
-      <div class="card-m">${live ? `<span class="live">${liveText(j)}…${isWorking(j)?elHtml(1):''}</span> · ` : ''}${live ? '' : WAIT_TAG[g]?`<span class="tg ${g}">${WAIT_TAG[g]}</span>`:''}${esc(sender(j))}${j.due&&g!=='closed'?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div></div>`; };
+      <div class="card-m">${live ? `<span class="live">${liveText(j)}${q?'':'…'}${isWorking(j)?elHtml(1):''}</span> · ` : ''}${live ? '' : WAIT_TAG[g]?`<span class="tg ${g}">${WAIT_TAG[g]}</span>`:''}${esc(sender(j))}${j.due&&g!=='closed'?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div></div>`; };
   $('#doneTg').textContent = showDone ? '← 보드로' : `완료 ${by.done.length}`;
   $('#doneTg').classList.toggle('on', showDone);
   $('#convs').classList.toggle('single', showDone);
@@ -470,7 +474,8 @@ function bubbles(j){
   if (j.hold && g==='work') o.push(`<div class="sys">보류됨 — ${esc(j.hold)}<button class="pri" data-start="${esc(j.id)}">준비 시작</button></div>`);
   if (g==='manual') o.push(`<div class="sys">직접 처리하기로 한 일입니다<button class="btn" data-st="${esc(j.id)}" data-v="done">했어요</button></div>`);
   if (g==='closed') o.push(`<div class="sys">${j.status==='done'?'완료한 일':'숨긴 일'}<button class="btn" data-st="${esc(j.id)}" data-v="reopen">다시 꺼내기</button></div>`);
-  if (isWorking(j) || isPending(j)) o.push(`<div class="typing on"><i></i><i></i><i></i><span>AI가 ${esc(liveText(j))}… ${isWorking(j)?elHtml(1):''}</span></div>`);
+  if (isQueued(j)) o.push(`<div class="typing"><span>⏳ 앞 작업이 끝나면 이어서 합니다 · 대기 ${queuePos(j)}번째</span></div>`);
+  else if (isWorking(j) || isPending(j)) o.push(`<div class="typing on"><i></i><i></i><i></i><span>AI가 ${esc(liveText(j))}… ${isWorking(j)?elHtml(1):''}</span></div>`);
   return o.join('');
 }
 function menu(j){
@@ -495,7 +500,7 @@ function renderThread(){
     lastSig = ''; return post2parent();
   }
   const [dc, sl] = stLabel(j), g = groupOf(j), working = isWorking(j) || isPending(j);
-  const sig = j.id + '|' + j.updated + '|' + j.status + '|' + working + '|' + (j.chat||[]).length + '|' + !!S.busy;
+  const sig = j.id + '|' + j.updated + '|' + j.status + '|' + working + '|' + queuePos(j) + '|' + (j.chat||[]).length + '|' + !!S.busy;
   if (sig === lastSig) return;   // 바뀐 게 없으면 다시 그리지 않는다 (스크롤·입력 유지)
   const box = el.querySelector('.msgs'), atBottom = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   const keepText = el.querySelector('#cmp')?.value || '';
@@ -508,7 +513,7 @@ function renderThread(){
     <div class="compose">
       <select class="mdl" id="mdl" title="이 지시를 처리할 AI 모델">${[['sonnet','Sonnet'],['opus','Opus']].concat(S.agy?[['neon','Neon'],['hydrogen','Hydrogen']]:[]).map(([v,l])=>`<option value="${v}" ${v===modelOf(j)?'selected':''}>${l}</option>`).join('')}</select>
       <div class="inp"><textarea id="cmp" rows="1" placeholder="${ph}" ${working?'disabled':''}></textarea>
-        <button class="send" id="sendBtn" title="보내기 (Enter)" ${working||(S.busy&&g!=='ask')?'disabled':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+        <button class="send" id="sendBtn" title="보내기 (Enter)" ${working?'disabled':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
     </div>
     <div class="hint">Enter 보내기 · Shift+Enter 줄바꿈 · ${j.model_default==='neon'?'한글 양식이라 기본 Neon':j.model_default==='hydrogen'?'기본 Hydrogen':j.model_default==='opus'?'한글 양식이라 기본 Opus':'Opus는 복잡한 양식·긴 글에 더 꼼꼼 (비용이 더 듦)'}</div>`;
   const cmp = $('#cmp'); cmp.value = sameJob ? keepText : ''; autoGrow(cmp);
@@ -523,7 +528,9 @@ async function send(){
   $('#sendBtn').disabled = true;
   const r = groupOf(j)==='ask' ? await post('/api/answer', {id: j.id, text: v})
                                : await post('/api/instruct', {id: j.id, text: v, model: $('#mdl').value});
-  if (r.ok){ t.value = ''; pendingJob = {id: j.id, t: Date.now()}; }
+  if (r.ok){ t.value = ''; pendingJob = {id: j.id, t: Date.now()};
+    if (r.queued) toast('다른 작업이 끝나면 이어서 처리합니다'); }
+  else toast(r.error || '보내지 못했습니다. 잠시 뒤 다시 보내 주세요');
   editing = false; lastSig = ''; render(); load();
 }
 
@@ -557,8 +564,8 @@ function render(){
   if (!S) return;
   if (EMBED === 'msg') { if (!editing) renderThread(); return; }
   $('#status').classList.toggle('busy', !!S.busy);
-  $('#statusText').innerHTML = S.busy ? `AI ${esc(S.busy)} 중 ${elHtml()}` : esc(S.error ? '오류' : '대기 중');
-  if (pendingJob && (S.busy_job===pendingJob.id || Date.now()-pendingJob.t > 20000)) pendingJob = null;
+  $('#statusText').innerHTML = S.busy ? `AI ${esc(S.busy)} 중 ${elHtml()}${(S.queue||[]).length ? ` · 대기 ${S.queue.length}` : ''}` : esc(S.error ? '오류' : '대기 중');
+  if (pendingJob && (S.busy_job===pendingJob.id || (S.queue||[]).some(q => q.job===pendingJob.id) || Date.now()-pendingJob.t > 20000)) pendingJob = null;
   $('#lastRun').innerHTML = (S.last_run?`마지막 처리 ${esc(S.last_run.slice(5,16))}`:'') + (S.error?`<div class="err">${esc(S.error)}</div>`:'');
   $('#spent').textContent = '$' + (S.spent_today||0).toFixed(2);
   if (document.activeElement !== $('#budget')) $('#budget').value = S.daily_budget;
