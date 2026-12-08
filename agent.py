@@ -712,6 +712,18 @@ def _find_agy_cli() -> str | None:
     return None
 
 
+def _hidden_console() -> dict:
+    """agy 를 '보이지 않는 콘솔' 안에서 실행한다.
+    CREATE_NO_WINDOW 로 띄우면 agy 가 작업 중에 부르는 powershell·python 이 붙을 콘솔이 없어
+    저마다 까만 창을 띄웠다가 닫는다. 숨긴 콘솔을 하나 주면 자식들이 거기에 붙어 아무 창도 안 보인다."""
+    if os.name != 'nt':
+        return {}
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 0   # SW_HIDE
+    return {'startupinfo': si, 'creationflags': subprocess.CREATE_NEW_CONSOLE, 'stdin': subprocess.DEVNULL}
+
+
 def agy_status() -> dict:
     """Antigravity CLI 설치 여부, 로그인 상태, Neon/Hydrogen 사용 가능 여부를 확인한다."""
     import tempfile
@@ -721,10 +733,9 @@ def agy_status() -> dict:
            'has_neon': False, 'has_hydrogen': False, 'models': [], 'error': ''}
     if not exe:
         return res
-    nw = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     try:
         p = subprocess.run([exe, 'models'], capture_output=True, text=True, encoding='utf-8',
-                           timeout=25, cwd=tempfile.gettempdir(), creationflags=nw)
+                           timeout=25, cwd=tempfile.gettempdir(), **_hidden_console())
         models = []
         for ln in (p.stdout or '').splitlines():
             parts = ln.strip().split('\t')
@@ -811,8 +822,7 @@ def _run_agy_simple(system: str, user_input: str, model: str = 'neon', timeout: 
     env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1'}
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8',
-                           timeout=timeout, cwd=tempfile.gettempdir(), env=env,
-                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                           timeout=timeout, cwd=tempfile.gettempdir(), env=env, **_hidden_console())
     finally:
         if tmp_path:
             import shutil
@@ -1022,8 +1032,7 @@ def _run_agy_agent(prompt: str, cwd: str, add_dirs: list[str], model: str = 'neo
     env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1'}
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8',
-                           timeout=timeout, cwd=cwd, env=env,
-                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                           timeout=timeout, cwd=cwd, env=env, **_hidden_console())
     finally:
         if prompt_file and os.path.exists(prompt_file):
             try:
