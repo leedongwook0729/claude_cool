@@ -777,13 +777,17 @@ def neis_url() -> str:
 
 
 NEIS_TOOLS = ['mcp__claude-in-chrome__' + t for t in (
+    'list_connected_browsers', 'select_browser',
     'tabs_context_mcp', 'tabs_create_mcp', 'tabs_close_mcp', 'navigate', 'computer', 'find', 'read_page',
     'get_page_text', 'browser_batch', 'form_input')] + ['Write']
 NEIS_SYSTEM = """\
 너는 교사({ME})의 NEIS(나이스) 조회 도우미다. Claude in Chrome 도구로, 선생님이 이미 로그인해 둔 NEIS({NEIS_URL})에서
 입력 JSON 의 requests 값을 '조회만' 한다. 사람은 옆에 없다.
 [규칙]
-- tabs_context_mcp 로 시작하고 새 탭(tabs_create_mcp)에서 작업한다. 끝나면 만든 탭을 닫는다.
+- 맨 먼저 list_connected_browsers 를 부른다. 크롬이 여러 개 연결돼 있으면 묻지 말고 select_browser 로 고른다:
+  {CHROME_PICK}
+  고를 수 있는 것이 없으면 status="failed", note 에 연결된 브라우저 목록을 적고 끝낸다.
+- 그다음 tabs_context_mcp 로 시작하고 새 탭(tabs_create_mcp)에서 작업한다. 끝나면 만든 탭을 닫는다.
 - 조회·통계·미리보기 화면만 본다. 저장·삭제·확정·마감·승인·전송·결재·등록 버튼은 절대 누르지 않는다.
   글자를 넣는 곳은 메뉴검색 칸과 조회 조건(학년도·학기·학년/학과·과목·구간)뿐이다.
 - 로그인 화면·인증서 창이 나오면 로그인하지 말고 바로 멈추고 status="login_needed" 로 끝낸다.
@@ -800,12 +804,21 @@ NEIS_SYSTEM = """\
 """
 
 
+def _chrome_pick() -> str:
+    """NEIS 조회에 쓸 크롬. 설정(chrome_device)에 정해 둔 것이 있으면 그것, 없으면 이 PC의 크롬."""
+    dev = _settings().get('chrome_device', '')
+    if dev:
+        return f'deviceId 가 {dev} 인 브라우저를 고른다. 목록에 없으면 onThisComputer=true 인 것을 고른다.'
+    return 'onThisComputer=true 인 브라우저(이 PC의 크롬)를 고른다. 그런 것이 없으면 isLocal=true 중 가장 최근에 연결된 것을 고른다.'
+
+
 def _run_neis(reqs: list, out_path: str, cwd: str) -> dict:
     import subprocess
     exe = coolmsg.find_claude_cli()
     cmd = [exe, '-p', '--chrome', '--model', _settings().get('neis_model', 'sonnet'), '--output-format', 'json',
            '--allowedTools', *NEIS_TOOLS, '--disallowedTools', 'Bash', 'PowerShell', 'WebFetch', 'WebSearch', 'Edit',
-           '--append-system-prompt', coolmsg._fill_me(NEIS_SYSTEM).replace('{NEIS_URL}', neis_url())]
+           '--append-system-prompt', coolmsg._fill_me(NEIS_SYSTEM).replace('{NEIS_URL}', neis_url())
+                                     .replace('{CHROME_PICK}', _chrome_pick())]
     env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1'}
     p = subprocess.run(cmd, input=json.dumps({'requests': reqs, 'out_path': out_path, 'today': dt.date.today().isoformat()},
                                              ensure_ascii=False), capture_output=True, text=True, encoding='utf-8',

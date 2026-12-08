@@ -58,6 +58,8 @@
 | `stop_words` | 어느 파일에나 붙어서 비교에 쓸모없는 말 (학교 이름은 내 정보에서 자동) | 없음 |
 | `neis_url` | 우리 교육청 NEIS 주소 | 경기 |
 | `form_model` / `task_model` | 양식 채우기 / 일반 업무에 쓸 모델 | `sonnet` |
+| `hwpx_model` | 한글(hwp·hwpx) 양식 작업 모델 | `opus` |
+| `chrome_device` | NEIS 조회에 쓸 크롬 (크롬이 여러 개 연결돼 있을 때 deviceId) | 이 PC의 크롬 |
 
 ## 개인정보
 
