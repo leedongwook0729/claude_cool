@@ -339,7 +339,7 @@ const isQueued = j => !isWorking(j) && queuePos(j) > 0;
 const isPending = j => !isWorking(j) && !isQueued(j) && pendingJob && pendingJob.id===j.id && Date.now()-pendingJob.t < 20000;
 const liveText = j => isWorking(j) ? (STAGE[j.status]||'작업 중') : isQueued(j) ? `차례 기다리는 중 · ${queuePos(j)}번째` : '지시 전달 중';
 const elapsed = s => { if (!s) return ''; const d = Math.max(0, (Date.now() - new Date(s.replace(' ','T'))) / 1000 | 0);
-  return d < 60 ? d + '초' : `${d/60|0}분 ${String(d%60).padStart(2,'0')}초`; };
+  return d < 60 ? d + '초' : d < 3600 ? `${d/60|0}분 ${String(d%60).padStart(2,'0')}초` : `${d/3600|0}시간 ${(d%3600)/60|0}분`; };
 const elHtml = (job) => { const s = job ? (S.job_since || S.busy_since) : S.busy_since;   // 작업 하나 / 전체
   return s ? `<span class="el" data-since="${esc(s)}">${elapsed(s)}</span>` : ''; };
 function stageOf(j){
