@@ -90,12 +90,29 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 .empty{color:var(--faint);font-size:13px;padding:24px 12px;text-align:center}
 /* 업무 목록만 보이고, 누르면 대화가 팝업으로 */
 #v-work{flex-direction:column}
-#v-work .side{width:100%;max-width:880px;margin:0 auto;border-right:0;flex:1;min-height:0}
-#v-work .side-top{flex-direction:row;align-items:center;padding:14px 12px 10px}
-#v-work .side-top .search{flex:1}
-#v-work .side-top .seg2{width:220px;flex:none}
-#v-work .conv{padding:12px 14px 12px 20px;border-bottom:1px solid var(--line);border-radius:0}
-#v-work .conv:hover{border-radius:10px}
+#v-work .side{width:100%;border-right:0;flex:1;min-height:0;padding:0 16px;background:var(--bg)}
+#v-work .side-top{padding:14px 0 12px}
+#v-work .side-top .search{max-width:320px;background:var(--panel);box-shadow:0 0 0 1px var(--line) inset}
+.board{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding-bottom:16px}
+.col{display:flex;flex-direction:column;min-height:0;background:var(--fill);border-radius:12px;padding:8px}
+.col-h{display:flex;align-items:center;gap:7px;padding:2px 6px 9px;font-size:12.5px;font-weight:600}
+.col-h .n{font-weight:500;color:var(--muted)}
+.col-b{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.card{position:relative;background:var(--panel);border-radius:9px;padding:9px 26px 9px 11px;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.06);transition:box-shadow .15s}
+.card:hover{box-shadow:0 3px 10px rgba(0,0,0,.12)}
+.card.sel{box-shadow:0 0 0 2px var(--sel)}
+.card-t{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-m{font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-m .due{color:var(--danger)} .card-m .tg{font-weight:600;margin-right:4px}
+.tg.ask{color:var(--warn)} .tg.ready{color:var(--ok)} .tg.manual{color:var(--muted)}
+.col.done .card{opacity:.6} .col.done .card:hover{opacity:1}
+.odot{position:absolute;top:13px;right:10px;width:8px;height:8px;padding:0;border-radius:50%;background:var(--faint);transition:transform .15s,background .15s}
+.odot::before{content:'';position:absolute;inset:-7px}
+.odot:hover{background:var(--accent);transform:scale(1.4)}
+.col-b .empty{padding:14px 6px}
+@media (max-width:860px){.board{grid-template-columns:repeat(2,minmax(0,1fr));overflow:auto}}
+.done-btn{font-size:12.5px;padding:4px 12px;border-radius:99px;background:var(--fill);flex:none}
+.done-btn:hover{background:var(--ok);color:#fff}
 .pop-bg{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.32)}
 .pop-bg.on{display:flex}
 .pop-bg .thread{flex:none;width:min(920px,100%);height:min(88vh,960px);background:var(--panel);border-radius:14px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25)}
@@ -239,9 +256,8 @@ td.nowrap{white-space:nowrap} td.num{text-align:right;font-variant-numeric:tabul
     <aside class="side">
       <div class="side-top">
         <input class="search" id="cq" placeholder="검색">
-        <div class="seg2" id="cfilter"><button data-cf="open" class="on">진행 중</button><button data-cf="closed">끝난 일</button></div>
       </div>
-      <div class="convs" id="convs"></div>
+      <div class="board" id="convs"></div>
     </aside>
   </section>
   <section class="view" id="v-list"><div class="scroll"><div class="wrap">
@@ -293,6 +309,15 @@ const KINDS = [['form','양식작성'],['task','일반업무'],['reply','회신�
 const groupOf = j => j.status==='needs_input' ? 'ask' : j.status==='ready' ? 'ready'
   : j.status==='manual' ? 'manual' : (j.status==='closed'||j.status==='done') ? 'closed' : 'work';
 const ORDER = {ask:0, ready:1, work:2, manual:3, closed:4};
+// 칸반 4단계: 접수 → 진행 중(AI) → 지시 대기(선생님 차례) → 완료
+const STAGES = [['new','접수'],['run','진행 중'],['wait','지시 대기'],['done','완료']];
+const WAIT_TAG = {ask:'질문', ready:'검토', manual:'직접'};
+function stageOf(j){
+  const g = groupOf(j);
+  if (g==='closed') return 'done';
+  if (WAIT_TAG[g]) return 'wait';
+  return S.busy_job===j.id || ['downloaded','matched','neis'].includes(j.status) ? 'run' : 'new';
+}
 function stLabel(j){
   const g = groupOf(j);
   if (g==='ask') return ['d-ask','답이 필요해요'];
@@ -335,19 +360,19 @@ function brief(t, max = 34){
 // ── 왼쪽: 대화 목록 ──
 function renderConvs(){
   const q = ($('#cq').value||'').trim();
-  const jobs = S.jobs.filter(j => j.kind!=='info' || (j.chat||[]).length)
-    .filter(j => (groupOf(j)==='closed') === (cfilter==='closed'))
-    .filter(j => !q || (j.label + j.msg.from + (j.msg.title||'')).includes(q))
-    .sort((a,b) => (ORDER[groupOf(a)]-ORDER[groupOf(b)]) || (b.msg.date > a.msg.date ? 1 : -1));
-  $('#convs').innerHTML = jobs.map(j => {
-    const [dc, sl] = stLabel(j), last = (j.chat||[]).slice(-1)[0];
-    const prev = brief(last ? (last.who==='me' ? '나: ' : '') + last.text
-      : groupOf(j)==='ask' ? (j.question?.text || '') : (j.report?.summary || j.prep || j.why || ''));
-    return `<div class="conv ${open&&j.id===sel?'sel':''}" data-conv="${esc(j.id)}">${groupOf(j)==='ask'?'<span class="unread"></span>':''}
-      <div class="c-body"><div class="c-top"><span class="c-name">${esc(j.label)}</span><span class="c-time">${esc(relTime(last?.t || j.msg.date))}</span></div>
-        <div class="c-prev">${esc(prev)}</div>
-        <div class="c-st">${dc?`<span class="dot ${dc}"></span>`:''}${esc(sl)} · ${esc(sender(j))}${j.due?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div></div></div>`;
-  }).join('') || `<div class="empty">${cfilter==='closed'?'끝난 일이 없습니다':'진행 중인 일이 없습니다'}</div>`;
+  const jobs = S.jobs.filter(j => !q || (j.label + j.msg.from + (j.msg.title||'')).includes(q));
+  const by = {new:[], run:[], wait:[], done:[]};
+  for (const j of jobs) by[stageOf(j)].push(j);
+  for (const k of ['new','run','wait']) by[k].sort((a,b) => (ORDER[groupOf(a)]-ORDER[groupOf(b)]) || (b.msg.date > a.msg.date ? 1 : -1));
+  by.done.sort((a,b) => (b.updated||'') > (a.updated||'') ? 1 : -1);
+  const card = j => { const g = groupOf(j), rid = j.id.split('_recv').pop();
+    return `<div class="card ${open&&j.id===sel?'sel':''}" data-conv="${esc(j.id)}">
+      <button class="odot" data-openmsg="${esc(rid)}" title="쪽지 원문 보기" aria-label="쪽지 원문 보기"></button>
+      <div class="card-t" title="${esc(j.label)}">${esc(j.label)}</div>
+      <div class="card-m">${WAIT_TAG[g]?`<span class="tg ${g}">${WAIT_TAG[g]}</span>`:''}${esc(sender(j))}${j.due&&g!=='closed'?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div></div>`; };
+  $('#convs').innerHTML = STAGES.map(([k, l]) => { const list = k==='done' ? by.done.slice(0, 40) : by[k];
+    return `<section class="col ${k}"><div class="col-h">${l}<span class="n">${by[k].length}</span></div>
+      <div class="col-b">${list.map(card).join('') || '<div class="empty">없음</div>'}</div></section>`; }).join('');
 }
 
 // ── 오른쪽: 대화 ──
@@ -441,7 +466,7 @@ function renderThread(){
   lastSig = sig;
   const ph = g==='ask' ? 'AI에게 답하기…' : 'AI에게 지시하기… (예: 3번 항목을 더 짧게)';
   el.innerHTML = `<div class="t-head"><div class="t-title"><b>${esc(j.label)}</b>
-      <span>${dc?`<span class="dot ${dc}" style="display:inline-block;margin-right:4px"></span>`:''}${esc(sl)} · ${esc(j.kind_label)}${j.due?' · '+esc(dueTxt(j.due)):''}</span></div>${menu(j)}<button class="x-btn" data-close title="닫기 (Esc)">✕</button></div>
+      <span>${dc?`<span class="dot ${dc}" style="display:inline-block;margin-right:4px"></span>`:''}${esc(sl)} · ${esc(j.kind_label)}${j.due?' · '+esc(dueTxt(j.due)):''}</span></div>${g!=='closed'?`<button class="done-btn" data-st="${esc(j.id)}" data-v="done" title="이 일을 완료로 옮깁니다">완료</button>`:''}${menu(j)}<button class="x-btn" data-close title="닫기 (Esc)">✕</button></div>
     <div class="msgs" id="msgs">${bubbles(j)}</div>
     <div class="compose">
       <select class="mdl" id="mdl" title="이 지시를 처리할 AI 모델">${[['sonnet','Sonnet'],['opus','Opus']].concat(S.agy?[['neon','Neon'],['hydrogen','Hydrogen']]:[]).map(([v,l])=>`<option value="${v}" ${v===modelOf(j)?'selected':''}>${l}</option>`).join('')}</select>
@@ -540,6 +565,8 @@ document.addEventListener('click', async e => {
   if (!e.target.closest('.gear')) $('#pop').classList.remove('on');
   if (!e.target.closest('.more')) $('#menu')?.classList.remove('on');
   if (e.target.id==='tbg' || e.target.closest('[data-close]')) { closePop(); return; }
+  const om = e.target.closest('[data-openmsg]');
+  if (om){ parent.postMessage({openMsg: om.dataset.openmsg}, '*'); return; }
   const cv = e.target.closest('[data-conv]');
   if (cv){ open = true; sel = cv.dataset.conv; localStorage.setItem('sel', sel); editing = false; lastSig = ''; render(); return; }
   const go = e.target.closest('[data-go]');
