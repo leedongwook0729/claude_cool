@@ -475,7 +475,7 @@ function render(){
   $('#spent').textContent = '$' + (S.spent_today||0).toFixed(2);
   if (document.activeElement !== $('#budget')) $('#budget').value = S.daily_budget;
   $('#auto').checked = S.auto; $('#hwp').value = S.hwp_forms; $('#runNow').disabled = !!S.busy;
-  $('#wmodel').value = S.work_model || 'sonnet'; $('#hmodel').value = S.hwpx_model || 'opus';
+  $('#wmodel').value = S.work_model || 'sonnet'; $('#hmodel').value = S.hwpx_model || 'sonnet';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.tab===tab));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on', v.id==='v-'+tab));
   if (tab==='work'){ renderConvs(); if (!editing) renderThread(); }

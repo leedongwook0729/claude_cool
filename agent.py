@@ -677,7 +677,7 @@ def _work_model(job: dict) -> str:
     """작업 모델. 한글(hwp·hwpx) 양식은 레이아웃을 망치기 쉬워 기본 Opus, 나머지는 기본 Sonnet."""
     s = _read_json(os.path.join(HERE, 'agent_settings.json'), {})
     if is_hwp_job(job):
-        return s.get('hwpx_model', 'opus')
+        return s.get('hwpx_model', 'sonnet')
     return s.get('form_model', 'sonnet') if job['kind'] == 'form' else s.get('task_model', 'sonnet')
 
 
@@ -1430,7 +1430,7 @@ def api_get(path: str, q: dict):
                      'last_check': DASH['last_check'], 'last_run': st.get('last_run', ''),
                      'auto': auto_on(), 'hwp_forms': _settings().get('hwp_forms', 'convert'),
                      'work_model': _settings().get('task_model', 'sonnet'),
-                     'hwpx_model': _settings().get('hwpx_model', 'opus'),
+                     'hwpx_model': _settings().get('hwpx_model', 'sonnet'),
                      'daily_budget': _settings().get('daily_budget', 5),
                      'spent_today': spent_today(),
                      'info_count': sum(j['kind'] == 'info' for j in jobs),
