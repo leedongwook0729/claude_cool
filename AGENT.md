@@ -69,11 +69,29 @@
 
 ## (선택) Gemini 모델로 돌리기 — Antigravity
 
-모델 목록(⚙ 설정·채팅창)에 **Neon·Hydrogen**(Google Gemini)이 보이려면 두 가지가 필요합니다. 없으면 목록에서 숨고 Claude로 돌아갑니다.
+한글 양식 작업을 Claude 대신 Google **Gemini 4 Neon·Hydrogen** 으로 돌릴 수 있습니다. Claude 사용량을 아끼고 싶을 때 씁니다.
+설치하지 않으면 모델 목록에 Neon·Hydrogen이 보이지 않고 모두 Claude로 돌아갑니다.
 
-1. **Antigravity CLI** (`agy.exe`) 설치 후 `agy` 로 한 번 로그인. 사용량은 Google 계정 쪽에서 듭니다.
-2. bot 폴더 아래 **`agy_skills\`** 에 Gemini용 스킬 사본 — `hwpx\SKILL.md`(필수), `humanizer\`, `work-wiki-drive-v2\`(선택).
-   개인 자료가 섞일 수 있어 git에 올리지 않습니다. 쓰는 선생님께 따로 받아 넣으세요.
+**준비물**: Google AI Pro 또는 Ultra 구독 중인 구글 계정 (사용량은 이 계정에서 듭니다)
+
+**설치** — 대시보드에서 버튼으로 합니다. 자동 업무를 켜면 설정 탭에 **Antigravity (Gemini 4)** 칸이 생깁니다.
+
+1. **[자동 설치]** → PowerShell 창이 열리고 Google 공식 설치 스크립트
+   (`irm https://antigravity.google/cli/install.ps1 | iex`)가 실행됩니다. `%LOCALAPPDATA%\agy\bin` 에 설치됩니다.
+   끝나면 창을 닫고 **[다시 확인]**.
+2. **[로그인]** → 열린 창에서 **Google OAuth** 를 고르고 브라우저에서 구글 계정으로 로그인 → 창을 닫고 **[다시 확인]**.
+3. "Neon · Hydrogen 사용 가능"이 보이면 끝. 자동 업무 탭 ⚙ 에서 단계별 모델을 고릅니다
+   (한글 양식은 Neon이 기본, 나머지는 Sonnet).
+
+"Neon 권한이 없습니다"가 보이면 그 구글 계정에 AI Pro/Ultra 구독이 없는 것입니다. [계정 바꾸기]로 다른 계정에 로그인하세요.
+
+**Gemini용 스킬** (`agy_skills\`) 은 프로그램과 함께 설치됩니다.
+
+| 폴더 | 하는 일 |
+|---|---|
+| `hwpx\` | 한글 양식 분석·채우기·검증 (python-hwpx 내장, 따로 설치할 것 없음). 없으면 Gemini를 쓰지 않습니다 |
+| `humanizer\` | 답장 초안의 AI 말투 다듬기 |
+| `work-wiki-drive-v2\` | (개인용, 배포 안 함) 내 드라이브의 규정·진행 중 폴더 검색 규칙. 없으면 자료 폴더를 먼저 찾아보라는 일반 지시만 씁니다 |
 
 모델을 바꿔 이어서 지시하면(Claude ↔ Gemini) 새 세션으로 시작하되, 이전 결과물·대화를 넘겨줍니다.
 

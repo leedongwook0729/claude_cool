@@ -152,6 +152,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._ok(settings_payload())
         if u.path == '/api/claude_status':
             return self._ok(coolmsg.claude_status(q.get('calendar') == '1'))
+        if u.path == '/api/agy_status':
+            import agent
+            return self._ok(agent.agy_status())
         if u.path == '/api/google_items':
             return self._ok(newmarks.mark_google(google_items(q.get('from', ''), q.get('to', ''), q.get('fresh') == '1')))
         if u.path == '/api/gcals':   # 설정 탭: 할일 탭에 보일 구글 캘린더 고르기
@@ -274,10 +277,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._ok(localfiles.folder_info(_dl_override()))
             except Exception as e:  # noqa: BLE001
                 return self._ok({'error': str(e)}, 400)
-        if u.path in ('/api/claude_login', '/api/google_client'):
+        if u.path in ('/api/claude_login', '/api/google_client', '/api/agy_install', '/api/agy_login'):
             try:
                 if u.path == '/api/claude_login':
                     return self._ok(coolmsg.claude_login())
+                if u.path == '/api/agy_install':
+                    import agent
+                    return self._ok(agent.agy_install())
+                if u.path == '/api/agy_login':
+                    import agent
+                    return self._ok(agent.agy_login())
                 import gtasks
                 return self._ok(gtasks.save_client(str(self._json().get('text') or '')))
             except Exception as e:  # noqa: BLE001

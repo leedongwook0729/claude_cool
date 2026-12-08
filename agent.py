@@ -712,6 +712,72 @@ def _find_agy_cli() -> str | None:
     return None
 
 
+def agy_status() -> dict:
+    """Antigravity CLI 설치 여부, 로그인 상태, Neon/Hydrogen 사용 가능 여부를 확인한다."""
+    import tempfile
+    _AGY_EXE.clear()    # 설치 직후 [다시 확인] 시 캐시를 비우고 즉시 다시 찾는다
+    exe = find_agy_cli()
+    res = {'cli': bool(exe), 'path': exe or '', 'logged_in': False,
+           'has_neon': False, 'has_hydrogen': False, 'models': [], 'error': ''}
+    if not exe:
+        return res
+    nw = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    try:
+        p = subprocess.run([exe, 'models'], capture_output=True, text=True, encoding='utf-8',
+                           timeout=25, cwd=tempfile.gettempdir(), creationflags=nw)
+        models = []
+        for ln in (p.stdout or '').splitlines():
+            parts = ln.strip().split('\t')
+            if parts and parts[0] and not parts[0].lower().startswith('fetching'):
+                models.append(parts[0].strip())
+        res['models'] = models
+        res['has_neon'] = any('gemini-4-neon' in m for m in models)
+        res['has_hydrogen'] = any('gemini-4-hydrogen' in m for m in models)
+        res['logged_in'] = bool(models) and p.returncode == 0
+        if not res['logged_in']:
+            res['error'] = (p.stderr or p.stdout or '로그인이 필요합니다').strip()[:160]
+    except Exception as e:  # noqa: BLE001
+        res['error'] = str(e)[:160]
+    return res
+
+
+def agy_install() -> dict:
+    """PowerShell 새 창을 열어 Antigravity CLI (agy) 를 설치한다."""
+    import tempfile
+    ps_cmd = (
+        "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; "
+        "Write-Host 'Antigravity CLI (agy) 설치를 시작합니다...' -ForegroundColor Cyan; "
+        "try { irm https://antigravity.google/cli/install.ps1 | iex; "
+        "Write-Host ''; Write-Host '설치가 완료되었습니다! 이 창을 닫고 대시보드에서 [다시 확인]을 누르세요.' -ForegroundColor Green } "
+        "catch { Write-Host ('설치 오류: ' + $_.Exception.Message) -ForegroundColor Red }; "
+        "Read-Host '창을 닫으려면 Enter를 누르세요'"
+    )
+    subprocess.Popen(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps_cmd],
+                     cwd=tempfile.gettempdir(),
+                     creationflags=getattr(subprocess, 'CREATE_NEW_CONSOLE', 0))
+    return {'ok': True}
+
+
+def agy_login() -> dict:
+    """콘솔 창에서 Antigravity CLI 를 실행해 구글 계정 로그인을 진행한다."""
+    import tempfile
+    _AGY_EXE.clear()
+    exe = find_agy_cli()
+    if not exe:
+        raise RuntimeError('Antigravity CLI(agy.exe)가 설치되어 있지 않습니다. 먼저 [자동 설치]를 눌러 주세요')
+    exe_esc = exe.replace("'", "''")
+    ps_cmd = (
+        "Write-Host 'Antigravity (Gemini 4) 로그인 창을 엽니다.' -ForegroundColor Cyan; "
+        "Write-Host '브라우저에서 구글 계정 로그인을 마친 뒤, 이 창을 닫고 대시보드에서 [다시 확인]을 누르세요.' -ForegroundColor Yellow; "
+        "Write-Host ''; "
+        f"& '{exe_esc}'"
+    )
+    subprocess.Popen(['powershell', '-NoProfile', '-Command', ps_cmd],
+                     cwd=tempfile.gettempdir(),
+                     creationflags=getattr(subprocess, 'CREATE_NEW_CONSOLE', 0))
+    return {'ok': True}
+
+
 def _run_llm(system: str, user_input: str, model: str, timeout: int = 300) -> str:
     """도구 없는 단순 텍스트→JSON 호출. neon/hydrogen 이면 agy CLI, 그 외는 기존 Claude CLI."""
     if is_agy_model(model):
@@ -908,7 +974,7 @@ def _run_agy_agent(prompt: str, cwd: str, add_dirs: list[str], model: str = 'neo
         full_prompt = prompt
     else:
         hwpx_s = agy_skill_dir('hwpx') or '(agy_skills/hwpx 폴더를 찾지 못함)'
-        wiki_s = agy_skill_dir('work-wiki-drive-v2') or '(agy_skills/work-wiki-drive-v2 폴더를 찾지 못함)'
+        wiki_s = agy_skill_dir('work-wiki-drive-v2')
         hz_s = agy_skill_dir('humanizer') or '(agy_skills/humanizer 폴더를 찾지 못함)'
         drive = matcher.drive_dir()
         sysp = (coolmsg._fill_me(WORK_SYSTEM_NEON)
@@ -916,11 +982,15 @@ def _run_agy_agent(prompt: str, cwd: str, add_dirs: list[str], model: str = 'neo
                 .replace('{CLASS}', _my_class())
                 .replace('{COOLMSG}', COOLMSG_CLI)
                 .replace('{AGY_HWPX}', hwpx_s)
-                .replace('{AGY_WIKI}', wiki_s)
                 .replace('{AGY_HUMANIZER}', hz_s)
                 .replace('{DRIVE}', drive)
                 .replace('{ARCHIVE}', ', '.join(f'`{a}`' for a in matcher.archive_dirs()) or '규정·양식 폴더')
                 .replace('{ONGOING}', os.path.dirname(work_root())))
+        if wiki_s:
+            sysp = sysp.replace('{AGY_WIKI}', wiki_s)
+        else:   # 위키 스킬이 없는 PC: 스킬 대신 자료 폴더를 먼저 찾으라고만 한다
+            sysp = (sysp.replace('2. 업무 위키·규정 검색 스킬: {AGY_WIKI}\\SKILL.md', '2. 규정·자료 찾기')
+                    .replace('{AGY_WIKI}\\SKILL.md 의 우선 탐색 원칙을 따른다', '아래 폴더를 먼저 찾아본다'))
         sysp += guide_block_neon().replace('{NAME}', coolmsg.load_settings().get('my_name', ''))
         full_prompt = f"<system_instructions>\n{sysp}\n</system_instructions>\n\n{prompt}"
 

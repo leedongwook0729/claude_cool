@@ -1601,6 +1601,9 @@ async function loadSettings(){
       row('계정', '<span id="cl-sub">확인 중…</span>', '<span class="sc" id="cl-ctl"></span>'),
       row('구글 캘린더', '<span id="cal-sub">Claude 계정에 연결한 캘린더로 일정을 등록합니다</span>', '<span class="sc" id="cal-ctl"><span class="muted">확인 중…</span></span>'),
     ], '요약·답장 초안·분류에 이 PC의 Claude 계정(Pro 이상)을 씁니다. 구글 캘린더는 claude.ai 설정 → 커넥터에서 연결합니다.') +
+    (s.agent_enabled ? sect('Antigravity (Gemini 4)', [
+      row('계정 · CLI', '<span id="agy-sub">확인 중…</span>', '<span class="sc" id="agy-ctl"></span>'),
+    ], '자동 업무에서 한글(hwpx) 양식 편집 등에 Gemini 4 Neon · Hydrogen 모델을 쓸 때 사용합니다. Claude만 쓰실 분은 설치하지 않아도 됩니다.') : '') +
     sect('구글 태스크', [
       row('OAuth 클라이언트', '구글 클라우드에서 만든 ‘데스크톱 앱’ 클라이언트(JSON)',
         `${tk === 'no_client' ? '' : '<span class="ok">등록됨</span>'}<input type="file" id="gc-file" accept=".json,application/json" hidden><button class="ghost" id="gc-up">${tk === 'no_client' ? '파일 올리기' : '바꾸기'}</button>`),
@@ -1725,6 +1728,38 @@ async function loadSettings(){
     };
   };
   api('/api/claude_status').then(drawClaude).catch(() => {});
+  // Antigravity (Gemini 4 Neon / Hydrogen) CLI 설치·로그인 상태 확인
+  const drawAgy = a => {
+    if (!$('#agy-sub')) return;
+    if (!a.cli) {
+      $('#agy-sub').innerHTML = '<span class="warn-t">Antigravity CLI가 없습니다 — 자동 업무에서 Neon · Hydrogen을 쓰려면 설치해 주세요</span>';
+      $('#agy-ctl').innerHTML = '<button class="ghost" id="agy-inst">자동 설치</button><a class="ghost" href="https://antigravity.google/docs/cli/reference" target="_blank" rel="noopener">안내</a>';
+      $('#agy-inst').onclick = async () => {
+        const r = await fetch('/api/agy_install', {method: 'POST'});
+        if (!r.ok) { notify('설치 창을 열지 못했습니다', ''); return; }
+        $('#agy-sub').textContent = '열린 PowerShell 창에서 설치가 끝난 뒤 [다시 확인]을 누르세요';
+        $('#agy-ctl').innerHTML = '<button class="ghost" id="agy-re">다시 확인</button>';
+        $('#agy-re').onclick = () => { $('#agy-sub').textContent = '확인 중…'; api('/api/agy_status').then(drawAgy); };
+      };
+      return;
+    }
+    const avail = [a.has_neon ? 'Neon' : '', a.has_hydrogen ? 'Hydrogen' : ''].filter(Boolean);
+    $('#agy-sub').innerHTML = a.logged_in
+      ? (avail.length ? `${avail.join(' · ')} 사용 가능` : '<span class="warn-t">로그인됨 · Neon 권한이 없습니다 (Google AI Pro/Ultra 필요)</span>')
+      : '<span class="warn-t">로그인이 필요합니다 (Google AI Pro/Ultra 계정)</span>';
+    $('#agy-ctl').innerHTML = `${a.logged_in && avail.length ? '<span class="ok">연결됨</span>' : ''}<button class="ghost" id="agy-in">${a.logged_in ? '계정 바꾸기' : '로그인'}</button><button class="ghost" id="agy-re">다시 확인</button>`;
+    $('#agy-re').onclick = () => { $('#agy-sub').textContent = '확인 중…'; api('/api/agy_status').then(drawAgy); };
+    $('#agy-in').onclick = async () => {
+      if (a.logged_in && !await askConfirm('다른 Google 계정으로 Antigravity에 로그인할까요?', {sub: '열린 창에서 /logout 후 다시 로그인하거나 새 계정으로 인증할 수 있습니다', ok: '창 열기'})) return;
+      const r = await fetch('/api/agy_login', {method: 'POST'});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.error) { notify('로그인 창을 열지 못했습니다', j.error || ''); return; }
+      $('#agy-sub').textContent = '열린 창과 브라우저에서 로그인을 마친 뒤 [다시 확인]을 누르세요';
+      $('#agy-ctl').innerHTML = '<button class="ghost" id="agy-re2">다시 확인</button>';
+      $('#agy-re2').onclick = () => { $('#agy-sub').textContent = '확인 중…'; api('/api/agy_status').then(drawAgy); };
+    };
+  };
+  if (s.agent_enabled) api('/api/agy_status').then(drawAgy).catch(() => {});
   // 구글 캘린더 커넥터: 확인에 5~15초 걸려서 페이지당 한 번만 자동 확인하고 결과를 기억한다
   const CONNECT = '<a class="ghost" href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">연결하기</a>';
   const drawCal = c => {

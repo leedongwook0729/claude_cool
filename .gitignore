@@ -33,4 +33,5 @@ agent.lock
 agent_cache/
 agent_settings.json
 agent_guide.md
-agy_skills/
+# 개인 구글 드라이브 폴더 ID 가 든 위키 스킬 (선생님 PC 전용)
+agy_skills/work-wiki-drive-v2/

@@ -70,7 +70,7 @@ if ((Resolve-Path $Src).Path.TrimEnd('\') -ieq $Dst.TrimEnd('\')) {
     # 코드만 복사한다. 설정·요약·로그인 정보 같은 이 PC의 데이터는 덮어쓰지 않는다.
     $items = @('*.py', '*.bat', '*.ps1', '*.md', '.gitignore')
     foreach ($pat in $items) { Copy-Item (Join-Path $Src $pat) $Dst -Force -ErrorAction SilentlyContinue }
-    foreach ($dir in @('web', 'chat-skill', 'code-skill')) {
+    foreach ($dir in @('web', 'chat-skill', 'code-skill', 'agy_skills')) {
         if (Test-Path (Join-Path $Src $dir)) { Copy-Item (Join-Path $Src $dir) $Dst -Recurse -Force }
     }
     Say "  복사했습니다." Green
