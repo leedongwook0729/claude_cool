@@ -32,7 +32,7 @@ button:disabled{opacity:.4;cursor:default}
 
 /* 머리 */
 header{flex:none;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:saturate(180%) blur(18px);border-bottom:1px solid var(--line);z-index:10}
-.bar{padding:10px 16px;display:flex;align-items:center;gap:12px}
+.bar{padding:8px 16px;display:flex;align-items:center;gap:12px}
 h1{font-size:17px;margin:0;font-weight:650;letter-spacing:-.02em}
 .status{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
@@ -59,27 +59,27 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 
 /* ── 업무: 메시지 앱 모양 ── */
 #v-work{background:var(--panel)}
-.side{width:310px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--panel)}
+.side{width:360px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--panel)}
 .side-top{padding:10px 12px 8px;display:flex;flex-direction:column;gap:8px}
 .search{width:100%;border:0;border-radius:9px;padding:6px 10px;background:var(--fill);outline:none}
 .seg2{display:flex;background:var(--fill);border-radius:8px;padding:2px}
 .seg2 button{flex:1;font-size:12px;padding:3px 0;border-radius:6px;color:var(--muted)}
 .seg2 button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .convs{flex:1;overflow:auto;padding:0 8px 12px}
-.conv{display:flex;gap:10px;padding:9px 8px;border-radius:10px;cursor:pointer;position:relative}
+.conv{display:flex;gap:10px;padding:10px 12px 10px 16px;border-radius:10px;cursor:pointer;position:relative}
 .conv:hover{background:var(--hover)}
 .conv.sel{background:var(--sel);color:#fff}
 .conv.sel .c-time,.conv.sel .c-prev,.conv.sel .c-st{color:rgba(255,255,255,.85)}
 .av{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-weight:600;font-size:15px;background:linear-gradient(180deg,#a5a5ab,#8e8e93)}
 .c-body{flex:1;min-width:0}
 .c-top{display:flex;gap:6px;align-items:baseline}
-.c-name{font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-name{font-weight:600;flex:1;min-width:0;line-height:1.35}
 .c-time{font-size:12px;color:var(--muted);white-space:nowrap}
-.c-prev{font-size:13px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
+.c-prev{font-size:13px;color:var(--muted);line-height:1.35;margin-top:1px}
 .c-st{font-size:11.5px;color:var(--muted);margin-top:2px;display:flex;gap:5px;align-items:center}
 .c-st .due{color:var(--danger)}
 .conv.sel .c-st .due{color:#fff}
-.unread{position:absolute;left:-2px;top:50%;width:9px;height:9px;margin-top:-5px;border-radius:50%;background:var(--sel)}
+.unread{position:absolute;left:3px;top:50%;width:9px;height:9px;margin-top:-5px;border-radius:50%;background:var(--sel)}
 .d-ask{background:var(--warn)} .d-ready{background:var(--ok)} .d-work{background:var(--accent)} .d-hold{background:transparent;border:1.5px solid var(--faint)}
 .empty{color:var(--faint);font-size:13px;padding:24px 12px;text-align:center}
 
@@ -296,6 +296,17 @@ function relTime(d){
 }
 const modelOf = j => pick[j.id] || j.model_default || 'sonnet';
 
+// 목록 미리보기: 첫 문장에서 앞 마디만 (말줄임표 없이 짧게)
+function brief(t, max = 34){
+  t = String(t||'').replace(/\s+/g, ' ').trim();
+  t = t.split(/(?<=[.!?。]|[다요]\.)\s|(?<=[:：])\s/)[0].replace(/[.。:：]$/, '');
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const at = Math.max(cut.lastIndexOf(', '), cut.lastIndexOf(' 및 '), cut.lastIndexOf('·'), cut.lastIndexOf('('));
+  if (at >= 12) return cut.slice(0, at).trim();
+  const sp = cut.lastIndexOf(' ');
+  return (sp >= 12 ? cut.slice(0, sp) : cut).replace(/[,(·]\s*$/, '').trim();
+}
 // ── 왼쪽: 대화 목록 ──
 function renderConvs(){
   const q = ($('#cq').value||'').trim();
@@ -306,9 +317,9 @@ function renderConvs(){
   if (!jobs.find(j => j.id===sel) && jobs.length && EMBED!=='msg') sel = jobs[0].id;
   $('#convs').innerHTML = jobs.map(j => {
     const [dc, sl] = stLabel(j), last = (j.chat||[]).slice(-1)[0];
-    const prev = last ? (last.who==='me' ? '나: ' : '') + last.text : (j.report?.summary || j.label);
+    const prev = brief(last ? (last.who==='me' ? '나: ' : '') + last.text
+      : groupOf(j)==='ask' ? (j.question?.text || '') : (j.report?.summary || j.prep || j.why || ''));
     return `<div class="conv ${j.id===sel?'sel':''}" data-conv="${esc(j.id)}">${groupOf(j)==='ask'?'<span class="unread"></span>':''}
-      ${avatar(sender(j))}
       <div class="c-body"><div class="c-top"><span class="c-name">${esc(j.label)}</span><span class="c-time">${esc(relTime(last?.t || j.msg.date))}</span></div>
         <div class="c-prev">${esc(prev)}</div>
         <div class="c-st">${dc?`<span class="dot ${dc}"></span>`:''}${esc(sl)} · ${esc(sender(j))}${j.due?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div></div></div>`;
@@ -400,7 +411,7 @@ function renderThread(){
   const sameJob = lastSig.split('|')[0] === j.id;
   lastSig = sig;
   const ph = g==='ask' ? 'AI에게 답하기…' : 'AI에게 지시하기… (예: 3번 항목을 더 짧게)';
-  el.innerHTML = `<div class="t-head">${avatar(sender(j))}<div class="t-title"><b>${esc(j.label)}</b>
+  el.innerHTML = `<div class="t-head"><div class="t-title"><b>${esc(j.label)}</b>
       <span>${dc?`<span class="dot ${dc}" style="display:inline-block;margin-right:4px"></span>`:''}${esc(sl)} · ${esc(j.kind_label)}${j.due?' · '+esc(dueTxt(j.due)):''}</span></div>${menu(j)}</div>
     <div class="msgs" id="msgs">${bubbles(j)}</div>
     <div class="compose">

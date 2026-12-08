@@ -346,6 +346,8 @@ dialog[open]{display:flex;flex-direction:column;max-height:90vh;animation:rise .
 /* 넓은 화면의 메시지 탭: 왼쪽 목록 / 오른쪽 본문 (좁으면 팝업) */
 #s-pane{display:none}
 body.splitmode main{max-width:1480px;padding-bottom:0}
+body.agentmode main{max-width:none;padding:10px 14px 0}
+#agent-frame{width:100%;border:0;display:block;border-radius:12px}
 body.splitmode .split{display:grid;grid-template-columns:minmax(340px,420px) minmax(0,1fr);gap:20px;align-items:start}
 body.splitmode #s-pane{display:block;position:sticky;top:78px;height:calc(100vh - 96px)}
 /* 목록과 본문은 각자 스크롤 (끝에 닿아도 페이지로 넘어가지 않게) */
@@ -564,7 +566,7 @@ a.ghost{text-decoration:none;display:inline-block}
     <div id="f-list"></div>
   </section>
 
-  <section id="tab-agent" hidden><iframe id="agent-frame" title="자동 업무" style="width:100%;height:calc(100vh - 120px);border:0;display:block"></iframe></section>
+  <section id="tab-agent" hidden><iframe id="agent-frame" title="자동 업무"></iframe></section>
 
   <section id="tab-settings" hidden><div id="st"></div></section>
 </main>
@@ -722,6 +724,7 @@ const sumHtml = (m, f=esc) => m.summary ? f(m.summary) : `<span class="fallback"
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x===b));
   document.querySelectorAll('main section').forEach(s => s.hidden = s.id !== 'tab-'+b.dataset.tab);
+  document.body.classList.toggle('agentmode', b.dataset.tab === 'agent');   // 자동 업무: 화면 전체 너비
   updateSplit();
   ({todos: loadTodos, settings: loadSettings, files: loadFiles, search, agent: loadAgentTab})[b.dataset.tab]?.();
 });
@@ -743,7 +746,13 @@ function agBadge(m){
 async function loadAgentTab(){
   const f = $('#agent-frame');
   if (!f.src) f.src = '/agent?embed=tab';
+  fitAgent();
 }
+function fitAgent(){   // 자동 업무 화면을 창 아래 끝까지
+  const f = $('#agent-frame'); if (!f || $('#tab-agent').hidden) return;
+  f.style.height = Math.max(400, innerHeight - f.getBoundingClientRect().top - 10) + 'px';
+}
+addEventListener('resize', fitAgent);
 function card(m){
   // 첨부는 목록에서 작은 클립 표시만 (파일 목록은 쪽지를 열면 보인다)
   const files = m.files?.length ? `<span class="fcnt" title="${esc(m.files.map(f => f.name).join('\n'))}">${CLIP}${m.files.length > 1 ? m.files.length : ''}</span>` : '';
