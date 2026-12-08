@@ -437,8 +437,8 @@ GUIDE_BLOCK = """
 >>>
 [이 지침을 자동 실행에 맞게 읽는 법]
 - '질문한다/물어본다' → [막혔을 때] 방식(status="question"). 빠진 정보는 한 번에 모아서 묻는다.
-- '채팅으로 전달' → report.outputs. 'PC의 해당 기업·사업 폴더에도 저장' → 넣을 폴더(드라이브 안 절대경로)를 report.save_to 에 적고,
-  [범위]의 확인 절차로 승인받으면 그 폴더에 새 이름으로 복사한다(덮어쓰기 금지).
+- '채팅으로 전달' → report.outputs. 완성 파일은 output_dir(00. 진행 중\\자동 업무 아래)에만 둔다.
+  지침·프로젝트 문서의 저장 위치 규칙('해당 기업·사업 폴더에도 저장', '00. 진행 중에 바로 저장')은 자동 업무에는 적용하지 않는다(선생님 지정).
 - '칸별로 무엇을 채웠는지 요약' → report.filled. 빈칸·추정·검수에서 찾은 문제는 needs_check.
 - 파일명은 지침의 '양식명_대상' 규칙을 따른다(앞의 '_{NAME}' 규칙 대신).
 - 「서식별 작성 규칙」「일회성 업무·일정」·knowledge/ : {DOCS}
@@ -468,7 +468,7 @@ def _docs_inline(docs: str, limit: int = 40000) -> str:
         parts.append(f'「{os.path.splitext(name)[0]}」 ({p})\n<<<\n{t}\n>>>')
     if not parts:
         return f'폴더 {docs} 에 문서가 없다.'
-    return ('아래 문서를 따른다. 지침과 다르면 이 문서(나중에 확정된 규칙)가 우선이다. 저장 위치 규칙이 있으면 report.save_to 도 그것을 따른다.\n'
+    return ('아래 문서를 따른다. 지침과 다르면 이 문서(나중에 확정된 규칙)가 우선이다. 단 저장 위치 규칙은 빼고(완성 파일은 output_dir) 따른다.\n'
             + '\n'.join(parts) + f'\n그 밖의 자료(knowledge 등)는 {docs} 에서 찾는다.')
 
 
@@ -588,7 +588,6 @@ report 의 "neis" 에 필요한 조회를 적고 status="question" 으로 멈춘
  "checks": {...}  (kind=form 일 때),
  "neis": [...]  (NEIS 조회가 필요할 때만),
  "filled": [{"field": "칸 이름", "value": "채운 내용(길면 앞부분)"}]  (양식을 채웠을 때),
- "save_to": "결과 파일을 넣을 드라이브 폴더 절대경로"  (알 때만),
  "new_rules": ["서식명: 새로 확정된 작성 규칙"]  (있을 때만),
  "chat_reply": "선생님 지시에 대한 짧은 답: 무엇을 어떻게 바꿨는지 1~3문장"  (선생님 지시를 받아 이어서 할 때만),
  "question": {"text": "...", "options": ["...", "..."]}  (status=question 일 때만)}
