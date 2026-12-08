@@ -105,7 +105,6 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 .card-m{font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card-m .due{color:var(--danger)} .card-m .tg{font-weight:600;margin-right:4px}
 .tg.ask{color:var(--warn)} .tg.ready{color:var(--ok)} .tg.manual{color:var(--muted)}
-.col.done .card{opacity:.6} .col.done .card:hover{opacity:1}
 .odot{position:absolute;top:13px;right:10px;width:8px;height:8px;padding:0;border-radius:50%;background:var(--faint);transition:transform .15s,background .15s}
 .odot::before{content:'';position:absolute;inset:-7px}
 .odot:hover{background:var(--accent);transform:scale(1.4)}
@@ -309,12 +308,13 @@ const KINDS = [['form','양식작성'],['task','일반업무'],['reply','회신�
 const groupOf = j => j.status==='needs_input' ? 'ask' : j.status==='ready' ? 'ready'
   : j.status==='manual' ? 'manual' : (j.status==='closed'||j.status==='done') ? 'closed' : 'work';
 const ORDER = {ask:0, ready:1, work:2, manual:3, closed:4};
-// 칸반 4단계: 접수 → 진행 중(AI) → 지시 대기(선생님 차례) → 완료
-const STAGES = [['new','접수'],['run','진행 중'],['wait','지시 대기'],['done','완료']];
-const WAIT_TAG = {ask:'질문', ready:'검토', manual:'직접'};
+// 칸반 4단계: 접수 → 진행 중(AI) → 지시 대기(선생님이 볼 차례) → 직접 할 일. 완료한 일은 보드에서 빠진다
+const STAGES = [['new','접수'],['run','진행 중'],['wait','지시 대기'],['mine','직접 할 일']];
+const WAIT_TAG = {ask:'질문', ready:'검토'};
 function stageOf(j){
   const g = groupOf(j);
   if (g==='closed') return 'done';
+  if (g==='manual') return 'mine';
   if (WAIT_TAG[g]) return 'wait';
   return S.busy_job===j.id || ['downloaded','matched','neis'].includes(j.status) ? 'run' : 'new';
 }
@@ -361,16 +361,16 @@ function brief(t, max = 34){
 function renderConvs(){
   const q = ($('#cq').value||'').trim();
   const jobs = S.jobs.filter(j => !q || (j.label + j.msg.from + (j.msg.title||'')).includes(q));
-  const by = {new:[], run:[], wait:[], done:[]};
+  const by = {new:[], run:[], wait:[], mine:[], done:[]};
   for (const j of jobs) by[stageOf(j)].push(j);
-  for (const k of ['new','run','wait']) by[k].sort((a,b) => (ORDER[groupOf(a)]-ORDER[groupOf(b)]) || (b.msg.date > a.msg.date ? 1 : -1));
+  for (const k of ['new','run','wait','mine']) by[k].sort((a,b) => (ORDER[groupOf(a)]-ORDER[groupOf(b)]) || (b.msg.date > a.msg.date ? 1 : -1));
   by.done.sort((a,b) => (b.updated||'') > (a.updated||'') ? 1 : -1);
   const card = j => { const g = groupOf(j), rid = j.id.split('_recv').pop();
     return `<div class="card ${open&&j.id===sel?'sel':''}" data-conv="${esc(j.id)}">
       <button class="odot" data-openmsg="${esc(rid)}" title="쪽지 원문 보기" aria-label="쪽지 원문 보기"></button>
       <div class="card-t" title="${esc(j.label)}">${esc(j.label)}</div>
       <div class="card-m">${WAIT_TAG[g]?`<span class="tg ${g}">${WAIT_TAG[g]}</span>`:''}${esc(sender(j))}${j.due&&g!=='closed'?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div></div>`; };
-  $('#convs').innerHTML = STAGES.map(([k, l]) => { const list = k==='done' ? by.done.slice(0, 40) : by[k];
+  $('#convs').innerHTML = STAGES.map(([k, l]) => { const list = by[k];
     return `<section class="col ${k}"><div class="col-h">${l}<span class="n">${by[k].length}</span></div>
       <div class="col-b">${list.map(card).join('') || '<div class="empty">없음</div>'}</div></section>`; }).join('');
 }
