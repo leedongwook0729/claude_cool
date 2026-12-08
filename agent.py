@@ -449,12 +449,35 @@ GUIDE_BLOCK = """
 """
 
 
+def _docs_inline(docs: str, limit: int = 40000) -> str:
+    """프로젝트 문서 폴더의 .md 를 프롬프트에 그대로 싣는다 (짧은 규칙 문서라 매번 읽게 하는 것보다 확실하다)."""
+    parts, used = [], 0
+    for name in sorted(os.listdir(docs)):
+        p = os.path.join(docs, name)
+        if not name.lower().endswith(('.md', '.txt')) or not os.path.isfile(p):
+            continue
+        try:
+            with open(p, encoding='utf-8') as f:
+                t = f.read().strip()
+        except (OSError, UnicodeDecodeError):
+            continue
+        if used + len(t) > limit:
+            parts.append(f'(「{os.path.splitext(name)[0]}」은 길어서 생략 — 필요하면 {p} 를 Read)')
+            continue
+        used += len(t)
+        parts.append(f'「{os.path.splitext(name)[0]}」 ({p})\n<<<\n{t}\n>>>')
+    if not parts:
+        return f'폴더 {docs} 에 문서가 없다.'
+    return ('아래 문서를 따른다. 지침과 다르면 이 문서(나중에 확정된 규칙)가 우선이다. 저장 위치 규칙이 있으면 report.save_to 도 그것을 따른다.\n'
+            + '\n'.join(parts) + f'\n그 밖의 자료(knowledge 등)는 {docs} 에서 찾는다.')
+
+
 def guide_block() -> str:
     g = guide_text()
     if not g:
         return ''
     docs = project_docs_dir()
-    docs_txt = (f'사본 폴더 {docs} 에서 해당 문서를 찾아 Read 로 읽고 따른다.' if docs else
+    docs_txt = (_docs_inline(docs) if docs else
                 '이 PC에 사본이 없다. 그 규칙을 몰라 중요한 부분을 추측해야 하면 needs_check 에 적는다.')
     hz = skill_dir('humanizer')
     return (GUIDE_BLOCK.replace('{GUIDE}', g).replace('{DOCS}', docs_txt)
