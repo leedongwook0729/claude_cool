@@ -549,8 +549,8 @@ function bubbles(j){
     `${g==='ready'?`<button class="gh sm" data-st="${esc(j.id)}" data-v="done">보냈어요</button>`:''}<button class="solid sm" data-reply="${esc(j.id)}">${ico('reply')}답장</button>`));
   if ((r.new_rules||[]).length) res.push(sect('t-ok', 'rule', '새로 정한 작성 규칙', `<ul class="ul">${r.new_rules.map((x,i)=>`<li>${esc(x)} ${(j.rules_added||[]).includes(i) ? '<span class="ruleok">✓ 문서에 넣음</span>' : `<button class="gh sm" data-rule="${esc(j.id)}" data-idx="${i}">작성 규칙에 넣기</button>`}</li>`).join('')}</ul><p class="sub">넣으면 다음 작업부터 따릅니다.</p>`));
   if (j.hold && g==='work') res.push(sect('t-ink', 'info', '보류됨', `<p class="lead">${esc(j.hold)}</p><div class="acts"><button class="solid" data-start="${esc(j.id)}">준비 시작</button></div>`));
-  if (g==='manual') res.push(sect('t-ink', 'todo', '직접 처리하기로 한 일', `<div class="acts"><button class="solid" data-st="${esc(j.id)}" data-v="done">했어요</button></div>`));
-  if (g==='closed') res.push(sect('t-ink', 'info', j.status==='done'?'완료한 일':'숨긴 일', `<div class="acts"><button class="gh" data-st="${esc(j.id)}" data-v="reopen">다시 꺼내기</button></div>`));
+  if (g==='manual') res.push(sect('t-ink', 'todo', '직접 처리하기로 한 일', `<div class="acts"><button class="solid" data-st="${esc(j.id)}" data-v="done">했어요</button><button class="gh dim" data-st="${esc(j.id)}" data-v="closed" title="하지 않아도 되는 일로 치우고 완료 목록에 넣습니다">안 해도 돼요</button></div>`));
+  if (g==='closed') res.push(sect('t-ink', 'info', j.status==='done'?'완료한 일':'하지 않기로 한 일', `<div class="acts"><button class="gh" data-st="${esc(j.id)}" data-v="reopen">다시 꺼내기</button></div>`));
   // AI가 일하는 동안: 예전 결과는 블라인드처럼 접고, 새로 만드는 자리를 보여 준다
   if (busy && res.length && peek !== j.id) o.push(`<div class="res rolled" id="res"></div><button class="peek" data-peek="${esc(j.id)}">${ico('down')}이전 결과 펼쳐 보기</button>`);
   else if (res.length) o.push(`<div class="res${lastWork.id===j.id&&lastWork.w&&!busy?' enter':''}" id="res">${res.join('')}</div>`);
