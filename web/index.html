@@ -767,7 +767,9 @@ function bindAgentBox(root, id){
   if (localStorage.getItem('agOpen') && AGMAP[id]) open(true);
 }
 addEventListener('message', e => {   // 쪽지 창 안 자동 업무 높이 맞추기
-  if (e.origin !== location.origin || !e.data?.agentHeight) return;
+  if (e.origin !== location.origin) return;
+  if (e.data?.openMsg) { openMsg(String(e.data.openMsg), 'recv'); return; }   // 자동 업무 대화의 [쪽지 원문 보기]
+  if (!e.data?.agentHeight) return;
   document.querySelectorAll('.agframe').forEach(f => { if (f.contentWindow === e.source) f.style.height = (e.data.agentHeight + 4) + 'px'; });
 });
 let SEL = '';   // 분할 화면에서 지금 열려 있는 쪽지 (box#id)

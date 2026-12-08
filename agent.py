@@ -554,8 +554,15 @@ def _settings() -> dict:
     return _read_json(os.path.join(HERE, 'agent_settings.json'), {})
 
 
+def is_hwp_job(job: dict) -> bool:
+    return job['kind'] == 'form' and any(n.lower().endswith(('.hwp', '.hwpx')) for n in job.get('forms') or [])
+
+
 def _work_model(job: dict) -> str:
+    """작업 모델. 한글(hwp·hwpx) 양식은 레이아웃을 망치기 쉬워 기본 Opus, 나머지는 기본 Sonnet."""
     s = _read_json(os.path.join(HERE, 'agent_settings.json'), {})
+    if is_hwp_job(job):
+        return s.get('hwpx_model', 'opus')
     return s.get('form_model', 'sonnet') if job['kind'] == 'form' else s.get('task_model', 'sonnet')
 
 
@@ -1142,7 +1149,7 @@ def job_view(j: dict) -> dict:
                         'why': m.get('why', ''), 'confidence': m.get('confidence')}
                     for n, m in (j.get('matches') or {}).items()},
         'report': {k: rep.get(k) for k in ('status', 'summary', 'outputs', 'needs_check', 'manual', 'reply_draft', 'checks')},
-        'chat': (j.get('chat') or [])[-30:],
+        'chat': (j.get('chat') or [])[-30:], 'model_default': _work_model(j),
         'hold': j.get('hold', ''), 'neis': j.get('neis'), 'cost': j.get('cost'), 'updated': j.get('updated', ''), 'log': (j.get('log') or [])[-12:],
     }
 
@@ -1198,6 +1205,7 @@ def api_get(path: str, q: dict):
                      'last_check': DASH['last_check'], 'last_run': st.get('last_run', ''),
                      'auto': auto_on(), 'hwp_forms': _settings().get('hwp_forms', 'convert'),
                      'work_model': _settings().get('task_model', 'sonnet'),
+                     'hwpx_model': _settings().get('hwpx_model', 'opus'),
                      'daily_budget': _settings().get('daily_budget', 5),
                      'spent_today': spent_today(),
                      'info_count': sum(j['kind'] == 'info' for j in jobs),
@@ -1224,6 +1232,8 @@ def api_post(path: str, b: dict):
             s = _settings()
             if 'daily_budget' in b:
                 b['daily_budget'] = max(0.0, float(b['daily_budget']))
+            if b.get('hwpx_model') in WORK_MODELS:      # 한글 양식 작업 기본 모델
+                s['hwpx_model'] = b.pop('hwpx_model')
             if b.get('work_model') in WORK_MODELS:      # 자동 처리 기본 모델 (양식·일반 업무 모두)
                 s['form_model'] = s['task_model'] = b.pop('work_model')
             for k in ('auto', 'hwp_forms', 'daily_budget'):

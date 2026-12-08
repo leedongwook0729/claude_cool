@@ -9,32 +9,35 @@
   --bg:#f5f5f7; --panel:#fff; --line:rgba(0,0,0,.07); --text:#1d1d1f; --muted:#86868b; --faint:#aeaeb2;
   --fill:rgba(118,118,128,.09); --hover:rgba(118,118,128,.06); --accent:#0071e3; --accent-soft:rgba(0,113,227,.09);
   --warn:#c25e00; --ok:#248a3d; --danger:#d70015; --r:12px;
+  --me:#0a84ff; --them:#e9e9eb; --them-text:#1d1d1f; --sel:#0a84ff;
 }
 @media (prefers-color-scheme: dark){:root{
   --bg:#000; --panel:#1c1c1e; --line:rgba(255,255,255,.09); --text:#f5f5f7; --muted:#98989d; --faint:#636366;
   --fill:rgba(118,118,128,.22); --hover:rgba(118,118,128,.14); --accent:#0a84ff; --accent-soft:rgba(10,132,255,.16);
   --warn:#ff9f0a; --ok:#30d158; --danger:#ff453a;
+  --them:#26252a; --them-text:#f5f5f7;
 }}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 "Pretendard Variable",Pretendard,-apple-system,"Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased}
-button,select,input{font:inherit;color:inherit}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Pretendard Variable",Pretendard,-apple-system,"Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column}
+button,select,input,textarea{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer;border-radius:8px;padding:5px 10px}
 button:disabled{opacity:.4;cursor:default}
 .btn{background:var(--fill)}
-.btn:hover{background:var(--hover);filter:brightness(.97)}
+.btn:hover{filter:brightness(.97)}
 .pri{background:var(--accent);color:#fff}
 .link{color:var(--accent);padding:2px 4px}
 .muted{color:var(--muted)} .small{font-size:12.5px}
+.sp{flex:1}
 
 /* 머리 */
-header{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:saturate(180%) blur(18px);border-bottom:1px solid var(--line)}
-.bar{max-width:920px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:12px}
+header{flex:none;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:saturate(180%) blur(18px);border-bottom:1px solid var(--line);z-index:10}
+.bar{padding:10px 16px;display:flex;align-items:center;gap:12px}
 h1{font-size:17px;margin:0;font-weight:650;letter-spacing:-.02em}
 .status{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:none}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex:none}
 .status.busy{color:var(--accent)} .status.busy .dot{background:var(--accent);animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.25}}
-.sp{flex:1}
 .tabs{display:inline-flex;background:var(--fill);border-radius:9px;padding:2px}
 .tabs button{padding:4px 14px;border-radius:7px;font-size:13px;color:var(--muted)}
 .tabs button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08)}
@@ -44,67 +47,108 @@ h1{font-size:17px;margin:0;font-weight:650;letter-spacing:-.02em}
 .toggle i::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:.2s}
 .toggle input:checked + i{background:var(--ok)} .toggle input:checked + i::after{left:14px}
 .gear{position:relative}
-.pop{position:absolute;right:0;top:34px;width:300px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.14);padding:14px;display:none;z-index:20}
+.pop{position:absolute;right:0;top:34px;width:310px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.14);padding:14px;display:none;z-index:20}
 .pop.on{display:block}
 .pop label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;font-size:13px}
 .pop select,.pop input[type=number]{border:1px solid var(--line);border-radius:7px;padding:3px 6px;background:var(--panel)}
 
-main{max-width:920px;margin:0 auto;padding:18px 20px 60px}
-.view{display:none} .view.on{display:block}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+.view{display:none;flex:1;min-height:0} .view.on{display:flex}
+.scroll{flex:1;overflow:auto;padding:18px 20px 40px}
+.wrap{max-width:960px;margin:0 auto}
 
-/* 업무 목록 */
-.grp{margin:22px 0 6px;font-size:12px;font-weight:600;color:var(--muted);display:flex;gap:6px;align-items:center;letter-spacing:.01em}
-.grp:first-child{margin-top:0}
-.grp .n{color:var(--faint);font-weight:500}
-.list{background:var(--panel);border-radius:var(--r);border:1px solid var(--line);overflow:hidden}
-.item + .item{border-top:1px solid var(--line)}
-.row{display:flex;align-items:center;gap:10px;padding:11px 14px;cursor:pointer}
-.row:hover{background:var(--hover)}
-.row .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row .m{font-size:12.5px;color:var(--muted);white-space:nowrap}
-.due{font-size:12px;color:var(--danger)}
-.chev{color:var(--faint);transition:.15s;font-size:11px}
-.item.open .chev{transform:rotate(90deg)}
+/* ── 업무: 메시지 앱 모양 ── */
+#v-work{background:var(--panel)}
+.side{width:310px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--panel)}
+.side-top{padding:10px 12px 8px;display:flex;flex-direction:column;gap:8px}
+.search{width:100%;border:0;border-radius:9px;padding:6px 10px;background:var(--fill);outline:none}
+.seg2{display:flex;background:var(--fill);border-radius:8px;padding:2px}
+.seg2 button{flex:1;font-size:12px;padding:3px 0;border-radius:6px;color:var(--muted)}
+.seg2 button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.convs{flex:1;overflow:auto;padding:0 8px 12px}
+.conv{display:flex;gap:10px;padding:9px 8px;border-radius:10px;cursor:pointer;position:relative}
+.conv:hover{background:var(--hover)}
+.conv.sel{background:var(--sel);color:#fff}
+.conv.sel .c-time,.conv.sel .c-prev,.conv.sel .c-st{color:rgba(255,255,255,.85)}
+.av{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-weight:600;font-size:15px;background:linear-gradient(180deg,#a5a5ab,#8e8e93)}
+.c-body{flex:1;min-width:0}
+.c-top{display:flex;gap:6px;align-items:baseline}
+.c-name{font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-time{font-size:12px;color:var(--muted);white-space:nowrap}
+.c-prev{font-size:13px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
+.c-st{font-size:11.5px;color:var(--muted);margin-top:2px;display:flex;gap:5px;align-items:center}
+.c-st .due{color:var(--danger)}
+.conv.sel .c-st .due{color:#fff}
+.unread{position:absolute;left:-2px;top:50%;width:9px;height:9px;margin-top:-5px;border-radius:50%;background:var(--sel)}
 .d-ask{background:var(--warn)} .d-ready{background:var(--ok)} .d-work{background:var(--accent)} .d-hold{background:transparent;border:1.5px solid var(--faint)}
-.kind{font-size:11.5px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:0 5px;white-space:nowrap}
-.detail{display:none;padding:2px 14px 16px 31px}
-.item.open .detail{display:block}
-.empty{color:var(--faint);font-size:13px;padding:12px 14px}
-.closed-toggle{font-size:12px;color:var(--muted);margin:22px 0 6px;cursor:pointer;display:inline-flex;gap:6px}
+.empty{color:var(--faint);font-size:13px;padding:24px 12px;text-align:center}
 
-/* 펼친 내용 */
-.sum{color:var(--text);margin:2px 0 10px}
-.q{padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--warn) 9%,transparent);margin:2px 0 10px}
-.q b{font-weight:600}
-.opts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.opts button{background:var(--panel);border:1px solid var(--line)}
-.free{display:flex;gap:6px;margin-top:8px}
-input[type=text],textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--panel)}
-textarea{min-height:92px;resize:vertical;line-height:1.5}
-.sec{font-size:11.5px;font-weight:600;color:var(--muted);margin:12px 0 4px;letter-spacing:.02em}
-.file{display:flex;align-items:center;gap:4px;margin:2px 0;flex-wrap:wrap}
-.file .nm{word-break:break-all}
-ul{margin:0;padding-left:18px} li{margin:2px 0}
-li b{font-weight:600}
-.acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:14px}
-.acts select{border:1px solid var(--line);border-radius:7px;padding:3px 6px;background:var(--panel);font-size:12.5px;color:var(--muted)}
-details{margin-top:10px} summary{cursor:pointer;color:var(--muted);font-size:12.5px}
-.log .ev{display:flex;gap:10px;padding:3px 0;font-size:12.5px}
-.log .ev .tm{color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
+.thread{flex:1;min-width:0;display:flex;flex-direction:column}
+.t-head{flex:none;padding:10px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;background:color-mix(in srgb,var(--panel) 85%,transparent)}
+.t-head .av{width:30px;height:30px;font-size:13px}
+.t-title{flex:1;min-width:0}
+.t-title b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.t-title span{font-size:12px;color:var(--muted)}
+.more{position:relative}
+.menu{position:absolute;right:0;top:34px;width:260px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.16);padding:6px;display:none;z-index:15}
+.menu.on{display:block}
+.menu button{display:block;width:100%;text-align:left;padding:7px 10px;border-radius:7px}
+.menu button:hover{background:var(--hover)}
+.menu .mi{padding:7px 10px;font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.menu select{border:1px solid var(--line);border-radius:7px;padding:2px 6px;background:var(--panel);font-size:12.5px}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+
+.msgs{flex:1;overflow:auto;padding:16px 18px 10px;display:flex;flex-direction:column;gap:3px}
+.ts{align-self:center;font-size:11px;color:var(--muted);margin:12px 0 6px;font-weight:500}
+.ts:first-child{margin-top:0}
+.who{font-size:11px;color:var(--muted);margin:6px 0 1px 12px}
+.b{max-width:72%;padding:8px 13px;border-radius:19px;white-space:pre-wrap;word-break:break-word;line-height:1.42;font-size:14px}
+.b.them{align-self:flex-start;background:var(--them);color:var(--them-text);border-bottom-left-radius:6px}
+.b.me{align-self:flex-end;background:var(--me);color:#fff;border-bottom-right-radius:6px}
+.b + .b.them, .b + .b.me{margin-top:2px}
+.b ul{margin:4px 0 0;padding-left:18px} .b li{margin:2px 0}
+.b .h{font-size:11.5px;font-weight:600;opacity:.65;margin-bottom:2px;letter-spacing:.01em}
+.b.att{padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:240px}
+.att-row{display:flex;align-items:center;gap:9px}
+.att-ic{width:32px;height:38px;border-radius:5px;background:var(--panel);display:grid;place-items:center;font-size:10px;font-weight:700;color:var(--accent);flex:none;box-shadow:0 0 0 1px var(--line) inset}
+.att-nm{flex:1;min-width:0;font-size:13px;word-break:break-all;line-height:1.3}
+.att-a{display:flex;gap:2px}
+.att-a button{font-size:12px;padding:2px 6px;color:var(--accent)}
+.b.draft{background:var(--them)}
+.b.draft textarea{display:block;width:100%;min-width:320px;border:0;background:transparent;resize:vertical;min-height:120px;padding:0;outline:none;line-height:1.45;font-size:14px;color:inherit}
+.b-acts{align-self:flex-start;display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 6px 4px}
+.b-acts button{font-size:12.5px;border-radius:99px;padding:4px 12px}
+.pill{background:var(--panel);border:1px solid var(--line);color:var(--accent)}
+.sys{align-self:center;max-width:80%;text-align:center;font-size:12px;color:var(--muted);margin:8px 0;display:flex;flex-direction:column;gap:6px;align-items:center}
+.typing{align-self:flex-start;background:var(--them);border-radius:19px;padding:11px 14px;display:flex;gap:4px;align-items:center;margin-top:4px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.2s} .typing i:nth-child(3){animation-delay:.4s}
+.typing span{font-size:12px;color:var(--muted);margin-left:6px}
+@keyframes blink{0%,80%,100%{opacity:.3}40%{opacity:1}}
+.meta{align-self:flex-end;font-size:11px;color:var(--muted);margin:1px 4px 4px}
+.meta.l{align-self:flex-start}
+
+.compose{flex:none;padding:8px 14px 12px;display:flex;align-items:flex-end;gap:8px;border-top:1px solid var(--line)}
+.mdl{flex:none;border:1px solid var(--line);border-radius:99px;padding:5px 8px;font-size:12px;background:var(--panel);color:var(--muted)}
+.inp{flex:1;display:flex;align-items:flex-end;border:1px solid color-mix(in srgb,var(--faint) 70%,transparent);border-radius:20px;padding:3px 4px 3px 14px;background:var(--panel)}
+.inp textarea{flex:1;border:0;outline:none;resize:none;background:transparent;padding:6px 0;max-height:140px;min-height:22px;line-height:1.4}
+.send{width:30px;height:30px;border-radius:50%;background:var(--me);color:#fff;display:grid;place-items:center;padding:0;flex:none;margin-bottom:1px}
+.send svg{width:16px;height:16px}
+.hint{font-size:11px;color:var(--faint);padding:0 16px 8px;margin-top:-6px}
+.nosel{flex:1;display:grid;place-items:center;color:var(--faint)}
 
 /* 처리 목록 */
 .filters{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
 .chips{display:inline-flex;gap:4px}
 .chips button{font-size:12.5px;color:var(--muted);padding:4px 10px;border-radius:99px}
 .chips button.on{background:var(--text);color:var(--bg)}
-.filters input{max-width:220px;padding:5px 10px;font-size:13px}
+.filters input{max-width:220px;padding:5px 10px;font-size:13px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
 table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:var(--r);overflow:hidden;border:1px solid var(--line);font-size:13px}
 th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:9px 12px;border-top:1px solid var(--line);vertical-align:top}
 tr.r{cursor:pointer} tr.r:hover td{background:var(--hover)}
 td.nowrap{white-space:nowrap} td.num{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 .st{font-size:12px;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
-tr.dt td{border-top:0;padding:0 12px 14px 12px;background:var(--panel)}
 .stats{display:flex;gap:18px;margin-bottom:14px;font-size:12.5px;color:var(--muted)}
 .stats b{color:var(--text);font-weight:600;font-size:15px;margin-right:3px}
 
@@ -114,28 +158,27 @@ tr.dt td{border-top:0;padding:0 12px 14px 12px;background:var(--panel)}
 .evlist .ev + .ev{border-top:1px solid var(--line)}
 .evlist .tm{color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
 .ev.warn .x{color:var(--warn)} .ev.error .x{color:var(--danger)} .ev.ask .x{color:var(--warn)}
+.log .ev{display:flex;gap:8px;font-size:12px;padding:2px 0}
+.log .tm{color:var(--faint);white-space:nowrap}
 
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1d1d1f;color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;opacity:0;transition:.2s;pointer-events:none;z-index:30}
 .toast.on{opacity:.95}
 .err{color:var(--danger)}
+
 /* 쿨메신저 대시보드 안에 끼워 쓸 때 */
 .embed body{background:transparent}
 .embed h1{display:none}
-.embed-msg header{display:none}
-.embed-msg main{padding:0!important;max-width:none!important}
-.embed-msg #v-msg{display:block}
-.chat{margin-top:14px}
-.cms{display:flex;flex-direction:column;gap:6px;margin:6px 0 8px;max-height:320px;overflow:auto}
-.cm{display:flex;flex-direction:column;max-width:85%}
-.cm.me{align-self:flex-end;align-items:flex-end}
-.cm .bub{padding:7px 11px;border-radius:14px;background:var(--fill);white-space:pre-wrap;font-size:13px}
-.cm.me .bub{background:var(--accent);color:#fff}
-.cm .tm{font-size:10.5px;color:var(--faint);margin:1px 6px}
-.chat .free{display:flex;gap:8px;align-items:flex-end}
-.chat .free textarea{flex:1;min-height:40px;resize:vertical}
-.chat .free select{height:34px}
-.mhead2{display:flex;align-items:center;gap:8px;margin:0 0 8px}
-.mhead2 .dot{flex:none}
+.embed-msg,.embed-msg body{height:auto;overflow:hidden}
+.embed-msg body{display:block}
+.embed-msg .thread{display:block}
+.embed-msg header,.embed-msg .side,.embed-msg .t-head .av{display:none}
+.embed-msg main,.embed-msg #v-work{display:block}
+.embed-msg #v-work{background:transparent}
+.embed-msg .msgs{overflow:visible;padding:8px 0}
+.embed-msg .compose{padding:8px 0 4px}
+.embed-msg .hint{padding:0 0 4px}
+.embed-msg .t-head{padding:0 0 8px;background:transparent}
+@media (max-width:760px){.side{width:240px}}
 </style>
 </head>
 <body>
@@ -144,7 +187,7 @@ tr.dt td{border-top:0;padding:0 12px 14px 12px;background:var(--panel)}
   <span id="status" class="status"><span class="dot"></span><span id="statusText">대기 중</span></span>
   <span class="sp"></span>
   <div class="tabs" id="tabs">
-    <button data-tab="work" class="on">업무</button>
+    <button data-tab="work" class="on">대화</button>
     <button data-tab="list">처리 목록</button>
     <button data-tab="log">기록</button>
   </div>
@@ -153,8 +196,10 @@ tr.dt td{border-top:0;padding:0 12px 14px 12px;background:var(--panel)}
   <div class="gear">
     <button class="btn" id="gearBtn" title="설정">⚙</button>
     <div class="pop" id="pop">
-      <label>자동 처리 모델
-        <select id="wmodel"><option value="sonnet">Sonnet (기본)</option><option value="opus">Opus (꼼꼼, 비용↑)</option></select></label>
+      <label>한글(hwp·hwpx) 양식 모델
+        <select id="hmodel"><option value="opus">Opus (기본)</option><option value="sonnet">Sonnet</option></select></label>
+      <label>그 밖의 업무 모델
+        <select id="wmodel"><option value="sonnet">Sonnet (기본)</option><option value="opus">Opus</option></select></label>
       <label>hwp 양식
         <select id="hwp"><option value="convert">자동 변환해서 채우기</option><option value="ask">HWPX 저장 부탁하기</option></select></label>
       <label>하루 예산 <span class="muted small">오늘 <span id="spent"></span> 사용</span>
@@ -165,8 +210,17 @@ tr.dt td{border-top:0;padding:0 12px 14px 12px;background:var(--panel)}
 </div></header>
 
 <main>
-  <section class="view on" id="v-work"></section>
-  <section class="view" id="v-list">
+  <section class="view on" id="v-work">
+    <aside class="side">
+      <div class="side-top">
+        <input class="search" id="cq" placeholder="검색">
+        <div class="seg2" id="cfilter"><button data-cf="open" class="on">진행 중</button><button data-cf="closed">끝난 일</button></div>
+      </div>
+      <div class="convs" id="convs"></div>
+    </aside>
+    <div class="thread" id="thread"><div class="nosel">왼쪽에서 대화를 고르세요</div></div>
+  </section>
+  <section class="view" id="v-list"><div class="scroll"><div class="wrap">
     <div class="stats" id="stats"></div>
     <div class="filters">
       <div class="chips" id="kindChips"></div>
@@ -174,17 +228,16 @@ tr.dt td{border-top:0;padding:0 12px 14px 12px;background:var(--panel)}
       <input type="text" id="q" placeholder="검색">
     </div>
     <div id="table"></div>
-  </section>
-  <section class="view" id="v-log"><div class="evlist" id="events"></div></section>
-  <section class="view" id="v-msg"></section>
+  </div></div></section>
+  <section class="view" id="v-log"><div class="scroll"><div class="wrap"><div class="evlist" id="events"></div></div></div></section>
 </main>
 <div class="toast" id="toast"></div>
 
 <script>
 const $ = s => document.querySelector(s);
 // 쿨메신저 대시보드(8765) 안에 끼워 쓸 때: /agent  → API 는 /api/agent/...
-//   ?embed=tab        : 자동 업무 탭 (머리글 줄임)
-//   ?embed=msg&recv=N : 쪽지 창 안 — 그 쪽지의 자동 업무만
+//   ?embed=tab        : 자동 업무 탭
+//   ?embed=msg&recv=N : 쪽지 창 안 — 그 쪽지의 대화만
 const QS = new URLSearchParams(location.search), EMBED = QS.get('embed') || '', RECV = QS.get('recv') || '';
 const API = location.pathname === '/agent' ? '/api/agent' : '/api';
 const apiUrl = u => u.replace(/^\/api/, API);
@@ -192,9 +245,9 @@ if (EMBED) document.documentElement.classList.add('embed', 'embed-' + EMBED);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const base = p => String(p || '').split(/[\\/]/).pop();
 let S = null, EV = [], editing = false;
-const open = new Set(JSON.parse(sessionStorage.getItem('open') || '[]'));
-let tab = localStorage.getItem('tab') || 'work', kindF = 'all', showClosed = false;
-const saveOpen = () => sessionStorage.setItem('open', JSON.stringify([...open]));
+let tab = EMBED === 'msg' ? 'work' : (localStorage.getItem('tab') || 'work'), kindF = 'all';
+let sel = localStorage.getItem('sel') || '', cfilter = 'open', lastSig = '';
+const pick = {};   // 대화별로 고른 모델 (새로 그려도 유지)
 
 function toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),2600); }
 async function post(url, body){
@@ -214,161 +267,208 @@ const STAGE = {classified:'첨부 받는 중', downloaded:'예전 자료 찾는 
 const KINDS = [['form','양식작성'],['task','일반업무'],['reply','회신만'],['info','안내']];
 const groupOf = j => j.status==='needs_input' ? 'ask' : j.status==='ready' ? 'ready'
   : j.status==='manual' ? 'manual' : (j.status==='closed'||j.status==='done') ? 'closed' : 'work';
-const GROUPS = [['ask','답이 필요해요'],['ready','준비 완료'],['work','준비 중 · 보류'],['manual','직접 할 일']];
+const ORDER = {ask:0, ready:1, work:2, manual:3, closed:4};
 function stLabel(j){
   const g = groupOf(j);
-  if (g==='ask') return ['d-ask','답 필요'];
+  if (g==='ask') return ['d-ask','답이 필요해요'];
   if (g==='ready') return ['d-ready','준비 완료'];
   if (g==='manual') return ['d-hold','직접 할 일'];
   if (g==='closed') return ['', j.status==='done' ? '완료' : '끝남'];
   if (j.hold) return ['d-hold','보류'];
-  return ['d-work', S.busy ? (STAGE[j.status]||'준비 중') : '차례 대기'];
+  return ['d-work', S.busy_job===j.id ? (STAGE[j.status]||'준비 중') : '차례 대기'];
 }
-const md = d => d ? d.slice(5,10).replace('/','.') : '';
-const mdt = d => d ? d.slice(5,16).replace('/','.') : '';
+const mdt = d => d ? d.slice(5,16).replace('/','.').replace('-','.') : '';
 const dueTxt = d => d ? d.slice(5).replace('-','.') + '까지' : '';
-
-function fileRow(path, label){
-  return `<div class="file"><span class="nm">${esc(label||base(path))}</span>
-    <button class="link" data-open="${esc(path)}">열기</button><button class="link" data-reveal="${esc(path)}">폴더</button></div>`;
+const sender = j => String(j.msg.from||'').split('(')[0].trim() || '?';
+const HUES = [211, 140, 28, 280, 350, 190, 45, 250];
+function avatar(name){
+  let h = 0; for (const c of name) h = (h*31 + c.charCodeAt(0)) >>> 0;
+  const hue = HUES[h % HUES.length];
+  return `<span class="av" style="background:linear-gradient(180deg,hsl(${hue} 60% 62%),hsl(${hue} 55% 48%))">${esc(name.slice(0,1))}</span>`;
 }
-function detail(j){
-  const g = groupOf(j), r = j.report || {};
-  let h = '';
+function relTime(d){
+  if (!d) return '';
+  const t = new Date(d.replace(/\//g,'-').replace(' ','T')), now = new Date();
+  if (t.toDateString() === now.toDateString()) return d.slice(11,16);
+  const y = new Date(now); y.setDate(now.getDate()-1);
+  if (t.toDateString() === y.toDateString()) return '어제';
+  return `${t.getMonth()+1}. ${t.getDate()}.`;
+}
+const modelOf = j => pick[j.id] || j.model_default || 'sonnet';
+
+// ── 왼쪽: 대화 목록 ──
+function renderConvs(){
+  const q = ($('#cq').value||'').trim();
+  const jobs = S.jobs.filter(j => j.kind!=='info' || (j.chat||[]).length)
+    .filter(j => (groupOf(j)==='closed') === (cfilter==='closed'))
+    .filter(j => !q || (j.label + j.msg.from + (j.msg.title||'')).includes(q))
+    .sort((a,b) => (ORDER[groupOf(a)]-ORDER[groupOf(b)]) || (b.msg.date > a.msg.date ? 1 : -1));
+  if (!jobs.find(j => j.id===sel) && jobs.length && EMBED!=='msg') sel = jobs[0].id;
+  $('#convs').innerHTML = jobs.map(j => {
+    const [dc, sl] = stLabel(j), last = (j.chat||[]).slice(-1)[0];
+    const prev = last ? (last.who==='me' ? '나: ' : '') + last.text : (j.report?.summary || j.label);
+    return `<div class="conv ${j.id===sel?'sel':''}" data-conv="${esc(j.id)}">${groupOf(j)==='ask'?'<span class="unread"></span>':''}
+      ${avatar(sender(j))}
+      <div class="c-body"><div class="c-top"><span class="c-name">${esc(j.label)}</span><span class="c-time">${esc(relTime(last?.t || j.msg.date))}</span></div>
+        <div class="c-prev">${esc(prev)}</div>
+        <div class="c-st">${dc?`<span class="dot ${dc}"></span>`:''}${esc(sl)} · ${esc(sender(j))}${j.due?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div></div></div>`;
+  }).join('') || `<div class="empty">${cfilter==='closed'?'끝난 일이 없습니다':'진행 중인 일이 없습니다'}</div>`;
+}
+
+// ── 오른쪽: 대화 ──
+function attach(path, label){
+  const ext = (base(path).split('.').pop()||'').toUpperCase().slice(0,4);
+  return `<div class="att-row"><span class="att-ic">${esc(ext)}</span><span class="att-nm">${esc(label||base(path))}</span>
+    <span class="att-a"><button data-open="${esc(path)}">열기</button><button data-reveal="${esc(path)}">폴더</button></span></div>`;
+}
+function bubbles(j){
+  const g = groupOf(j), r = j.report || {}, o = [];
+  const them = (html, cls='') => o.push(`<div class="b them ${cls}">${html}</div>`);
+  // 1) 받은 쪽지
+  if (EMBED !== 'msg'){
+    o.push(`<div class="ts">${esc(mdt(j.msg.date))}</div><div class="who">${esc(j.msg.from)}</div>`);
+    them(`${esc(j.msg.title || j.label)}${(j.msg.files||[]).length?`<div class="h" style="margin-top:6px">첨부 ${j.msg.files.length}개 · ${esc(j.msg.files.join(', '))}</div>`:''}`);
+    o.push(`<div class="b-acts"><button class="pill" data-openmsg="${esc(j.id.split('_recv').pop())}">쪽지 원문 보기</button></div>`);
+  }
+  // 2) 선생님 지시와 AI 답 (시간 순)
+  let lastT = '';
+  for (const c of (j.chat||[])){
+    if (c.who==='me'){
+      if ((c.t||'').slice(0,13) !== lastT.slice(0,13)) o.push(`<div class="ts">${esc(mdt(c.t))}</div>`);
+      o.push(`<div class="b me">${esc(c.text)}</div>`);
+      if (c.model) o.push(`<div class="meta">${c.model==='opus'?'Opus':'Sonnet'}</div>`);
+    } else { o.push(`<div class="who">AI</div>`); them(esc(c.text)); }
+    lastT = c.t || lastT;
+  }
+  // 3) 지금 결과 (AI)
+  const res = [];
+  if (r.summary) res.push(`<div class="b them">${esc(r.summary)}</div>`);
+  else if (!j.hold && g!=='closed' && (j.prep||j.why)) res.push(`<div class="b them">${esc(j.prep ? '준비할 일: '+j.prep : j.why)}</div>`);
+  const files = (r.outputs||[]).map(x=>attach(x.path, base(x.path)));
+  if (!files.length && j.output_dir && r.summary) files.push(attach(j.output_dir, base(j.output_dir)+' (폴더)'));
+  if (files.length) res.push(`<div class="b them att"><div class="h">만든 파일</div>${files.join('')}</div>`);
+  const src = Object.values(j.matches||{}).filter((m,i,a)=>m.pick_path && a.findIndex(x=>x.pick_path===m.pick_path)===i);
+  if (src.length) res.push(`<div class="b them att"><div class="h">참고한 예전 자료</div>${src.map(m=>attach(m.pick_path, m.pick)).join('')}</div>`);
+  if ((r.needs_check||[]).length) res.push(`<div class="b them"><div class="h">확인해 주세요</div><ul>${r.needs_check.map(c=>`<li><b>${esc(c.field)}</b> — ${esc(c.note)}</li>`).join('')}</ul></div>`);
+  if ((r.manual||[]).length) res.push(`<div class="b them"><div class="h">직접 하실 일</div><ul>${r.manual.map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`);
+  if (j.neis && (j.neis.values||[]).length) res.push(`<div class="b them"><div class="h">NEIS에서 가져온 값</div><ul>${j.neis.values.map(v=>`<li>${esc(v.what)}: <b>${esc(v.value)}</b></li>`).join('')}</ul></div>`);
+  if (r.reply_draft){
+    res.push(`<div class="b them draft"><div class="h">답장 초안 · 고쳐 쓸 수 있어요</div><textarea data-draft="${esc(j.id)}">${esc(r.reply_draft)}</textarea></div>`);
+    res.push(`<div class="b-acts"><button class="pri" data-reply="${esc(j.id)}">초안 복사 + 답장 창 열기</button>${g==='ready'?`<button class="pill" data-st="${esc(j.id)}" data-v="done">보냈어요</button>`:''}</div>`);
+  }
+  if (res.length) o.push(`<div class="who">AI${j.updated?` · ${esc(mdt(j.updated))}`:''}</div>`, ...res);
+  // 4) 질문
   if (g==='ask'){
     const q = j.question || {};
-    h += `<div class="q"><b>${esc(q.text)}</b>${q.context?`<div class="small muted" style="margin-top:4px">${esc(q.context)}</div>`:''}
-      <div class="opts">${(q.options||[]).map(o=>`<button data-ans="${esc(j.id)}" data-text="${esc(o)}">${esc(o)}</button>`).join('')}</div>
-      <div class="free"><input type="text" placeholder="직접 답하기" data-free="${esc(j.id)}"><button class="pri" data-freebtn="${esc(j.id)}">보내기</button></div></div>`;
+    o.push(`<div class="who">AI가 묻습니다</div>`);
+    them(`${esc(q.text)}${q.context?`<div class="h" style="margin-top:4px">${esc(q.context)}</div>`:''}`);
+    o.push(`<div class="b-acts">${(q.options||[]).map(x=>`<button class="pill" data-ans="${esc(j.id)}" data-text="${esc(x)}">${esc(x)}</button>`).join('')}
+      <button class="pill" data-st="${esc(j.id)}" data-v="manual">직접 처리할게요</button></div>`);
   }
-  if (r.summary) h += `<div class="sum">${esc(r.summary)}</div>`;
-  else if (j.hold) h += `<div class="sum muted">보류됨 — ${esc(j.hold)}</div>`;
-  if (!r.summary && (j.prep || j.why)) h += `<div class="small muted">${esc(j.prep ? '준비할 일: '+j.prep : j.why)}</div>`;
-  if ((r.outputs||[]).length) h += `<div class="sec">만든 파일</div>` + r.outputs.map(o=>fileRow(o.path)).join('');
-  const src = Object.entries(j.matches||{}).filter(([,m],i,a)=>m.pick_path && a.findIndex(([,x])=>x.pick_path===m.pick_path)===i);
-  if (src.length) h += `<div class="sec">참고한 예전 자료</div>` + src.map(([,m])=>fileRow(m.pick_path, m.pick)).join('');
-  if ((r.needs_check||[]).length) h += `<div class="sec">확인할 곳</div><ul>` + r.needs_check.map(c=>`<li><b>${esc(c.field)}</b> — ${esc(c.note)}</li>`).join('') + `</ul>`;
-  if ((r.manual||[]).length) h += `<div class="sec">직접 하실 일</div><ul>` + r.manual.map(m=>`<li>${esc(m)}</li>`).join('') + `</ul>`;
-  if (r.reply_draft) h += `<div class="sec">답장 초안</div><textarea data-draft="${esc(j.id)}">${esc(r.reply_draft)}</textarea>`;
-  if (j.output_dir && !(r.outputs||[]).length) h += `<div class="sec">결과 폴더</div>` + fileRow(j.output_dir, base(j.output_dir));
-  h += `<div class="acts">`;
-  if (g==='ready') h += `<button class="pri" data-reply="${esc(j.id)}">초안 복사 + 답장 창 열기</button>
-     <button class="btn" data-retry="${esc(j.id)}">다시 하기</button><button class="btn" data-st="${esc(j.id)}" data-v="done">보냈어요</button>`;
-  if (g==='ask') h += `<button class="btn" data-st="${esc(j.id)}" data-v="manual">직접 처리할게요</button>`;
-  if (g==='work' && j.hold) h += `<button class="pri" data-start="${esc(j.id)}">준비 시작</button><button class="btn" data-st="${esc(j.id)}" data-v="manual">직접 처리할게요</button>`;
-  if (g==='manual') h += `<button class="btn" data-st="${esc(j.id)}" data-v="done">했어요</button>`;
-  if (g!=='closed') h += `<button class="link" data-st="${esc(j.id)}" data-v="closed">숨기기</button>`;
-  else h += `<button class="btn" data-st="${esc(j.id)}" data-v="reopen">다시 꺼내기</button>`;
-  h += `<span class="sp"></span><select data-kind="${esc(j.id)}" title="분류 바꾸기 (처음부터 다시 준비)">
-     ${KINDS.map(([k,l])=>`<option value="${k}" ${k===j.kind?'selected':''}>${l}</option>`).join('')}</select>
-     ${j.cost?`<span class="small muted">$${(+j.cost).toFixed(2)}</span>`:''}</div>`;
-  h += chatBox(j);
-  const extra = [];
-  if (j.neis && (j.neis.values||[]).length) extra.push(`<details><summary>NEIS에서 가져온 값 ${j.neis.values.length}개</summary><ul>` +
-     j.neis.values.map(v=>`<li>${esc(v.what)}: <b>${esc(v.value)}</b></li>`).join('') + `</ul></details>`);
-  if ((j.log||[]).length) extra.push(`<details><summary>진행 기록</summary><div class="log">` +
-     j.log.slice().reverse().map(l=>`<div class="ev"><span class="tm">${esc(l.t.slice(5,16))}</span><span>${esc(l.text)}</span></div>`).join('') + `</div></details>`);
-  return h + extra.join('');
+  // 5) 상태 알림
+  if (j.hold && g==='work') o.push(`<div class="sys">보류됨 — ${esc(j.hold)}<button class="pri" data-start="${esc(j.id)}">준비 시작</button></div>`);
+  if (g==='manual') o.push(`<div class="sys">직접 처리하기로 한 일입니다<button class="btn" data-st="${esc(j.id)}" data-v="done">했어요</button></div>`);
+  if (g==='closed') o.push(`<div class="sys">${j.status==='done'?'완료한 일':'숨긴 일'}<button class="btn" data-st="${esc(j.id)}" data-v="reopen">다시 꺼내기</button></div>`);
+  if (S.busy_job===j.id) o.push(`<div class="typing"><i></i><i></i><i></i><span>${esc(STAGE[j.status]||'작업 중')}…</span></div>`);
+  return o.join('');
 }
-// 채팅창: 선생님 지시 → 같은 AI 작업을 이어서 결과물 고치기
-function chatBox(j){
-  const working = S.busy_job === j.id;
-  const msgs = (j.chat||[]).map(c => `<div class="cm ${c.who==='me'?'me':'ai'}"><div class="bub">${esc(c.text)}</div><span class="tm">${esc((c.t||'').slice(5,16))}${c.model?' · '+esc(c.model==='opus'?'Opus':'Sonnet'):''}</span></div>`).join('');
-  return `<div class="chat"><div class="sec">AI에게 지시하기</div>
-    ${msgs ? `<div class="cms">${msgs}</div>` : '<div class="small muted">예: “3번 항목을 더 짧게”, “답장 초안을 존댓말로 더 공손하게”, “평균을 소수 첫째 자리까지”</div>'}
-    ${working ? '<div class="cm ai"><div class="bub muted">작업 중… (1~5분)</div></div>' : ''}
-    <div class="free"><textarea rows="2" placeholder="고칠 점이나 추가로 할 일을 적어 주세요 (Ctrl+Enter 보내기)" data-chat="${esc(j.id)}" ${working?'disabled':''}></textarea>
-    <select data-chatmodel title="이번 지시를 처리할 AI 모델">${[['sonnet','Sonnet'],['opus','Opus']].map(([v,l])=>`<option value="${v}" ${v===chatModel()?'selected':''}>${l}</option>`).join('')}</select>
-    <button class="pri" data-chatbtn="${esc(j.id)}" ${working||S.busy?'disabled':''}>보내기</button></div>
-    <div class="small muted" style="margin-top:4px">Sonnet: 빠르고 저렴 · Opus: 복잡한 양식·긴 글에 더 꼼꼼 (비용이 더 듦)</div></div>`;
+function menu(j){
+  const g = groupOf(j);
+  return `<div class="more"><button class="btn" data-menu title="더 보기">⋯</button><div class="menu" id="menu">
+    ${g!=='closed'?`<button data-retry="${esc(j.id)}">처음부터 다시 하기</button>`:''}
+    ${g!=='manual'&&g!=='closed'?`<button data-st="${esc(j.id)}" data-v="manual">직접 처리할게요</button>`:''}
+    ${g==='ready'?`<button data-st="${esc(j.id)}" data-v="done">보냈어요 (완료)</button>`:''}
+    ${g!=='closed'?`<button data-st="${esc(j.id)}" data-v="closed">숨기기</button>`:`<button data-st="${esc(j.id)}" data-v="reopen">다시 꺼내기</button>`}
+    <hr><div class="mi">분류 <select data-kind="${esc(j.id)}">${KINDS.map(([k,l])=>`<option value="${k}" ${k===j.kind?'selected':''}>${l}</option>`).join('')}</select></div>
+    <div class="mi">쓴 비용 <span>${j.cost?'$'+(+j.cost).toFixed(2):'-'}</span></div>
+    ${(j.log||[]).length?`<hr><div class="mi" style="display:block"><div style="margin-bottom:4px">진행 기록</div><div class="log">${j.log.slice().reverse().map(l=>`<div class="ev"><span class="tm">${esc(l.t.slice(5,16))}</span><span>${esc(l.text)}</span></div>`).join('')}</div></div>`:''}
+  </div></div>`;
 }
-const chatModel = () => localStorage.getItem('chatModel') || S?.work_model || 'sonnet';
-async function sendChat(id){
-  const ta = document.querySelector(`[data-chat="${id}"]`); const v = (ta?.value||'').trim(); if (!v) return;
-  const sel = ta.closest('.chat').querySelector('[data-chatmodel]');
-  const model = sel ? sel.value : chatModel();
-  const r = await post('/api/instruct', {id, text: v, model});
-  if (r.ok){ ta.value=''; toast('지시를 보냈습니다. 반영되면 여기에 답이 옵니다'); }
-  editing = false; load();
+function renderThread(){
+  const j = EMBED==='msg' ? S.jobs.find(x => x.id.endsWith('_recv' + RECV)) : S.jobs.find(x => x.id===sel);
+  const el = $('#thread');
+  if (!j){
+    el.innerHTML = EMBED==='msg' ? `<div class="small muted" style="padding:4px 0">이 쪽지는 자동 업무로 준비한 것이 없습니다${S.auto ? '' : ' (자동 처리가 꺼져 있음)'}.</div>`
+      : '<div class="nosel">왼쪽에서 대화를 고르세요</div>';
+    lastSig = ''; return post2parent();
+  }
+  const [dc, sl] = stLabel(j), g = groupOf(j), working = S.busy_job===j.id;
+  const sig = j.id + '|' + j.updated + '|' + j.status + '|' + working + '|' + (j.chat||[]).length + '|' + !!S.busy;
+  if (sig === lastSig) return;   // 바뀐 게 없으면 다시 그리지 않는다 (스크롤·입력 유지)
+  const box = el.querySelector('.msgs'), atBottom = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const keepText = el.querySelector('#cmp')?.value || '';
+  const sameJob = lastSig.split('|')[0] === j.id;
+  lastSig = sig;
+  const ph = g==='ask' ? 'AI에게 답하기…' : 'AI에게 지시하기… (예: 3번 항목을 더 짧게)';
+  el.innerHTML = `<div class="t-head">${avatar(sender(j))}<div class="t-title"><b>${esc(j.label)}</b>
+      <span>${dc?`<span class="dot ${dc}" style="display:inline-block;margin-right:4px"></span>`:''}${esc(sl)} · ${esc(j.kind_label)}${j.due?' · '+esc(dueTxt(j.due)):''}</span></div>${menu(j)}</div>
+    <div class="msgs" id="msgs">${bubbles(j)}</div>
+    <div class="compose">
+      <select class="mdl" id="mdl" title="이 지시를 처리할 AI 모델">${[['sonnet','Sonnet'],['opus','Opus']].map(([v,l])=>`<option value="${v}" ${v===modelOf(j)?'selected':''}>${l}</option>`).join('')}</select>
+      <div class="inp"><textarea id="cmp" rows="1" placeholder="${ph}" ${working?'disabled':''}></textarea>
+        <button class="send" id="sendBtn" title="보내기 (Enter)" ${working||(S.busy&&g!=='ask')?'disabled':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+    </div>
+    <div class="hint">Enter 보내기 · Shift+Enter 줄바꿈 · ${j.model_default==='opus'?'한글 양식이라 기본 Opus':'Opus는 복잡한 양식·긴 글에 더 꼼꼼 (비용이 더 듦)'}</div>`;
+  const cmp = $('#cmp'); cmp.value = sameJob ? keepText : ''; autoGrow(cmp);
+  const m = $('#msgs'); if (atBottom || !sameJob) m.scrollTop = m.scrollHeight;
+  post2parent();
 }
-function item(j){
-  const [dc] = stLabel(j), id = 'w'+j.id;
-  return `<div class="item ${open.has(id)?'open':''}" data-item="${id}">
-    <div class="row" data-toggle="${id}"><span class="dot ${dc}"></span>
-      <span class="t">${esc(j.label)}</span>
-      ${j.due?`<span class="due">${esc(dueTxt(j.due))}</span>`:''}
-      <span class="m">${esc(j.msg.from)} · ${esc(md(j.msg.date))}</span><span class="chev">▶</span></div>
-    <div class="detail">${open.has(id)?detail(j):''}</div></div>`;
+function post2parent(){ if (EMBED==='msg') parent.postMessage({agentHeight: $('#thread').scrollHeight + 4}, '*'); }
+function autoGrow(t){ t.style.height='auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px'; }
+async function send(){
+  const j = S.jobs.find(x => x.id === (EMBED==='msg' ? S.jobs.find(y=>y.id.endsWith('_recv'+RECV))?.id : sel)); if (!j) return;
+  const t = $('#cmp'), v = (t.value||'').trim(); if (!v) return;
+  $('#sendBtn').disabled = true;
+  const r = groupOf(j)==='ask' ? await post('/api/answer', {id: j.id, text: v})
+                               : await post('/api/instruct', {id: j.id, text: v, model: $('#mdl').value});
+  if (r.ok){ t.value = ''; }
+  editing = false; lastSig = ''; load();
 }
 
-function renderWork(){
-  const jobs = S.jobs.filter(j=>j.kind!=='info');
-  let h = '';
-  for (const [g, title] of GROUPS){
-    const list = jobs.filter(j=>groupOf(j)===g);
-    if (!list.length && g!=='ask' && g!=='ready') continue;
-    h += `<div class="grp">${title}<span class="n">${list.length}</span></div>` +
-         `<div class="list">${list.length ? list.map(item).join('') : '<div class="empty">없음</div>'}</div>`;
-  }
-  const closed = jobs.filter(j=>groupOf(j)==='closed');
-  if (closed.length) h += `<div class="closed-toggle" id="closedToggle">${showClosed?'▾':'▸'} 끝난 일 ${closed.length}</div>` +
-     (showClosed ? `<div class="list">${closed.map(item).join('')}</div>` : '');
-  $('#v-work').innerHTML = h;
-}
+// ── 처리 목록·기록 ──
 function renderList(){
   const all = S.jobs;
   const q = ($('#q').value||'').trim();
   const n = k => all.filter(j=>k==='all'||j.kind===k).length;
   $('#kindChips').innerHTML = [['all','전체'],...KINDS].map(([k,l])=>`<button data-kf="${k}" class="${kindF===k?'on':''}">${l} ${n(k)}</button>`).join('');
-  const done = all.filter(j=>['ready','done','closed','manual'].includes(j.status) && j.kind!=='info').length;
   const cost = all.reduce((a,j)=>a+(+j.cost||0),0);
   $('#stats').innerHTML = `<span><b>${all.length}</b>건 받음</span><span><b>${all.filter(j=>j.status==='ready').length}</b>준비 완료</span>
     <span><b>${all.filter(j=>j.status==='needs_input').length}</b>답 필요</span><span><b>${all.filter(j=>j.hold).length}</b>보류</span>
     <span><b>$${cost.toFixed(2)}</b>누적 비용</span>`;
-  const rows = all.filter(j=>(kindF==='all'||j.kind===kindF) &&
-     (!q || (j.label+j.msg.from+(j.msg.title||'')).includes(q)));
+  const rows = all.filter(j=>(kindF==='all'||j.kind===kindF) && (!q || (j.label+j.msg.from+(j.msg.title||'')).includes(q)));
   let h = `<table><thead><tr><th>받은 시각</th><th>보낸 사람</th><th>내용</th><th>분류</th><th>상태</th><th>마감</th><th style="text-align:right">비용</th></tr></thead><tbody>`;
   for (const j of rows){
-    const [dc, sl] = stLabel(j), id = 'l'+j.id;
-    h += `<tr class="r" data-toggle="${id}"><td class="nowrap muted">${esc(mdt(j.msg.date))}</td><td class="nowrap">${esc(j.msg.from)}</td>
+    const [dc, sl] = stLabel(j);
+    h += `<tr class="r" data-go="${esc(j.id)}" title="대화로 열기"><td class="nowrap muted">${esc(mdt(j.msg.date))}</td><td class="nowrap">${esc(j.msg.from)}</td>
       <td>${esc(j.label)}</td><td class="nowrap muted">${esc(j.kind_label)}</td>
-      <td><span class="st"><span class="dot ${dc}"></span>${esc(sl)}</span></td>
+      <td><span class="st">${dc?`<span class="dot ${dc}"></span>`:''}${esc(sl)}</span></td>
       <td class="nowrap ${j.due?'':'muted'}">${esc(j.due?j.due.slice(5).replace('-','.'):'-')}</td>
       <td class="num">${j.cost?'$'+(+j.cost).toFixed(2):''}</td></tr>`;
-    if (open.has(id)) h += `<tr class="dt"><td colspan="7">${detail(j)}</td></tr>`;
   }
   h += `</tbody></table>`;
-  if (!rows.length) h = '<div class="empty">해당하는 쪽지가 없습니다</div>';
-  $('#table').innerHTML = h;
+  $('#table').innerHTML = rows.length ? h : '<div class="empty">해당하는 쪽지가 없습니다</div>';
 }
 function renderLog(){
   $('#events').innerHTML = EV.map(e=>`<div class="ev ${esc(e.level)}"><span class="tm">${esc((e.t||'').slice(5,16))}</span><span class="x">${esc(e.text)}</span></div>`).join('') || '<div class="empty">아직 기록 없음</div>';
 }
-function renderMsg(){
-  const j = S.jobs.find(x => x.id.endsWith('_recv' + RECV));
-  const [dc, sl] = j ? stLabel(j) : ['', ''];
-  const h = !j ? `<div class="small muted">이 쪽지는 자동 업무로 준비한 것이 없습니다${S.auto ? '' : ' (자동 처리가 꺼져 있음)'}.</div>`
-    : `<div class="mhead2"><span class="dot ${dc}"></span><b>${esc(j.label)}</b><span class="muted small">${esc(sl)} · ${esc(j.kind_label)}${j.due ? ' · ' + esc(dueTxt(j.due)) : ''}</span></div>` + detail(j);
-  $('#v-msg').innerHTML = h;
-  parent.postMessage({agentHeight: document.documentElement.scrollHeight}, '*');
-}
 function render(){
   if (!S) return;
-  if (EMBED === 'msg') { if (!editing) renderMsg(); return; }
+  if (EMBED === 'msg') { if (!editing) renderThread(); return; }
   $('#status').classList.toggle('busy', !!S.busy);
   $('#statusText').textContent = S.busy ? `${S.busy} 중` : (S.error ? '오류' : '대기 중');
   $('#lastRun').innerHTML = (S.last_run?`마지막 처리 ${esc(S.last_run.slice(5,16))}`:'') + (S.error?`<div class="err">${esc(S.error)}</div>`:'');
   $('#spent').textContent = '$' + (S.spent_today||0).toFixed(2);
   if (document.activeElement !== $('#budget')) $('#budget').value = S.daily_budget;
-  $('#auto').checked = S.auto; $('#hwp').value = S.hwp_forms; $('#wmodel').value = S.work_model || 'sonnet'; $('#runNow').disabled = !!S.busy;
+  $('#auto').checked = S.auto; $('#hwp').value = S.hwp_forms; $('#runNow').disabled = !!S.busy;
+  $('#wmodel').value = S.work_model || 'sonnet'; $('#hmodel').value = S.hwpx_model || 'opus';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.tab===tab));
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on', v.id==='v-'+tab));
-  if (editing) return;   // 입력 중이면 목록을 다시 그리지 않는다
-  if (tab==='work') renderWork(); else if (tab==='list') renderList(); else renderLog();
+  if (tab==='work'){ renderConvs(); if (!editing) renderThread(); }
+  else if (tab==='list') renderList(); else renderLog();
 }
 // 파일을 직접 열면(file://) 서버에 물어볼 수 없으니 대시보드 주소로 옮긴다
 if (location.protocol === 'file:') location.replace('http://127.0.0.1:8765/');
-// 예전 단독 주소(/)로 열리면 합친 대시보드의 자동 업무 탭으로
+// 예전 단독 주소(/)로 열리면 합친 대시보드로
 else if (location.pathname !== '/agent') location.replace('/');
 let fails = 0;
 async function load(){
@@ -378,39 +478,42 @@ async function load(){
     if (!r.ok || !d.jobs) throw new Error(d.error || r.status);
     S = d; fails = 0;
   } catch(e) {
-    if (++fails >= 3) $('#statusText').textContent = '서버 연결 안 됨';
+    if (++fails >= 3 && EMBED!=='msg') $('#statusText').textContent = '서버 연결 안 됨';
     return;
   }
   if (tab==='log') { try { EV = await (await fetch(apiUrl('/api/events?n=200'))).json(); } catch(e) {} }
   render();
 }
 
-// 입력 중에는 새로 그리지 않기
-const isEdit = el => el && el.matches && el.matches('textarea,input[type=text]:not(#q),select[data-kind],select[data-chatmodel]');
+// 입력 중에는 대화를 다시 그리지 않기 (쓰던 글·초안 수정 보존)
+const isEdit = el => el && el.matches && el.matches('textarea,select[data-kind],#mdl');
 document.addEventListener('focusin', e => { if (isEdit(e.target)) editing = true; });
-document.addEventListener('focusout', e => { if (isEdit(e.target)) setTimeout(()=>{ editing = isEdit(document.activeElement); },150); });
+document.addEventListener('focusout', e => { if (isEdit(e.target)) setTimeout(()=>{ editing = isEdit(document.activeElement); if (!editing) render(); },150); });
 
 document.addEventListener('click', async e => {
   if (!e.target.closest('.gear')) $('#pop').classList.remove('on');
-  const tg = e.target.closest('[data-toggle]');
-  if (tg && !e.target.closest('button,a,input,select,textarea')){
-    const id = tg.dataset.toggle; open.has(id) ? open.delete(id) : open.add(id); saveOpen(); editing = false; render(); return;
-  }
-  if (e.target.closest('#closedToggle')){ showClosed = !showClosed; render(); return; }
+  if (!e.target.closest('.more')) $('#menu')?.classList.remove('on');
+  const cv = e.target.closest('[data-conv]');
+  if (cv){ sel = cv.dataset.conv; localStorage.setItem('sel', sel); editing = false; lastSig = ''; render(); return; }
+  const go = e.target.closest('[data-go]');
+  if (go){ sel = go.dataset.go; localStorage.setItem('sel', sel); tab = 'work'; localStorage.setItem('tab', tab);
+    cfilter = groupOf(S.jobs.find(j=>j.id===sel)||{})==='closed' ? 'closed' : 'open'; syncCf(); lastSig=''; render(); return; }
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset;
-  if (d.tab){ tab = d.tab; localStorage.setItem('tab', tab); editing=false; load(); return; }
+  if (d.tab){ tab = d.tab; localStorage.setItem('tab', tab); editing=false; lastSig=''; load(); return; }
+  if (d.cf){ cfilter = d.cf; syncCf(); lastSig=''; render(); return; }
   if (d.kf){ kindF = d.kf; render(); return; }
+  if (d.menu !== undefined){ $('#menu').classList.toggle('on'); return; }
   if (t.id==='gearBtn'){ $('#pop').classList.toggle('on'); return; }
+  if (t.id==='sendBtn'){ send(); return; }
+  if (d.openmsg){ parent.postMessage({openMsg: d.openmsg}, '*'); return; }
   if (d.open || d.reveal){ await post('/api/open', {path: d.open || d.reveal, reveal: !!d.reveal}); return; }
-  if (d.ans){ t.disabled = true; const r = await post('/api/answer', {id: d.ans, text: d.text}); toast(r.ok ? '답을 반영해 이어서 준비합니다' : '다른 작업이 끝난 뒤 다시 눌러 주세요'); editing=false; load(); return; }
-  if (d.freebtn){ const v = document.querySelector(`[data-free="${d.freebtn}"]`).value.trim(); if (!v) return;
-    const r = await post('/api/answer', {id: d.freebtn, text: v}); toast(r.ok ? '답을 반영해 이어서 준비합니다' : '다른 작업이 끝난 뒤 다시 눌러 주세요'); editing=false; load(); return; }
-  if (d.chatbtn){ t.disabled = true; await sendChat(d.chatbtn); return; }
-  if (d.start){ const r = await post('/api/start', {id: d.start}); toast(r.ok ? '준비를 시작합니다' : '다른 작업 중입니다. 잠시 뒤 다시'); load(); return; }
-  if (d.st){ await post('/api/status', {id: d.st, status: d.v}); editing=false; load(); return; }
-  if (d.retry){ const note = prompt('무엇을 고쳐서 다시 할까요? (비워 두면 그냥 다시)', ''); if (note===null) return;
-    const r = await post('/api/retry', {id: d.retry, note}); toast(r.ok ? '다시 준비합니다' : '다른 작업 중입니다. 잠시 뒤 다시'); load(); return; }
+  if (d.ans){ t.disabled = true; const r = await post('/api/answer', {id: d.ans, text: d.text}); if (r.ok) toast('답을 반영해 이어서 준비합니다'); editing=false; lastSig=''; load(); return; }
+  if (d.start){ const r = await post('/api/start', {id: d.start}); toast(r.ok ? '준비를 시작합니다' : '다른 작업 중입니다. 잠시 뒤 다시'); lastSig=''; load(); return; }
+  if (d.st){ await post('/api/status', {id: d.st, status: d.v}); editing=false; lastSig='';
+    if (['closed','done','reopen'].includes(d.v)) { cfilter = d.v==='reopen' ? 'open' : cfilter; syncCf(); } load(); return; }
+  if (d.retry){ if (!confirm('지금 결과를 버리고 처음부터 다시 준비할까요?\n(고칠 점만 있으면 아래 입력창에 지시하는 게 더 빠릅니다)')) return;
+    const r = await post('/api/retry', {id: d.retry}); toast(r.ok ? '다시 준비합니다' : '다른 작업 중입니다. 잠시 뒤 다시'); lastSig=''; load(); return; }
   if (d.reply){
     const ta = document.querySelector(`[data-draft="${d.reply}"]`);
     const ok = ta ? await copyText(ta.value) : false;
@@ -419,20 +522,24 @@ document.addEventListener('click', async e => {
     return;
   }
 });
+function syncCf(){ document.querySelectorAll('#cfilter button').forEach(b=>b.classList.toggle('on', b.dataset.cf===cfilter)); }
 document.addEventListener('change', async e => {
   const t = e.target;
-  if (t.dataset.kind){ if (!confirm('분류를 바꾸면 이 작업을 처음부터 다시 준비합니다. 바꿀까요?')){ editing=false; load(); return; }
-    await post('/api/kind', {id: t.dataset.kind, kind: t.value}); editing=false; load(); }
+  if (t.dataset.kind){ if (!confirm('분류를 바꾸면 이 작업을 처음부터 다시 준비합니다. 바꿀까요?')){ editing=false; lastSig=''; load(); return; }
+    await post('/api/kind', {id: t.dataset.kind, kind: t.value}); editing=false; lastSig=''; load(); return; }
+  if (t.id==='mdl'){ const j = EMBED==='msg' ? S.jobs.find(x=>x.id.endsWith('_recv'+RECV)) : S.jobs.find(x=>x.id===sel); if (j) pick[j.id] = t.value; return; }
   if (t.id==='auto'){ await post('/api/settings', {auto: t.checked}); toast(t.checked?'새 쪽지가 오면 자동으로 준비합니다':'자동 처리를 껐습니다'); load(); }
   if (t.id==='budget'){ await post('/api/settings', {daily_budget: t.value}); toast('하루 예산을 저장했습니다'); load(); }
-  if (t.dataset.chatmodel !== undefined){ localStorage.setItem('chatModel', t.value); return; }
-  if (t.id==='wmodel'){ await post('/api/settings', {work_model: t.value}); toast('새 쪽지 자동 처리에 쓸 모델을 저장했습니다'); load(); return; }
+  if (t.id==='wmodel'){ await post('/api/settings', {work_model: t.value}); toast('저장했습니다'); lastSig=''; load(); }
+  if (t.id==='hmodel'){ await post('/api/settings', {hwpx_model: t.value}); toast('저장했습니다'); lastSig=''; load(); }
   if (t.id==='hwp'){ await post('/api/settings', {hwp_forms: t.value}); toast('저장했습니다'); }
 });
-$('#q').addEventListener('input', () => render());
+document.addEventListener('input', e => { if (e.target.id==='cmp') { autoGrow(e.target); post2parent(); } });
 document.addEventListener('keydown', e => {
-  const t = e.target; if (t.dataset && t.dataset.chat && e.key==='Enter' && (e.ctrlKey||e.metaKey)){ e.preventDefault(); sendChat(t.dataset.chat); }
+  if (e.target.id==='cmp' && e.key==='Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); send(); }
 });
+$('#cq').addEventListener('input', () => renderConvs());
+$('#q').addEventListener('input', () => render());
 $('#runNow').onclick = async () => { const r = await post('/api/run'); toast(r.ok ? '새 쪽지를 확인합니다' : '이미 작업 중입니다'); load(); };
 load(); setInterval(load, 5000);
 </script>
