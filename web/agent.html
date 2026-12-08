@@ -47,6 +47,12 @@ h1{font-size:17px;margin:0;font-weight:650;letter-spacing:-.02em}
 .toggle i::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:.2s}
 .toggle input:checked + i{background:var(--ok)} .toggle input:checked + i::after{left:14px}
 .gear{position:relative}
+.ib{width:32px;height:32px;padding:0;border-radius:50%;display:grid;place-items:center;color:var(--muted);transition:background .15s,color .15s}
+.ib svg{width:17px;height:17px}
+.ib:hover:not(:disabled),.gear:has(.pop.on) .ib{background:var(--fill);color:var(--text)}
+.ib:disabled{opacity:1;color:var(--accent);cursor:default}
+.ib:disabled svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .pop{position:absolute;right:0;top:34px;width:310px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.14);padding:14px;display:none;z-index:20}
 .pop.on{display:block}
 .pop label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;font-size:13px}
@@ -203,15 +209,10 @@ td.nowrap{white-space:nowrap} td.num{text-align:right;font-variant-numeric:tabul
   <h1>자동 업무</h1>
   <span id="status" class="status"><span class="dot"></span><span id="statusText">대기 중</span></span>
   <span class="sp"></span>
-  <div class="tabs" id="tabs">
-    <button data-tab="work" class="on">대화</button>
-    <button data-tab="list">처리 목록</button>
-    <button data-tab="log">기록</button>
-  </div>
   <label class="toggle" title="새 쪽지가 오면 자동으로 준비"><input type="checkbox" id="auto"><i></i>자동</label>
-  <button class="btn" id="runNow" title="지금 새 쪽지 확인">확인</button>
+  <button class="ib" id="runNow" title="지금 새 쪽지 확인" aria-label="지금 새 쪽지 확인"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg></button>
   <div class="gear">
-    <button class="btn" id="gearBtn" title="설정">⚙</button>
+    <button class="ib" id="gearBtn" title="설정" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg></button>
     <div class="pop" id="pop">
       <label>한글(hwp·hwpx) 양식
         <select id="hmodel"><option value="neon">Neon</option><option value="hydrogen">Hydrogen</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option></select></label>
@@ -269,7 +270,7 @@ if (EMBED) document.documentElement.classList.add('embed', 'embed-' + EMBED);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const base = p => String(p || '').split(/[\\/]/).pop();
 let S = null, EV = [], editing = false;
-let tab = EMBED === 'msg' ? 'work' : (localStorage.getItem('tab') || 'work'), kindF = 'all';
+let tab = 'work', kindF = 'all';   // 처리 목록·기록 탭은 없앴다
 let sel = localStorage.getItem('sel') || '', cfilter = 'open', lastSig = '', open = false;
 const pick = {};   // 대화별로 고른 모델 (새로 그려도 유지)
 
