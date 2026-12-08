@@ -510,7 +510,6 @@ a.ghost{text-decoration:none;display:inline-block}
     <button data-tab="search" class="on">메시지<span class="tcount" id="unread-n" title="안 읽은 쪽지만 보기" hidden></span></button>
     <button data-tab="todos">할일</button>
     <button data-tab="agent" hidden>자동 업무<span class="tcount" id="agent-n" title="답이 필요한 자동 업무" hidden></span></button>
-    <button data-tab="files">첨부파일</button>
     <button data-tab="settings">설정</button>
   </nav>
   <div id="meta"><span id="sumstat"></span><span id="last"></span></div>
@@ -554,17 +553,6 @@ a.ghost{text-decoration:none;display:inline-block}
       <span class="count" id="t-count"></span>
     </div>
     <div id="t-list"></div>
-  </section>
-
-  <section id="tab-files" hidden>
-    <div class="bar">
-      <input type="search" id="f-q" placeholder="파일명 또는 제목 (예: 이력서 홍길동)">
-      <input id="f-person" placeholder="사람" style="width:130px">
-      <input type="date" id="f-since" title="시작일">
-      <button class="btn" id="f-go">찾기</button>
-    </div>
-    <p class="hint" style="margin:0 0 10px">쿨메신저에서 받아 둔 파일은 <b>[열기]·[폴더]</b>로 바로 엽니다(첨부파일 폴더에서 이름·크기로 찾음). 아직 안 받은 파일은 <b>[쿨메신저에서 받기]</b>로 그 쪽지를 열어 받으세요.</p>
-    <div id="f-list"></div>
   </section>
 
   <section id="tab-agent" hidden><iframe id="agent-frame" title="자동 업무"></iframe></section>
@@ -727,7 +715,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('main section').forEach(s => s.hidden = s.id !== 'tab-'+b.dataset.tab);
   document.body.classList.toggle('agentmode', b.dataset.tab === 'agent');   // 자동 업무: 화면 전체 너비
   updateSplit();
-  ({todos: loadTodos, settings: loadSettings, files: loadFiles, search, agent: loadAgentTab})[b.dataset.tab]?.();
+  ({todos: loadTodos, settings: loadSettings, search, agent: loadAgentTab})[b.dataset.tab]?.();
 });
 
 // 자동 업무: 받은 쪽지 번호 → 상태 (목록의 작은 표시, 자동 업무 탭 숫자)
@@ -1465,7 +1453,7 @@ $('#open-dl').onclick = async () => {
   if (!j.ok) notify('폴더를 열지 못했습니다', j.error || '설정 → 쿨메신저 → 첨부파일 폴더를 확인해 주세요');
 };
 async function refreshMeta(){ await refreshUnread(); }   // 안 읽음 수 + 최근 수신 시각 (가벼운 조회 하나)
-const reloadTab = () => ({search: () => search(true), todos: loadTodos, files: loadFiles, settings: loadSettings, agent: () => {}})[document.querySelector('nav button.on').dataset.tab]();
+const reloadTab = () => ({search: () => search(true), todos: loadTodos, settings: loadSettings, agent: () => {}})[document.querySelector('nav button.on').dataset.tab]();
 // 요약 진행 상황 표시, 끝나면 현재 탭을 다시 그려 요약을 반영
 let sumTimer = null;
 async function watchSummary(){
@@ -1489,20 +1477,6 @@ $('#refresh').onclick = async () => {
   setTimeout(() => { b.textContent = '업데이트'; b.classList.remove('spin'); }, 1200);
 };
 
-let fileSeq = 0;
-async function loadFiles(){
-  const q = $('#f-q').value.trim(); terms = q.split(/\s+/).filter(Boolean);
-  const my = ++fileSeq;
-  const res = await api('/api/files', {q, person: $('#f-person').value.trim(), since: $('#f-since').value, limit: 300});
-  if (my !== fileSeq) return;
-  $('#f-list').innerHTML = res.length ? `<table><thead><tr><th>날짜</th><th>사람</th><th>파일</th><th>크기</th><th>쪽지 요약</th><th></th></tr></thead><tbody>${
-    res.map(f => `<tr class="click" data-id="${f.msg_id}" data-box="${f.box}"><td style="white-space:nowrap">${esc(f.date.slice(0,10))}</td>
-      <td>${f.box==='recv'?'← ':'→ '}${esc(f.person)}</td><td>${hl(f.file)}<div class="path">${esc(f.origin_dir)}</div></td>
-      <td>${fmtSize(f.size)}</td><td>${f.summary ? hl(f.summary) : '<span class="fallback">요약 전</span>'}</td>
-      <td><div class="fact">${fileActs(f.msg_id, f.box, f.idx, f.local)}</div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">결과가 없습니다</div>';
-  bindCards($('#f-list'));
-  bindFileActs($('#f-list'));
-}
 // 첨부파일: 이 PC에 받아 둔 파일이면 [열기]·[폴더], 아니면 쿨메신저에서 그 쪽지를 열어 받게 한다
 function fileActs(id, box, idx, local){
   const a = `data-id="${id}" data-box="${box}" data-idx="${idx}"`;
@@ -1526,8 +1500,6 @@ function bindFileActs(root){
     b.textContent = j.found ? '쿨메신저에서 받은 뒤 새로 고침' : '쿨메신저에서 받기';
   });
 }
-$('#f-go').onclick = loadFiles;
-['#f-q','#f-person'].forEach(s => $(s).addEventListener('keydown', e => e.key==='Enter' && loadFiles()));
 
 // ── 설정 탭: iOS 설정 화면처럼 묶음 리스트. 값은 bot\settings.json 에 저장되어 다음에 열 때도 유지된다
 const segHtml = (key, opts, cur) => `<div class="seg" data-set="${key}">${opts.map(([v, l]) =>
@@ -1550,6 +1522,7 @@ function applySettings(first){
   $('#t-opts').querySelector('[data-o=past]').title = `기본은 지난 ${tState.pastDays}일까지 표시, 켜면 그 이전도 모두 표시`;
   if (first) {
     setPeriod(SETTINGS.msg_days);
+    tCal.view = SETTINGS.todo_view || 'week';
   }
 }
 
@@ -1612,11 +1585,12 @@ async function loadSettings(){
     ], '만드는 방법은 bot 폴더의 TASKS_SETUP.md에 있습니다. 클라이언트를 바꾸면 다시 로그인해야 합니다.') +
     (tk === 'ready' ? '<div id="gcal-sect"></div>' : '') +
     sect('화면', [
-      row('시작 화면', '대시보드를 열면 처음 보이는 탭', segHtml('start_tab', [['search','메시지'],['todos','할일']], s.start_tab)),
+      row('시작 화면', '대시보드를 열면 처음 보이는 탭', segHtml('start_tab', [['search','메시지'],['todos','할일'],...(s.agent_enabled ? [['agent','자동 업무']] : []),['settings','설정']], s.start_tab)),
       row('메시지 기본 기간', '메시지 탭을 열 때 기본으로 보는 기간', segHtml('msg_days', [[7,'1주'],[30,'1개월'],[90,'3개월'],[0,'전체']], s.msg_days)),
       row('보낸 사람 서식 보기', '쪽지를 열 때 글자 색·굵기·크기·글꼴을 보낸 그대로 보여 줍니다', swHtml('rich_body', s.rich_body !== false)),
     ]) +
     sect('할일 탭', [
+      row('기본 보기', '할일 탭을 열면 처음 보이는 화면', segHtml('todo_view', [['list','목록'],['day','일'],['week','주'],['month','월']], s.todo_view)),
       row('기본 기간', '앞으로 몇 일까지의 마감을 볼지', segHtml('todo_days', [[7,'1주'],[14,'2주'],[30,'1개월'],[60,'2개월']], s.todo_days)),
       row('밀린 일 표시', '지난 마감을 며칠 전까지 보여줄지', segHtml('past_days', [[1,'1일'],[3,'3일'],[5,'5일'],[7,'7일']], s.past_days)),
       row('완료 항목 숨기기', '', swHtml('hide_done', s.hide_done)),
@@ -2028,7 +2002,7 @@ dlg.addEventListener('close', () => {
   refreshMeta();
   // 시작 화면 (기본: 메시지)
   // 처음 설치한 PC(이름 미입력)는 설정 탭부터 연다
-  document.querySelector(`nav button[data-tab=${!SETTINGS.my_name ? 'settings' : SETTINGS.start_tab || 'search'}]`).click();
+  document.querySelector(`nav button[data-tab=${!SETTINGS.my_name ? 'settings' : (SETTINGS.start_tab === 'agent' && !SETTINGS.agent_enabled ? 'search' : SETTINGS.start_tab || 'search')}]`).click();
   watchSummary();
 })();
 </script>

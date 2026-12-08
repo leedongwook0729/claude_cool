@@ -543,7 +543,8 @@ SUMMARY_MODEL_OLD = 'haiku'
 
 SETTINGS_FILE = os.path.join(HERE, 'settings.json')
 DEFAULT_SETTINGS = {
-    'start_tab': 'search',      # 대시보드 첫 화면: search(메시지) / todos(마감)
+    'start_tab': 'search',      # 대시보드 첫 화면: search(메시지) / todos(할일) / agent(자동 업무) / settings(설정)
+    'todo_view': 'week',        # 할일 탭 첫 화면: list(목록) / day / week / month
     'msg_days': 7,              # 메시지 탭 기본 조회 기간(일), 0 = 전체
     'todo_days': 30,            # 마감 탭 기본 기간
     'past_days': 3,             # 마감 탭에서 기본으로 보여줄 밀린 일(지난 N일)
@@ -602,8 +603,10 @@ def save_settings(changes: dict) -> dict:
         s[k] = v
     if s['summary_model'] not in ('sonnet', 'haiku'):
         s['summary_model'] = 'sonnet'
-    if s['start_tab'] not in ('search', 'todos'):
+    if s['start_tab'] not in ('search', 'todos', 'agent', 'settings'):
         s['start_tab'] = 'search'
+    if s['todo_view'] not in ('list', 'day', 'week', 'month'):
+        s['todo_view'] = 'week'
     for k in ('my_name', 'my_school', 'my_role'):
         s[k] = s[k].strip()[:40]
     if s['db_path'] and not (s['db_path'].lower().endswith('.udb') and os.path.isfile(s['db_path'])):
