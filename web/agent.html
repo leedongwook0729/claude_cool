@@ -179,6 +179,7 @@ td.nowrap{white-space:nowrap} td.num{text-align:right;font-variant-numeric:tabul
 .embed-msg .hint{padding:0 0 4px}
 .embed-msg .t-head{padding:0 0 8px;background:transparent}
 @media (max-width:760px){.side{width:240px}}
+.rulebtn{margin-left:6px;font-size:12px;padding:2px 9px;border-radius:12px;border:1px solid #0a84ff;background:#fff;color:#0a84ff;cursor:pointer}.rulebtn:disabled{opacity:.5}.ruleok{margin-left:6px;font-size:12px;color:#34a853}
 </style>
 </head>
 <body>
@@ -364,7 +365,7 @@ function bubbles(j){
   if (r.save_to) res.push(`<div class="b them"><div class="h">넣을 폴더</div>${esc(r.save_to)}<div class="att-a" style="margin-top:4px"><button data-reveal="${esc(r.save_to)}">폴더 열기</button></div></div>`);
   if ((r.needs_check||[]).length) res.push(`<div class="b them"><div class="h">확인해 주세요</div><ul>${r.needs_check.map(c=>`<li><b>${esc(c.field)}</b> — ${esc(c.note)}</li>`).join('')}</ul></div>`);
   if ((r.manual||[]).length) res.push(`<div class="b them"><div class="h">직접 하실 일</div><ul>${r.manual.map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`);
-  if ((r.new_rules||[]).length) res.push(`<div class="b them"><div class="h">새로 정한 작성 규칙 · 프로젝트 「서식별 작성 규칙」에 옮겨 주세요</div><ul>${r.new_rules.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`);
+  if ((r.new_rules||[]).length) res.push(`<div class="b them"><div class="h">새로 정한 작성 규칙 · 넣으면 다음 작업부터 따릅니다</div><ul>${r.new_rules.map((x,i)=>`<li>${esc(x)} ${(j.rules_added||[]).includes(i) ? '<span class="ruleok">✓ 문서에 넣음</span>' : `<button class="rulebtn" data-rule="${esc(j.id)}" data-idx="${i}">「서식별 작성 규칙」에 넣기</button>`}</li>`).join('')}</ul></div>`);
   if (j.neis && (j.neis.values||[]).length) res.push(`<div class="b them"><div class="h">NEIS에서 가져온 값</div><ul>${j.neis.values.map(v=>`<li>${esc(v.what)}: <b>${esc(v.value)}</b></li>`).join('')}</ul></div>`);
   if (r.reply_draft){
     res.push(`<div class="b them draft"><div class="h">답장 초안 · 고쳐 쓸 수 있어요</div><textarea data-draft="${esc(j.id)}">${esc(r.reply_draft)}</textarea></div>`);
@@ -522,6 +523,7 @@ document.addEventListener('click', async e => {
   if (t.id==='sendBtn'){ send(); return; }
   if (d.openmsg){ parent.postMessage({openMsg: d.openmsg}, '*'); return; }
   if (d.open || d.reveal){ await post('/api/open', {path: d.open || d.reveal, reveal: !!d.reveal}); return; }
+  if (d.rule){ t.disabled = true; const r = await post('/api/rule', {id: d.rule, idx: +d.idx}); if (r.ok) toast(r.already ? '이미 문서에 있는 규칙입니다' : `「서식별 작성 규칙」 ${r.where} 항목에 넣었습니다`); lastSig=''; load(); return; }
   if (d.ans){ t.disabled = true; const r = await post('/api/answer', {id: d.ans, text: d.text}); if (r.ok) toast('답을 반영해 이어서 준비합니다'); editing=false; lastSig=''; load(); return; }
   if (d.start){ const r = await post('/api/start', {id: d.start}); toast(r.ok ? '준비를 시작합니다' : '다른 작업 중입니다. 잠시 뒤 다시'); lastSig=''; load(); return; }
   if (d.st){ await post('/api/status', {id: d.st, status: d.v}); editing=false; lastSig='';

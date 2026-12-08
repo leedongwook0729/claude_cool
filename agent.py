@@ -442,7 +442,7 @@ GUIDE_BLOCK = """
 - '칸별로 무엇을 채웠는지 요약' → report.filled. 빈칸·추정·검수에서 찾은 문제는 needs_check.
 - 파일명은 지침의 '양식명_대상' 규칙을 따른다(앞의 '_{NAME}' 규칙 대신).
 - 「서식별 작성 규칙」「일회성 업무·일정」·knowledge/ : {DOCS}
-- [규칙 누적] → 이번에 새로 확정된 서식별 규칙은 report.new_rules 에 "서식명: 규칙" 으로 적는다(선생님이 프로젝트 문서에 옮긴다).
+- [규칙 누적] → 이번에 새로 확정된 서식별 규칙은 report.new_rules 에 "서식명: 규칙" 으로 적는다(선생님이 버튼으로 「서식별 작성 규칙」에 넣는다. 서식명은 문서에 이미 있는 ### 항목 이름을 그대로 쓴다).
 - 자동 실행 규칙(쓰기 범위·원본 수정 금지·쪽지 전송 금지·개인정보)이 이 지침보다 우선한다.
 [말투] 답장 초안과 서술형 문장을 다 쓴 뒤 {HUMANIZER} 를 Read 로 읽고 AI 말투 패턴을 걷어낸다.
 공문 서류 칸은 지침의 개조식('~함', '~임') 규칙이 우선이다.
@@ -1279,6 +1279,84 @@ def start_watcher(interval=15, catchup=3600):
 
 
 # ---------------------------------------------------------------- 화면에 보낼 모양
+# ── 「서식별 작성 규칙」에 새 규칙 넣기 (선생님이 버튼을 눌렀을 때만) ──
+RULE_SECTIONS = [  # (## 제목, 서식명·규칙에 이 말이 있으면 이 칸)
+    ('현장실습', ('현장실습', '순회지도', '출결일지', '실습', '취업', '서식')),
+    ('맞춤반(중기부)', ('맞춤반', '중기부', '외부강사', '강사', '정산', '수당')),
+    ('담임·학생부', ('학급', '담임', '출결', '생활', '학생부', '자치', '개근', '상장')),
+    ('교무·평가', ('교무', '평가', '수업', '학사', '전학공', '학습공동체', '교과')),
+    ('학과 행사·홍보', ('행사', '홍보', '서비스왕', '동아리', '비즈쿨')),
+]
+
+
+def rules_doc() -> str | None:
+    d = project_docs_dir()
+    p = os.path.join(d, '서식별 작성 규칙.md') if d else ''
+    return p if p and os.path.isfile(p) else None
+
+
+def _norm(s: str) -> str:
+    return re.sub(r'[\s()\[\]·_\-]', '', s or '')
+
+
+def add_rule(rule: str) -> dict:
+    """'서식명: 규칙' 한 줄을 문서의 해당 서식 항목 끝에 날짜와 함께 붙인다. 항목이 없으면 맞는 ## 칸 끝에 새로 만든다."""
+    p = rules_doc()
+    if not p:
+        return {'ok': False, 'error': '「서식별 작성 규칙」 문서를 찾지 못했습니다 (설정 project_docs_dir 확인).'}
+    form, _, body = rule.partition(':')
+    form, body = form.strip(), body.strip()
+    if not body:
+        form, body = '', rule.strip()
+    with open(p, encoding='utf-8') as f:
+        lines = f.read().split('\n')
+    if _norm(body) and _norm(body) in _norm('\n'.join(lines)):
+        return {'ok': True, 'already': True, 'where': ''}
+    t = dt.datetime.now()
+    bullet = f'- {body} ({t.year}. {t.month}. {t.day}.)'
+
+    def sec_end(i: int, level: str) -> int:  # i 다음 같은·윗 단계 제목 직전 (끝 빈 줄 제외)
+        j = i + 1
+        while j < len(lines) and not (lines[j].startswith('#') and len(lines[j].split(' ')[0]) <= len(level)):
+            j += 1
+        while j > i + 1 and not lines[j - 1].strip():
+            j -= 1
+        return j
+
+    nf = _norm(form)
+    m = re.match(r'서식\s*(\d+)', form)
+    hit = None
+    for i, ln in enumerate(lines):
+        if not ln.startswith('### '):
+            continue
+        if (re.search(rf'서식\s*{m.group(1)}(?!\d)', ln) if m else (nf and nf[:8] in _norm(ln))):
+            hit = i
+            break
+    if hit is not None:
+        j = sec_end(hit, '###')
+        lines.insert(j, bullet)
+        where = lines[hit][4:]
+    else:
+        text = form + ' ' + body
+        sec = next((s for s, kws in RULE_SECTIONS if any(k in text for k in kws)), '공통')
+        h = next((i for i, ln in enumerate(lines) if ln.strip() == f'## {sec}'), None)
+        block = ([f'### {form}'] if form else []) + [bullet]
+        if h is None:
+            lines += ['', f'## {sec}', ''] + block
+        else:
+            j = sec_end(h, '##')
+            if j - 1 > h and lines[j - 1].strip() == '(아직 없음)':
+                lines[j - 1:j] = block
+            else:
+                lines[j:j] = [''] + block if form else block
+        where = f'{sec} › {form}' if form else sec
+    tmp = p + '.tmp'
+    with open(tmp, 'w', encoding='utf-8', newline='') as f:
+        f.write('\n'.join(lines))
+    os.replace(tmp, p)
+    return {'ok': True, 'where': where}
+
+
 def job_view(j: dict) -> dict:
     rep = j.get('report') or {}
     return {
@@ -1292,7 +1370,7 @@ def job_view(j: dict) -> dict:
                     for n, m in (j.get('matches') or {}).items()},
         'report': {k: rep.get(k) for k in ('status', 'summary', 'outputs', 'needs_check', 'manual', 'reply_draft', 'checks',
                                            'filled', 'save_to', 'new_rules')},
-        'chat': (j.get('chat') or [])[-30:], 'model_default': _work_model(j),
+        'rules_added': j.get('rules_added') or [], 'chat': (j.get('chat') or [])[-30:], 'model_default': _work_model(j),
         'hold': j.get('hold', ''), 'neis': j.get('neis'), 'cost': j.get('cost'), 'updated': j.get('updated', ''), 'log': (j.get('log') or [])[-12:],
     }
 
@@ -1455,6 +1533,19 @@ def api_post(path: str, b: dict):
             job_log(job, '다시 준비 요청' + (f": {b['note']}" if b.get('note') else ''))
             save_job(job)
             return 200, {'ok': background('다시 준비', _advance_one, jid)}
+        if path == '/api/rule':            # 새 규칙을 「서식별 작성 규칙」에 넣기
+            rules = (job.get('report') or {}).get('new_rules') or []
+            i = int(b.get('idx', -1))
+            if not 0 <= i < len(rules):
+                return 200, {'ok': False, 'error': '규칙을 찾지 못했습니다.'}
+            res = add_rule(rules[i])
+            if res.get('ok'):
+                job.setdefault('rules_added', [])
+                if i not in job['rules_added']:
+                    job['rules_added'].append(i)
+                job_log(job, '규칙 문서에 추가: ' + rules[i][:60])
+                save_job(job)
+            return 200, res
         if path == '/api/reply':           # 쿨메신저 답장 창 열기 (초안은 화면이 클립보드에 넣어 둠)
             import cool_window
             m = job['msg']
