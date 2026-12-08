@@ -220,6 +220,72 @@ td.nowrap{white-space:nowrap} td.num{text-align:right;font-variant-numeric:tabul
 .toast.on{opacity:.95}
 .err{color:var(--danger)}
 
+/* ── 팝업: 문서형 작업지 ── */
+.gh,.solid{display:inline-flex;align-items:center;gap:5px;border-radius:980px;font-weight:500;font-size:13px;padding:6px 14px;transition:filter .15s,background .15s,transform .1s;white-space:nowrap}
+.gh{background:var(--accent-soft);color:var(--accent)} .gh:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.gh.dim{background:var(--fill);color:var(--muted)} .gh.dim:hover{color:var(--text)}
+.solid{background:var(--accent);color:#fff;box-shadow:0 1px 2px color-mix(in srgb,var(--accent) 40%,transparent)} .solid:hover{filter:brightness(1.08)}
+.gh:active,.solid:active{transform:scale(.97)}
+.gh.sm,.solid.sm{font-size:12px;padding:4px 11px}
+.gh .ic,.solid .ic{width:13px;height:13px}
+.ic{width:15px;height:15px;flex:none}
+.msgs{display:block;padding:0;background:var(--bg)}
+.doc{padding:14px 18px 18px;display:flex;flex-direction:column;gap:10px}
+.strip{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted);padding:0 4px}
+.strip .from{color:var(--text);font-weight:600}
+.ds{background:var(--panel);border-radius:12px;padding:12px 16px 14px;box-shadow:0 0 0 1px var(--line)}
+.ds-h{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;margin-bottom:8px;color:var(--tone)}
+.ds-h em{font-style:normal;font-weight:600;font-size:11px;background:color-mix(in srgb,var(--tone) 14%,transparent);border-radius:99px;padding:0 7px}
+.ds-r{margin-left:auto;display:flex;gap:6px}
+.t-acc{--tone:var(--accent)} .t-warn{--tone:var(--warn)} .t-ok{--tone:var(--ok)} .t-ink{--tone:var(--text)} .t-mute{--tone:var(--muted)}
+.ds.hi{background:color-mix(in srgb,var(--warn) 7%,var(--panel));box-shadow:0 0 0 1px color-mix(in srgb,var(--warn) 30%,transparent)}
+.lead{margin:0;font-size:14.5px;line-height:1.6;white-space:pre-wrap}
+.sub{margin:6px 0 0;font-size:12px;color:var(--muted)}
+.kv{display:grid;grid-template-columns:fit-content(200px) minmax(0,1fr);gap:6px 16px;font-size:13.5px;line-height:1.5}
+.kv .k{color:var(--muted)} .kv .v{word-break:break-word}
+.ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.6} .ul li{margin:2px 0}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.ds .att-row{padding:6px 0} .ds .att-row + .att-row{border-top:1px solid var(--line)}
+.ds .att-ic{background:var(--accent-soft);box-shadow:none}
+.ds .att-a button{border-radius:980px;background:var(--accent-soft);font-weight:500;padding:3px 10px;margin-left:4px}
+.saveto{display:flex;align-items:center;gap:10px;font-size:12.5px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.saveto .k{color:var(--muted);flex:none} .saveto .v{flex:1;min-width:0;word-break:break-all}
+textarea.draft{display:block;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;font-size:14px;line-height:1.65;resize:none;outline:none;overflow:hidden;min-height:90px}
+textarea.draft:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);background:var(--panel)}
+.log2{background:transparent;box-shadow:none;padding:4px 6px}
+.cl{display:flex;gap:10px;font-size:13px;line-height:1.5;padding:3px 0}
+.cl .w{flex:none;width:44px;font-weight:600;font-size:12px;padding-top:1px} .cl.me .w{color:var(--accent)} .cl.ai .w{color:var(--muted)}
+.cl .t{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word} .cl .m{flex:none;font-size:11px;color:var(--faint)}
+.ruleok{margin-left:6px;font-size:12px;color:var(--ok)}
+/* 블라인드: 보낸 순간 결과를 위로 말아 올리고, 새 결과는 위에서 내려온다 */
+.res{display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.res.rolling{max-height:0 !important;opacity:0;transform:translateY(-6px);transition:max-height .55s cubic-bezier(.4,0,.2,1),opacity .35s .15s,transform .55s}
+.res.rolled{display:none}
+.res.enter{animation:blind .65s cubic-bezier(.2,.8,.2,1)}
+@keyframes blind{from{clip-path:inset(0 0 100% 0);transform:translateY(-10px);opacity:.3}to{clip-path:inset(0 0 0 0);transform:none;opacity:1}}
+.peek{align-self:center;display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);background:var(--fill);border-radius:99px;padding:4px 12px}
+.peek .ic{width:13px;height:13px} .peek:hover{color:var(--text)}
+.making{background:var(--panel);border-radius:12px;padding:14px 16px;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent);display:flex;flex-direction:column;gap:9px;animation:blind .4s ease-out}
+.making b{font-size:13px;color:var(--accent);font-weight:600} .making b .el{font-weight:500;opacity:.8;font-variant-numeric:tabular-nums}
+.making i{display:block;height:9px;border-radius:5px;background:linear-gradient(90deg,var(--fill) 25%,color-mix(in srgb,var(--accent) 16%,var(--fill)) 50%,var(--fill) 75%);background-size:200% 100%;animation:shim 1.4s linear infinite}
+.making.q{box-shadow:0 0 0 1px var(--line)} .making.q b{color:var(--muted)} .making.q span{font-size:12px;color:var(--muted)}
+@keyframes shim{from{background-position:100% 0}to{background-position:-100% 0}}
+/* AI가 일하는 동안 팝업 테두리 빛 */
+.thread{position:relative}
+.pop-bg .thread.busy{animation:glow 2.6s ease-in-out infinite}
+@keyframes glow{0%,100%{box-shadow:0 20px 60px rgba(0,0,0,.25),0 0 0 1.5px color-mix(in srgb,var(--accent) 35%,transparent),0 0 16px color-mix(in srgb,var(--accent) 14%,transparent)}
+  50%{box-shadow:0 20px 60px rgba(0,0,0,.25),0 0 0 2px color-mix(in srgb,var(--accent) 75%,transparent),0 0 34px color-mix(in srgb,var(--accent) 38%,transparent)}}
+/* 출처 팝업 */
+.srcbg{position:absolute;inset:0;z-index:25;background:rgba(0,0,0,.22);display:flex;align-items:center;justify-content:center;padding:24px;animation:fade .15s}
+@keyframes fade{from{opacity:0}}
+.srcbox{width:min(620px,100%);max-height:100%;display:flex;flex-direction:column;background:var(--panel);border-radius:14px;box-shadow:0 16px 50px rgba(0,0,0,.25);overflow:hidden;animation:blind .3s ease-out}
+.src-h{display:flex;align-items:center;gap:8px;padding:12px 12px 12px 16px;border-bottom:1px solid var(--line);color:var(--accent)} .src-h b{flex:1;color:var(--text);font-weight:600;font-size:14px}
+.src-b{overflow:auto;padding:6px 16px 16px}
+.ev-s{padding:12px 0} .ev-s + .ev-s{border-top:1px solid var(--line)}
+.ev-h{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.ev-s p{margin:0 0 4px;font-size:13.5px;line-height:1.6;white-space:pre-wrap}
+.embed-msg .doc{padding:6px 0} .embed-msg .msgs{background:transparent}
+.embed-msg .srcbg{position:fixed}
 /* 쿨메신저 대시보드 안에 끼워 쓸 때 */
 .embed body{background:transparent}
 .embed h1{display:none}
@@ -422,61 +488,80 @@ function attach(path, label){
   return `<div class="att-row"><span class="att-ic">${esc(ext)}</span><span class="att-nm">${esc(label||base(path))}</span>
     <span class="att-a"><button data-open="${esc(path)}">열기</button><button data-reveal="${esc(path)}">폴더</button></span></div>`;
 }
-function bubbles(j){
-  const g = groupOf(j), r = j.report || {}, o = [];
-  const them = (html, cls='') => o.push(`<div class="b them ${cls}">${html}</div>`);
-  // 1) 받은 쪽지
-  if (EMBED !== 'msg'){
-    o.push(`<div class="ts">${esc(mdt(j.msg.date))}</div><div class="who">${esc(j.msg.from)}</div>`);
-    them(`${esc(j.msg.title || j.label)}${(j.msg.files||[]).length?`<div class="h" style="margin-top:6px">첨부 ${j.msg.files.length}개 · ${esc(j.msg.files.join(', '))}</div>`:''}`);
-    o.push(`<div class="b-acts"><button class="pill" data-openmsg="${esc(j.id.split('_recv').pop())}">쪽지 원문 보기</button></div>`);
-  }
-  // 2) 선생님 지시와 AI 답 (시간 순)
-  let lastT = '';
-  for (const c of (j.chat||[])){
-    if (c.who==='me'){
-      if ((c.t||'').slice(0,13) !== lastT.slice(0,13)) o.push(`<div class="ts">${esc(mdt(c.t))}</div>`);
-      o.push(`<div class="b me">${esc(c.text)}</div>`);
-      const mLbl = {sonnet:'Sonnet', opus:'Opus', neon:'Neon', hydrogen:'Hydrogen'};
-      if (c.model) o.push(`<div class="meta">${mLbl[c.model]||c.model}</div>`);
-    } else { o.push(`<div class="who">${c.q ? 'AI가 물었습니다' : 'AI'}</div>`); them(esc(c.text)); }
-    lastT = c.t || lastT;
-  }
-  // 3) 지금 결과 (AI)
-  const res = [];
-  if (r.summary) res.push(`<div class="b them">${esc(r.summary)}</div>`);
-  else if (!j.hold && g!=='closed' && (j.prep||j.why)) res.push(`<div class="b them">${esc(j.prep ? '준비할 일: '+j.prep : j.why)}</div>`);
-  const files = (r.outputs||[]).map(x=>attach(x.path, base(x.path)));
-  if (!files.length && j.output_dir && r.summary) files.push(attach(j.output_dir, base(j.output_dir)+' (폴더)'));
-  if (files.length) res.push(`<div class="b them att"><div class="h">만든 파일</div>${files.join('')}</div>`);
+const IC = {   // 작은 선 아이콘 (Feather 계열)
+  sum:'<path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/>',
+  ask:'<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
+  chk:'<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+  todo:'<path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+  file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
+  mail:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/>',
+  rule:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/>',
+  info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  chat:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  reply:'<path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+  down:'<path d="m6 9 6 6 6-6"/>',
+};
+const ico = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
+const sect = (tone, icon, title, body, right='') => `<section class="ds ${tone}"><div class="ds-h">${ico(icon)}<span>${title}</span>${right?`<span class="ds-r">${right}</span>`:''}</div>${body}</section>`;
+const kv = rows => `<div class="kv">${rows.map(([a,b])=>`<span class="k">${a}</span><span class="v">${b}</span>`).join('')}</div>`;
+let srcOpen = '', peek = '', lastWork = {id:'', w:false};
+// 출처: AI가 그렇게 판단한 근거 (평소엔 숨기고 [출처]를 눌렀을 때만)
+function evidence(j){
+  const r = j.report || {}, o = [];
+  const why = [j.why, j.prep && '준비할 일: ' + j.prep].filter(Boolean);
+  if (why.length) o.push(`<div class="ev-s"><div class="ev-h">판단 근거</div>${why.map(x=>`<p>${esc(x)}</p>`).join('')}</div>`);
+  if (j.neis && (j.neis.values||[]).length) o.push(`<div class="ev-s"><div class="ev-h">NEIS에서 가져온 값</div>${kv(j.neis.values.map(v=>[esc(v.what), esc(v.value)]))}</div>`);
+  if ((r.filled||[]).length) o.push(`<div class="ev-s"><div class="ev-h">칸별로 채운 내용</div>${kv(r.filled.map(x=>[esc(x.field), esc(x.value)]))}</div>`);
   const src = Object.values(j.matches||{}).filter((m,i,a)=>m.pick_path && a.findIndex(x=>x.pick_path===m.pick_path)===i);
-  if (src.length) res.push(`<div class="b them att"><div class="h">참고한 예전 자료</div>${src.map(m=>attach(m.pick_path, m.pick)).join('')}</div>`);
-  if ((r.filled||[]).length) res.push(`<div class="b them"><div class="h">칸별로 채운 내용</div><ul>${r.filled.map(f=>`<li><b>${esc(f.field)}</b> — ${esc(f.value)}</li>`).join('')}</ul></div>`);
-  if (r.save_to) res.push(`<div class="b them"><div class="h">넣을 폴더</div>${esc(r.save_to)}<div class="att-a" style="margin-top:4px"><button data-reveal="${esc(r.save_to)}">폴더 열기</button></div></div>`);
-  if ((r.needs_check||[]).length) res.push(`<div class="b them"><div class="h">확인해 주세요</div><ul>${r.needs_check.map(c=>`<li><b>${esc(c.field)}</b> — ${esc(c.note)}</li>`).join('')}</ul></div>`);
-  if ((r.manual||[]).length) res.push(`<div class="b them"><div class="h">직접 하실 일</div><ul>${r.manual.map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`);
-  if ((r.new_rules||[]).length) res.push(`<div class="b them"><div class="h">새로 정한 작성 규칙 · 넣으면 다음 작업부터 따릅니다</div><ul>${r.new_rules.map((x,i)=>`<li>${esc(x)} ${(j.rules_added||[]).includes(i) ? '<span class="ruleok">✓ 문서에 넣음</span>' : `<button class="rulebtn" data-rule="${esc(j.id)}" data-idx="${i}">「서식별 작성 규칙」에 넣기</button>`}</li>`).join('')}</ul></div>`);
-  if (j.neis && (j.neis.values||[]).length) res.push(`<div class="b them"><div class="h">NEIS에서 가져온 값</div><ul>${j.neis.values.map(v=>`<li>${esc(v.what)}: <b>${esc(v.value)}</b></li>`).join('')}</ul></div>`);
-  if (r.reply_draft){
-    res.push(`<div class="b them draft"><div class="h">답장 초안 · 고쳐 쓸 수 있어요</div><textarea data-draft="${esc(j.id)}">${esc(r.reply_draft)}</textarea></div>`);
-    res.push(`<div class="b-acts"><button class="pri" data-reply="${esc(j.id)}">초안 복사 + 답장 창 열기</button>${g==='ready'?`<button class="pill" data-st="${esc(j.id)}" data-v="done">보냈어요</button>`:''}</div>`);
-  }
-  if (res.length) o.push(`<div class="who">AI${j.updated?` · ${esc(mdt(j.updated))}`:''}</div>`, ...res);
-  // 4) 질문
+  if (src.length) o.push(`<div class="ev-s"><div class="ev-h">참고한 예전 자료</div>${src.map(m=>attach(m.pick_path, m.pick)).join('')}</div>`);
+  o.push(`<div class="ev-s"><div class="ev-h">받은 쪽지</div>${kv([['보낸 사람', esc(j.msg.from)], ['받은 때', esc(mdt(j.msg.date))]].concat((j.msg.files||[]).length ? [['첨부', esc(j.msg.files.join(', '))]] : []))}
+    <button class="gh sm" data-openmsg="${esc(j.id.split('_recv').pop())}" style="margin-top:8px">쪽지 원문 보기</button></div>`);
+  return `<div class="srcbg on" data-srcx><div class="srcbox" role="dialog" aria-label="출처"><div class="src-h">${ico('info')}<b>출처 · 이렇게 판단한 근거</b><button class="x-btn" data-srcx title="닫기 (Esc)">✕</button></div><div class="src-b">${o.join('')}</div></div></div>`;
+}
+function bubbles(j){
+  const g = groupOf(j), r = j.report || {}, o = [], rid = j.id.split('_recv').pop();
+  const busy = isWorking(j) || isPending(j) || isQueued(j);
+  const srcBtn = `<button class="gh sm" data-src="${esc(j.id)}">${ico('info')}출처</button>`;
+  // 1) 받은 쪽지 한 줄
+  const sum = r.summary || (!j.hold && g!=='closed' ? (j.prep ? '준비할 일: ' + j.prep : '') : '');
+  if (EMBED !== 'msg')
+    o.push(`<div class="strip"><span class="from">${esc(j.msg.from)}</span><span>${esc(mdt(j.msg.date))}</span>${(j.msg.files||[]).length?`<span>첨부 ${j.msg.files.length}개</span>`:''}
+      <span class="sp"></span>${sum ? '' : srcBtn}<button class="gh sm" data-openmsg="${esc(rid)}">원문</button></div>`);
+  // 2) 결과: 한눈에 → 질문 → 확인 → 직접 할 일 → 만든 파일 → 답장 초안 → 새 규칙
+  const res = [];
+  if (sum) res.push(sect('t-acc', 'sum', '한눈에', `<p class="lead">${esc(sum)}</p>`, srcBtn));
   if (g==='ask'){
     const q = j.question || {};
-    o.push(`<div class="who">AI가 묻습니다</div>`);
-    them(`${esc(q.text)}${q.context?`<div class="h" style="margin-top:4px">${esc(q.context)}</div>`:''}`);
-    o.push(`<div class="b-acts">${(q.options||[]).map(x=>`<button class="pill" data-ans="${esc(j.id)}" data-text="${esc(x)}">${esc(x)}</button>`).join('')}
-      <button class="pill" data-st="${esc(j.id)}" data-v="manual">직접 처리할게요</button></div>`);
+    res.push(sect('t-warn hi', 'ask', 'AI가 묻습니다', `<p class="lead">${esc(q.text)}</p>${q.context?`<p class="sub">${esc(q.context)}</p>`:''}
+      <div class="acts">${(q.options||[]).map(x=>`<button class="gh" data-ans="${esc(j.id)}" data-text="${esc(x)}">${esc(x)}</button>`).join('')}
+      <button class="gh dim" data-st="${esc(j.id)}" data-v="manual">직접 처리할게요</button></div>`));
   }
-  // 5) 상태 알림
-  if (j.hold && g==='work') o.push(`<div class="sys">보류됨 — ${esc(j.hold)}<button class="pri" data-start="${esc(j.id)}">준비 시작</button></div>`);
-  if (g==='manual') o.push(`<div class="sys">직접 처리하기로 한 일입니다<button class="btn" data-st="${esc(j.id)}" data-v="done">했어요</button></div>`);
-  if (g==='closed') o.push(`<div class="sys">${j.status==='done'?'완료한 일':'숨긴 일'}<button class="btn" data-st="${esc(j.id)}" data-v="reopen">다시 꺼내기</button></div>`);
-  if (isQueued(j)) o.push(`<div class="typing"><span>⏳ 앞 작업이 끝나면 이어서 합니다 · 대기 ${queuePos(j)}번째</span></div>`);
-  else if (isWorking(j) || isPending(j)) o.push(`<div class="typing on"><i></i><i></i><i></i><span>AI가 ${esc(liveText(j))}… ${isWorking(j)?elHtml(1):''}</span></div>`);
-  return o.join('');
+  if ((r.needs_check||[]).length) res.push(sect('t-warn', 'chk', `확인해 주세요 <em>${r.needs_check.length}</em>`, kv(r.needs_check.map(c=>[esc(c.field), esc(c.note)]))));
+  if ((r.manual||[]).length) res.push(sect('t-ink', 'todo', '직접 하실 일', `<ul class="ul">${r.manual.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`));
+  const files = (r.outputs||[]).map(x=>attach(x.path, base(x.path)));
+  if (!files.length && j.output_dir && r.summary) files.push(attach(j.output_dir, base(j.output_dir)+' (폴더)'));
+  if (files.length || r.save_to) res.push(sect('t-acc', 'file', '만든 파일', files.join('') +
+    (r.save_to ? `<div class="saveto"><span class="k">넣을 폴더</span><span class="v">${esc(r.save_to)}</span><button class="gh sm" data-reveal="${esc(r.save_to)}">폴더 열기</button></div>` : '')));
+  if (r.reply_draft) res.push(sect('t-acc', 'mail', '답장 초안',
+    `<textarea class="draft" data-draft="${esc(j.id)}" rows="3">${esc(r.reply_draft)}</textarea><p class="sub">고쳐 쓴 뒤 [답장]을 누르면 쿨메신저 답장 창에 붙여 넣습니다. 보내기는 직접.</p>`,
+    `${g==='ready'?`<button class="gh sm" data-st="${esc(j.id)}" data-v="done">보냈어요</button>`:''}<button class="solid sm" data-reply="${esc(j.id)}">${ico('reply')}답장</button>`));
+  if ((r.new_rules||[]).length) res.push(sect('t-ok', 'rule', '새로 정한 작성 규칙', `<ul class="ul">${r.new_rules.map((x,i)=>`<li>${esc(x)} ${(j.rules_added||[]).includes(i) ? '<span class="ruleok">✓ 문서에 넣음</span>' : `<button class="gh sm" data-rule="${esc(j.id)}" data-idx="${i}">작성 규칙에 넣기</button>`}</li>`).join('')}</ul><p class="sub">넣으면 다음 작업부터 따릅니다.</p>`));
+  if (j.hold && g==='work') res.push(sect('t-ink', 'info', '보류됨', `<p class="lead">${esc(j.hold)}</p><div class="acts"><button class="solid" data-start="${esc(j.id)}">준비 시작</button></div>`));
+  if (g==='manual') res.push(sect('t-ink', 'todo', '직접 처리하기로 한 일', `<div class="acts"><button class="solid" data-st="${esc(j.id)}" data-v="done">했어요</button></div>`));
+  if (g==='closed') res.push(sect('t-ink', 'info', j.status==='done'?'완료한 일':'숨긴 일', `<div class="acts"><button class="gh" data-st="${esc(j.id)}" data-v="reopen">다시 꺼내기</button></div>`));
+  // AI가 일하는 동안: 예전 결과는 블라인드처럼 접고, 새로 만드는 자리를 보여 준다
+  if (busy && res.length && peek !== j.id) o.push(`<div class="res rolled" id="res"></div><button class="peek" data-peek="${esc(j.id)}">${ico('down')}이전 결과 펼쳐 보기</button>`);
+  else if (res.length) o.push(`<div class="res${lastWork.id===j.id&&lastWork.w&&!busy?' enter':''}" id="res">${res.join('')}</div>`);
+  if (isQueued(j)) o.push(`<div class="making q"><b>⏳ 차례를 기다리는 중 · ${queuePos(j)}번째</b><span>앞 작업이 끝나면 이어서 합니다</span></div>`);
+  else if (isWorking(j) || isPending(j)) o.push(`<div class="making"><b>AI가 ${esc(liveText(j))}… ${isWorking(j)?elHtml(1):''}</b><i></i><i></i><i style="width:62%"></i></div>`);
+  // 3) 지시 기록 (작게, 맨 아래)
+  const mLbl = {sonnet:'Sonnet', opus:'Opus', neon:'Neon', hydrogen:'Hydrogen'};
+  const chat = (j.chat||[]).map(c => c.who==='me'
+    ? `<div class="cl me"><span class="w">나</span><span class="t">${esc(c.text)}</span><span class="m">${esc(mdt(c.t||''))}${c.model?' · '+(mLbl[c.model]||c.model):''}</span></div>`
+    : `<div class="cl ai"><span class="w">${c.q?'AI 질문':'AI'}</span><span class="t">${esc(c.text)}</span></div>`);
+  if (chat.length) o.push(sect('t-mute log2', 'chat', '지시 기록', chat.join('')));
+  if (srcOpen === j.id) o.push(evidence(j));
+  return `<div class="doc">${o.join('')}</div>`;
 }
 function menu(j){
   const g = groupOf(j);
@@ -499,17 +584,18 @@ function renderThread(){
     if (EMBED!=='msg') { open = false; $('#tbg').classList.remove('on'); }
     lastSig = ''; return post2parent();
   }
-  const [dc, sl] = stLabel(j), g = groupOf(j), working = isWorking(j) || isPending(j);
-  const sig = j.id + '|' + j.updated + '|' + j.status + '|' + working + '|' + queuePos(j) + '|' + (j.chat||[]).length + '|' + !!S.busy;
+  const [dc, sl] = stLabel(j), g = groupOf(j), working = isWorking(j) || isPending(j), busyView = working || isQueued(j);
+  const sig = j.id + '|' + j.updated + '|' + j.status + '|' + working + '|' + queuePos(j) + '|' + (j.chat||[]).length + '|' + !!S.busy + '|' + (srcOpen===j.id) + '|' + (peek===j.id);
   if (sig === lastSig) return;   // 바뀐 게 없으면 다시 그리지 않는다 (스크롤·입력 유지)
   const box = el.querySelector('.msgs'), atBottom = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   const keepText = el.querySelector('#cmp')?.value || '';
   const sameJob = lastSig.split('|')[0] === j.id;
   lastSig = sig;
+  if (!busyView && peek === j.id) peek = '';
   const ph = working ? 'AI가 작업 중이에요. 끝나면 이어서 지시할 수 있어요' : g==='ask' ? 'AI에게 답하기…' : 'AI에게 지시하기… (예: 3번 항목을 더 짧게)';
   el.innerHTML = `<div class="t-head"><div class="t-title"><b>${esc(j.label)}</b>
       <span>${dc?`<span class="dot ${dc}" style="display:inline-block;margin-right:4px"></span>`:''}${esc(sl)} · ${esc(j.kind_label)}${j.due?' · '+esc(dueTxt(j.due)):''}</span></div>${g!=='closed'?`<button class="done-btn" data-st="${esc(j.id)}" data-v="done" title="이 일을 완료로 옮깁니다">완료</button>`:''}${menu(j)}<button class="x-btn" data-close title="닫기 (Esc)">✕</button></div>
-    ${working?'<div class="t-prog flow"></div>':''}<div class="msgs" id="msgs">${bubbles(j)}</div>
+    <div class="msgs" id="msgs">${bubbles(j)}</div>
     <div class="compose">
       <select class="mdl" id="mdl" title="이 지시를 처리할 AI 모델">${[['sonnet','Sonnet'],['opus','Opus']].concat(S.agy?[['neon','Neon'],['hydrogen','Hydrogen']]:[]).map(([v,l])=>`<option value="${v}" ${v===modelOf(j)?'selected':''}>${l}</option>`).join('')}</select>
       <div class="inp"><textarea id="cmp" rows="1" placeholder="${ph}" ${working?'disabled':''}></textarea>
@@ -517,17 +603,27 @@ function renderThread(){
     </div>
     <div class="hint">Enter 보내기 · Shift+Enter 줄바꿈 · ${j.model_default==='neon'?'한글 양식이라 기본 Neon':j.model_default==='hydrogen'?'기본 Hydrogen':j.model_default==='opus'?'한글 양식이라 기본 Opus':'Opus는 복잡한 양식·긴 글에 더 꼼꼼 (비용이 더 듦)'}</div>`;
   const cmp = $('#cmp'); cmp.value = sameJob ? keepText : ''; autoGrow(cmp);
-  const m = $('#msgs'); if (atBottom || !sameJob) m.scrollTop = m.scrollHeight;
+  const m = $('#msgs'); if (!sameJob) m.scrollTop = 0;
+  else if (lastWork.id===j.id && lastWork.w && !busyView) m.scrollTop = 0;   // 새 결과가 내려오면 맨 위부터
+  else if (busyView) m.querySelector('.making')?.scrollIntoView({block:'nearest'});
+  el.classList.toggle('busy', busyView);   // 일하는 동안 팝업 테두리가 은은하게 빛난다
+  el.querySelectorAll('[data-draft]').forEach(fitDraft);
+  lastWork = {id: j.id, w: busyView};
   post2parent();
 }
 function post2parent(){ if (EMBED==='msg') parent.postMessage({agentHeight: $('#thread').scrollHeight + 4}, '*'); }
+function fitDraft(t){ t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
 function autoGrow(t){ t.style.height='auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px'; }
 async function send(){
   const j = S.jobs.find(x => x.id === (EMBED==='msg' ? S.jobs.find(y=>y.id.endsWith('_recv'+RECV))?.id : sel)); if (!j) return;
   const t = $('#cmp'), v = (t.value||'').trim(); if (!v) return;
   $('#sendBtn').disabled = true;
-  const r = groupOf(j)==='ask' ? await post('/api/answer', {id: j.id, text: v})
-                               : await post('/api/instruct', {id: j.id, text: v, model: $('#mdl').value});
+  const res = $('#res'); let roll = null;
+  if (res && !res.classList.contains('rolled')) { res.style.maxHeight = res.scrollHeight + 'px'; res.offsetHeight; res.classList.add('rolling');
+    roll = new Promise(ok => setTimeout(ok, 560)); }
+  const [r] = await Promise.all([groupOf(j)==='ask' ? post('/api/answer', {id: j.id, text: v})
+                               : post('/api/instruct', {id: j.id, text: v, model: $('#mdl').value}), roll]);
+  if (!r.ok && res) { res.classList.remove('rolling'); res.style.maxHeight = ''; }
   if (r.ok){ t.value = ''; pendingJob = {id: j.id, t: Date.now()};
     if (r.queued) toast('다른 작업이 끝나면 이어서 처리합니다'); }
   else toast(r.error || '보내지 못했습니다. 잠시 뒤 다시 보내 주세요');
@@ -609,6 +705,9 @@ document.addEventListener('focusout', e => { if (isEdit(e.target)) setTimeout(()
 document.addEventListener('click', async e => {
   if (!e.target.closest('.gear')) $('#pop').classList.remove('on');
   if (!e.target.closest('.more')) $('#menu')?.classList.remove('on');
+  if (e.target.matches('[data-srcx]') || e.target.closest('button[data-srcx]')) { srcOpen = ''; lastSig = ''; render(); return; }
+  if (e.target.closest('[data-src]')) { srcOpen = e.target.closest('[data-src]').dataset.src; lastSig = ''; render(); return; }
+  if (e.target.closest('[data-peek]')) { peek = e.target.closest('[data-peek]').dataset.peek; lastSig = ''; render(); return; }
   if (e.target.id==='tbg' || e.target.closest('[data-close]')) { closePop(); return; }
   if (e.target.closest('#doneTg')) { showDone = !showDone; renderConvs(); return; }
   const om = e.target.closest('[data-openmsg]');
@@ -658,9 +757,10 @@ document.addEventListener('change', async e => {
   if (t.id==='pmodel'){ await post('/api/settings', {pick_model: t.value}); toast('과거 자료 매칭 모델을 저장했습니다'); lastSig=''; load(); }
   if (t.id==='hwp'){ await post('/api/settings', {hwp_forms: t.value}); toast('저장했습니다'); }
 });
-document.addEventListener('input', e => { if (e.target.id==='cmp') { autoGrow(e.target); post2parent(); } });
-function closePop(){ open = false; editing = false; lastSig = ''; $('#menu')?.classList.remove('on'); render(); }
+document.addEventListener('input', e => { if (e.target.id==='cmp') { autoGrow(e.target); post2parent(); } else if (e.target.matches('[data-draft]')) { fitDraft(e.target); post2parent(); } });
+function closePop(){ srcOpen = ''; open = false; editing = false; lastSig = ''; $('#menu')?.classList.remove('on'); render(); }
 document.addEventListener('keydown', e => {
+  if (e.key==='Escape' && srcOpen) { srcOpen = ''; lastSig = ''; render(); return; }
   if (e.key==='Escape' && open && EMBED!=='msg') { if ($('#menu')?.classList.contains('on')) $('#menu').classList.remove('on'); else closePop(); return; }
   if (e.target.id==='cmp' && e.key==='Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); send(); }
 });
