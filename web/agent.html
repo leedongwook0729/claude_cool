@@ -91,7 +91,12 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 /* 업무 목록만 보이고, 누르면 대화가 팝업으로 */
 #v-work{flex-direction:column}
 #v-work .side{width:100%;border-right:0;flex:1;min-height:0;padding:0 16px;background:var(--bg)}
-#v-work .side-top{padding:14px 0 12px}
+#v-work .side-top{padding:14px 0 12px;flex-direction:row;align-items:center;gap:10px}
+#v-work .side-top .search{flex:1}
+.done-tg{margin-left:auto;font-size:12.5px;color:var(--muted);padding:4px 10px;border-radius:99px}
+.done-tg:hover,.done-tg.on{background:var(--fill);color:var(--text)}
+.board.single{grid-template-columns:1fr}
+.done-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px;align-content:start}
 #v-work .side-top .search{max-width:320px;background:var(--panel);box-shadow:0 0 0 1px var(--line) inset}
 .board{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding-bottom:16px}
 .col{display:flex;flex-direction:column;min-height:0;background:var(--fill);border-radius:12px;padding:8px}
@@ -255,6 +260,7 @@ td.nowrap{white-space:nowrap} td.num{text-align:right;font-variant-numeric:tabul
     <aside class="side">
       <div class="side-top">
         <input class="search" id="cq" placeholder="검색">
+        <button class="done-tg" id="doneTg" title="완료한 일 보기"></button>
       </div>
       <div class="board" id="convs"></div>
     </aside>
@@ -286,7 +292,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const base = p => String(p || '').split(/[\\/]/).pop();
 let S = null, EV = [], editing = false;
 let tab = 'work', kindF = 'all';   // 처리 목록·기록 탭은 없앴다
-let sel = localStorage.getItem('sel') || '', cfilter = 'open', lastSig = '', open = false;
+let sel = localStorage.getItem('sel') || '', cfilter = 'open', lastSig = '', open = false, showDone = false;
 const pick = {};   // 대화별로 고른 모델 (새로 그려도 유지)
 
 function toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),2600); }
@@ -370,6 +376,14 @@ function renderConvs(){
       <button class="odot" data-openmsg="${esc(rid)}" title="쪽지 원문 보기" aria-label="쪽지 원문 보기"></button>
       <div class="card-t" title="${esc(j.label)}">${esc(j.label)}</div>
       <div class="card-m">${WAIT_TAG[g]?`<span class="tg ${g}">${WAIT_TAG[g]}</span>`:''}${esc(sender(j))}${j.due&&g!=='closed'?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div></div>`; };
+  $('#doneTg').textContent = showDone ? '← 보드로' : `완료 ${by.done.length}`;
+  $('#doneTg').classList.toggle('on', showDone);
+  $('#convs').classList.toggle('single', showDone);
+  if (showDone) {   // 완료한 일: 최근 것부터. 열면 [다시 꺼내기]로 되돌릴 수 있다
+    $('#convs').innerHTML = `<section class="col"><div class="col-h">완료<span class="n">${by.done.length}</span></div>
+      <div class="col-b done-grid">${by.done.map(card).join('') || '<div class="empty">없음</div>'}</div></section>`;
+    return;
+  }
   $('#convs').innerHTML = STAGES.map(([k, l]) => { const list = by[k];
     return `<section class="col ${k}"><div class="col-h">${l}<span class="n">${by[k].length}</span></div>
       <div class="col-b">${list.map(card).join('') || '<div class="empty">없음</div>'}</div></section>`; }).join('');
@@ -565,6 +579,7 @@ document.addEventListener('click', async e => {
   if (!e.target.closest('.gear')) $('#pop').classList.remove('on');
   if (!e.target.closest('.more')) $('#menu')?.classList.remove('on');
   if (e.target.id==='tbg' || e.target.closest('[data-close]')) { closePop(); return; }
+  if (e.target.closest('#doneTg')) { showDone = !showDone; renderConvs(); return; }
   const om = e.target.closest('[data-openmsg]');
   if (om){ parent.postMessage({openMsg: om.dataset.openmsg}, '*'); return; }
   const cv = e.target.closest('[data-conv]');
