@@ -188,6 +188,35 @@ def _own_text(text: str) -> str:
     return t[:1500]
 
 
+# ---------------------------------------------------------------- 2-0. 규칙으로 안내 거르기 (AI 호출 없이)
+# 지난 쪽지로 맞춰 본 보수적인 규칙. 할 일 단서가 조금이라도 있으면 AI 분류로 넘긴다.
+_ACT = re.compile(r'제출|회신|작성|입력|신청|기재|응답|설문|투표|참석|명단|보내|올려|부탁|요청|협조|확인\s*(?:바|부탁|해)|까지|마감|기한|\?|'
+                  r'해\s*주|주시|주세요|바랍니다|바람|http|링크|구글|폼|선정|추천|조사|수합|취합|파악|점검|검토|서명|결재|기안|담임|12반|3-12|'
+                  r'계획서|보고서|양식|서식')
+_STRONG = re.compile(r'제출|작성|입력|회신|보내|올려|부탁|\?|주세요|주시기|바랍니다|까지')
+_MINE = re.compile(r'담임|12반|3-12|3학년\s*12|전원|필수|반드시|모든\s*(?:선생님|교사|교원)|전\s*교사|이동욱|관광레저|'
+                   r'학생들?에게|학급|(?:공지|안내|전달)\s*부탁')
+_STUDENT = re.compile(r'학생|상장|\S+상\s|\d{5}|입금|계좌')     # 학생·상·돈 얘기는 짧아도 AI가 본다
+_OPTIN = re.compile(r'^\s*\[?\s*공람|공모|모집|참여자|희망자|관심\s*있으신|희망하시는|원하시는\s*선생님')
+_QUOTE = re.compile(r'님이 보낸글 >>|보낸 메시지 전달 >>')
+
+
+def rule_info(m: dict) -> str:
+    """AI 없이 '안내'로 닫아도 되는 쪽지면 이유를, 아니면 ''. (설정 rule_info=false 면 끔)"""
+    if not _settings().get('rule_info', True):
+        return ''
+    t = _own_text(m.get('text') or '')
+    if not m['files'] and len(t) <= 60 and not _STRONG.search(t) and not _ACT.search(t) and not _STUDENT.search(t):
+        return '짧은 인사·확인 쪽지'
+    if _QUOTE.search(m.get('text') or ''):
+        return ''
+    if _OPTIN.search(t) and not _MINE.search(t):
+        return '공람·희망자 모집 안내'
+    if not m['files'] and not _ACT.search(t) and not _STUDENT.search(t):
+        return '할 일 단서가 없는 안내'
+    return ''
+
+
 # ---------------------------------------------------------------- 2. 분류
 def classify(msgs: list[dict], batch: int = 15) -> dict:
     out = {}
@@ -1124,7 +1153,15 @@ def run(since: str | None = None, dry_run: bool = False, process: bool = True) -
 
 
 def classify_new(msgs: list[dict], dry_run: bool) -> list[dict]:
-    cls = classify(msgs)
+    cls = {}
+    for m in msgs:                  # 뻔한 안내는 AI 분류 없이 닫는다 (크레딧 절약)
+        why = rule_info(m)
+        if why:
+            cls[str(m['id'])] = {'kind': 'info', 'label': m.get('summary') or _own_text(m['text'])[:40] or m['title'],
+                                 'why': f'규칙: {why} (AI 분류 안 함)', 'rule': True}
+    rest = [m for m in msgs if str(m['id']) not in cls]
+    if rest:
+        cls |= classify(rest)
     jobs = []
     for m in msgs:
         c = cls.get(str(m['id']))
@@ -1133,7 +1170,7 @@ def classify_new(msgs: list[dict], dry_run: bool) -> list[dict]:
         job = new_job(m, c)
         jobs.append(job)
         if not dry_run:
-            job_log(job, f"{KIND_LABEL[job['kind']]}로 분류: {job['label']}")
+            job_log(job, f"{KIND_LABEL[job['kind']]}로 분류{' (규칙, AI 안 씀)' if c.get('rule') else ''}: {job['label']}")
             save_job(job)
     if not dry_run:
         done = [m['date'] for m in msgs if str(m['id']) in cls]
