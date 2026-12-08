@@ -62,6 +62,7 @@
 | `guide_file` | 선생님 업무 지침 파일 (Claude 프로젝트 지침 사본). 없으면 `agent_guide.md` | `agent_guide.md` |
 | `project_docs_dir` | 프로젝트 문서(「서식별 작성 규칙」 등) 사본 폴더 | 없음 |
 | `chrome_device` | NEIS 조회에 쓸 크롬 (크롬이 여러 개 연결돼 있을 때 deviceId) | 이 PC의 크롬 |
+| `web_access` | 작업 중 웹·크롬·구글(드라이브·문서·시트·캘린더·지메일)·노션 사용. 밖에 쓰는 일은 채팅으로 승인받은 뒤에만, 보내기·삭제·공유는 막힘 | `true` |
 
 ## 개인정보
 
