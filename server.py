@@ -146,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == '/api/notices':   # 할일 탭 [학급 안내]: 구글 태스크 '학급 안내' 목록 + 쪽지에서 찾은 후보
             import notices
             try:
-                return self._ok(notices.view())
+                return self._ok(notices.view(fresh=bool(q.get('fresh'))))
             except Exception as e:  # noqa: BLE001
                 return self._ok({'error': f'{type(e).__name__}: {e}'}, 500)
         if u.path == '/api/plan':   # 오늘의 비서 (자동 업무 아래)

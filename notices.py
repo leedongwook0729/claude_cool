@@ -83,11 +83,11 @@ def candidates() -> list[dict]:
         return []
 
 
-def view() -> dict:
+def view(fresh: bool = False) -> dict:
     st = gtasks.status()['state']
     if st != 'ready':
         return {'state': st, 'items': [], 'candidates': candidates()}
-    return {'state': 'ready', 'today': _today(), 'items': items(), 'candidates': candidates()}
+    return {'state': 'ready', 'today': _today(), 'items': items(fresh), 'candidates': candidates()}
 
 
 def _mark_job(jid: str, state: str):
