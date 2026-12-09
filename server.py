@@ -143,6 +143,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, f.read(), 'text/html; charset=utf-8')
         if u.path.startswith('/api/agent/'):
             return self._agent('GET', u.path, q)
+        if u.path == '/api/notices':   # 할일 탭 [학급 안내]: 구글 태스크 '학급 안내' 목록 + 쪽지에서 찾은 후보
+            import notices
+            try:
+                return self._ok(notices.view())
+            except Exception as e:  # noqa: BLE001
+                return self._ok({'error': f'{type(e).__name__}: {e}'}, 500)
         if u.path == '/api/plan':   # 오늘의 비서 (자동 업무 아래)
             import planner
             planner.GOOGLE = google_items
@@ -243,6 +249,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, '{"error":"forbidden"}', 'application/json')
         if u.path.startswith('/api/agent/'):
             return self._agent('POST', u.path, self._json())
+        if u.path == '/api/notices':   # 학급 안내 추가·완료·삭제·후보 넣기
+            import notices
+            return self._ok(notices.act(self._json()))
         if u.path == '/api/plan':   # 오늘의 비서: 지금 다시 짜기
             import planner
             planner.GOOGLE = google_items

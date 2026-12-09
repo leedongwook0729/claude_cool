@@ -899,7 +899,7 @@ const offscreen = () => document.hidden || !!(window.frameElement && !window.fra
 load(); setInterval(() => { if (!offscreen()) load(); }, 5000);
 
 // ── 오늘의 비서: 수업 시간표·일과표·일정·할 일을 모아 오늘 빈 시간에 할 일을 배치 (서버 /api/plan) ──
-let P = null, pSig = '', npcOpen = false, adOpen = false;
+let P = null, pSig = '', npcOpen = false, adOpen = false, ntOpen = false;
 const toMin = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 async function loadPlan(){
   if (EMBED === 'msg') return;
@@ -908,7 +908,7 @@ async function loadPlan(){
 function drawPlan(){
   const el = $('#sec'); if (!el || !P) return;
   if (npcOpen && document.activeElement?.id === 'npcIn' && $('#npcIn').value) return;   // 답을 쓰는 중에는 다시 그리지 않는다
-  const sig = JSON.stringify([P.plan, P.blocks, P.brief, P.status, P.stale, P.now, P.all_day, P.ask, npcOpen, adOpen]);
+  const sig = JSON.stringify([P.plan, P.blocks, P.brief, P.status, P.stale, P.now, P.all_day, P.ask, npcOpen, adOpen, P.notices, ntOpen]);
   if (sig === pSig) return; pSig = sig;
   const w0 = toMin(P.work[0]), w1 = toMin(P.work[1]), span = Math.max(60, w1 - w0), now = toMin(P.now);
   const state = (a, b) => toMin(b) <= now ? 'past' : toMin(a) <= now ? 'cur' : '';
@@ -927,8 +927,10 @@ function drawPlan(){
       <div class="opts">${(q.options || []).map(o => `<button data-ans="${esc(o)}">${esc(o)}</button>`).join('')}</div>
       <form id="npcForm"><input id="npcIn" placeholder="직접 답하기" autocomplete="off"><button class="solid" style="padding:4px 12px;font-size:12px">보내기</button></form></div>` : '') + `</span>` +
     `<span class="d">${md} (${esc(P.weekday)})</span><div class="sec-say">${say}</div>${st}` +
+    ((P.notices||[]).length ? `<button class="gh ad-btn ${ntOpen ? 'on' : ''}" id="ntBtn" title="오늘 조회·종례 때 전할 학급 안내">학급 안내 ${P.notices.length}</button>` : '') +
     (P.all_day.length ? `<button class="gh ad-btn ${adOpen ? 'on' : ''}" id="adBtn" title="오늘 종일 일정">종일 일정 ${P.all_day.length}</button>` : '') +
     `<button class="gh" id="planRedo" ${running ? 'disabled' : ''} title="지금 상황으로 AI가 다시 짭니다">재구성</button></div>` +
+    (ntOpen && (P.notices||[]).length ? `<div class="sec-chips">${P.notices.map(n => `<span>${esc(n.title)}${n.due && n.due < new Date().toLocaleDateString('sv') ? ' (지난 안내)' : ''}</span>`).join('')}<button class="gh sm" id="ntManage">학급 안내 열기</button></div>` : '') +
     (adOpen && P.all_day.length ? `<div class="sec-chips">${P.all_day.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : '') +
     `<div class="sec-b">` +
     `<div class="up">${!P.has_timetable ? '<div class="up-e">설정 → 시간표에서 수업 시간표와 일과표를 넣어 주세요</div>'
@@ -940,6 +942,8 @@ function drawPlan(){
           `<button class="up-ok up-lt" data-later="${esc(p.id || '')}" data-title="${esc(p.title)}" data-start="${esc(p.start)}" data-end="${esc(p.end)}" title="미루기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h12"/><path d="M13 7l5 5-5 5"/></svg></button>` +
           `<button class="up-ok" data-done="${esc(p.id || '')}" data-title="${esc(p.title)}" data-start="${esc(p.start)}" title="완료"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>`; }).join('') || '<div class="up-e">남은 추천이 없어요</div>'}</div></div>`;
   if ($('#adBtn')) $('#adBtn').onclick = () => { adOpen = !adOpen; pSig = ''; drawPlan(); };
+  if ($('#ntBtn')) $('#ntBtn').onclick = () => { ntOpen = !ntOpen; pSig = ''; drawPlan(); };
+  if ($('#ntManage')) $('#ntManage').onclick = () => parent.postMessage({openNotices: true}, '*');
   $('#planRedo').onclick = async () => { await fetch('/api/plan', {method: 'POST'}); pSig = ''; P.status = {state: 'running'}; drawPlan(); setTimeout(loadPlan, 1500); };
 }
 async function planAnswer(a){

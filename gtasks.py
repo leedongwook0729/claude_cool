@@ -451,3 +451,83 @@ def list_events(date_min: str, date_max: str, hidden=()) -> list[dict]:
                             'time': time_ if first or 'date' in st else '~' + e2[11:16] if day == last else ''})
                 day = (_D.fromisoformat(day) + _ONE).isoformat()
     return out
+
+
+# ── 학급 안내: 구글 태스크의 '학급 안내' 목록 (조회·종례 때 학생들에게 전달할 것) ──
+NOTICE_LIST = '학급 안내'
+_NOTICE = {'id': ''}
+
+
+def notice_list_id(create: bool = True) -> str:
+    """'학급 안내' 목록 id. 없으면 만든다 (create=False 면 '')."""
+    if _NOTICE['id']:
+        return _NOTICE['id']
+    token = ''
+    for _ in range(5):
+        j = _api('GET', '/users/@me/lists?' + urllib.parse.urlencode({'maxResults': '100', **({'pageToken': token} if token else {})}))
+        for x in j.get('items', []):
+            if (x.get('title') or '').strip() == NOTICE_LIST:
+                _NOTICE['id'] = x['id']
+                return x['id']
+        token = j.get('nextPageToken')
+        if not token:
+            break
+    if not create:
+        return ''
+    x = _api('POST', '/users/@me/lists', {'title': NOTICE_LIST}, retry=False)
+    _NOTICE['id'] = x['id']
+    return x['id']
+
+
+def _notice_path(task_id: str = '') -> str:
+    p = f'/lists/{urllib.parse.quote(notice_list_id())}/tasks'
+    return p + (f'/{urllib.parse.quote(task_id)}' if task_id else '')
+
+
+def list_notices(since: str) -> list[dict]:
+    """학급 안내 목록: 안 끝낸 것 전부 + since(YYYY-MM-DD) 이후에 끝낸 것. 날짜순."""
+    items = {}
+    for q in ({'showCompleted': 'false'},
+              {'showCompleted': 'true', 'showHidden': 'true', 'completedMin': f'{since}T00:00:00.000Z'}):
+        token = ''
+        for _ in range(5):
+            j = _api('GET', _notice_path() + '?' + urllib.parse.urlencode({**q, 'maxResults': '100', **({'pageToken': token} if token else {})}))
+            for t in j.get('items', []):
+                items[t['id']] = t
+            token = j.get('nextPageToken')
+            if not token:
+                break
+    out = []
+    for t in items.values():
+        if t.get('deleted') or not (t.get('title') or '').strip():
+            continue
+        out.append({'id': t['id'], 'title': t['title'].strip(), 'notes': (t.get('notes') or '')[:1000],
+                    'due': (t.get('due') or '')[:10], 'done': t.get('status') == 'completed'})
+    out.sort(key=lambda x: (x['due'] or '9999', x['title']))
+    return out
+
+
+def add_notice(title: str, due: str = '', notes: str = '') -> dict:
+    title = (title or '').strip()[:500]
+    if not title:
+        raise ValueError('안내 내용을 입력해 주세요')
+    body = {'title': title, 'notes': (notes or '')[:2000]}
+    if due:
+        body['due'] = f'{due}T00:00:00.000Z'
+    t = _api('POST', _notice_path(), body, retry=False)
+    return {'ok': True, 'id': t.get('id')}
+
+
+def update_notice(task_id: str, title: str | None = None, due: str | None = None, done: bool | None = None):
+    body = {}
+    if title is not None:
+        body['title'] = title.strip()[:500]
+    if due is not None:
+        body['due'] = f'{due}T00:00:00.000Z' if due else None
+    if done is not None:
+        body.update({'status': 'completed'} if done else {'status': 'needsAction', 'completed': None})
+    _api('PATCH', _notice_path(task_id), body)
+
+
+def delete_notice(task_id: str):
+    _api('DELETE', _notice_path(task_id))

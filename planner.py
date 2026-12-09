@@ -38,6 +38,7 @@ PLAN_SYSTEM = (
     '그 밖에도 배치를 정하는 데 꼭 필요한 것(이미 했는지, 무엇을 먼저 할지, 얼마나 걸리는지 등)이 있으면 ask 에 넣는다(점심 포함 최대 3개, 선택지는 짧게). '
     'postponed 에 있는 일은 선생님이 미룬 것이니 not_before 시각 이후의 빈 시간에 다시 넣는다(오늘 안에 자리가 없으면 later). '
     'answers 에 이미 있는 질문은 다시 묻지 않고 그 답을 따른다. done 에 있는 일은 이미 끝낸 것이다. '
+    'class_notices 는 오늘 조회·종례 때 반 학생들에게 전할 학급 안내다. plan 에 넣지 않고, 있으면 brief 끝에 "조회 때 안내 2건"처럼 짧게만 언급한다. '
     'brief 에는 지금 할 일 이름을 제목처럼 반복하지 말고 자연스러운 문장으로 쓴다. '
     '응답은 JSON 하나만: {"brief": "선생님께 드리는 두 문장 이내 말(존댓말, 가장 급한 일과 이유)", '
     '"plan": [{"start": "HH:MM", "end": "HH:MM", "id": "할 일 id", "title": "짧은 할 일 이름(20자 이내)", "tip": "한 줄 팁이나 이유", "at_class": false}], '
@@ -202,13 +203,20 @@ def gather(date: dt.date | None = None) -> dict:
                 continue
             todo.append({'id': 'g:' + t['id'], 'title': t['title'][:80], 'due': t['due'], 'src': 'gtask',
                          'detail': (t.get('notes') or '')[:160]})
+    notices = []
+    if GOOGLE:   # 대시보드 서버 안에서만 (구글 연결이 있을 때)
+        try:
+            import notices as _nt
+            notices = [{'title': x['title'], 'due': x['due'], 'slot': _nt.slot_of(x['title'])} for x in _nt.today_open()]
+        except Exception:  # noqa: BLE001
+            notices = []
     day = _load()
     gone = set((day.get('done') or []) + (day.get('skip') or [])) if day.get('date') == today else set()
     todo = [t for t in todo if t['id'] not in gone]
     live = {t['id'] for t in todo}   # 지금 남아 있는 할 일 (다른 곳에서 완료하면 여기서 빠진다)
     todo.sort(key=lambda x: (x['src'] != 'agent', x['due'] or '9999'))
     return {'date': today, 'weekday': DAYS[date.weekday()], 'fixed': fx, 'events': events, 'todo': todo[:30],
-            'live': live, 'g_ok': g_ok,
+            'live': live, 'g_ok': g_ok, 'notices': notices,
             'answers': day.get('answers') or {} if day.get('date') == today else {},
             'done_titles': day.get('done_titles') or [] if day.get('date') == today else [],
             'postponed': day.get('postponed') or {} if day.get('date') == today else {}}
@@ -256,7 +264,8 @@ def _context(g: dict, now_min: int) -> dict:
             'done': g.get('done_titles') or [],
             'fixed': fixed, 'all_day_events': [e['title'] for e in g['events'] if 'start' not in e],
             'free': [f'{_fmt(a)}-{_fmt(b)}' for a, b in _free(fx['work'], _busy(g), now_min)],
-            'todo': [{k: t[k] for k in ('id', 'title', 'due', 'src', 'detail') if t.get(k)} for t in g['todo']]}
+            'todo': [{k: t[k] for k in ('id', 'title', 'due', 'src', 'detail') if t.get(k)} for t in g['todo']],
+            'class_notices': [n['title'] for n in g.get('notices') or []]}
 
 
 def _load() -> dict:
@@ -421,4 +430,4 @@ def view(auto=True) -> dict:
             'ask': (saved.get('ask') or []) if fresh else [], 'brief': plan.get('brief', ''), 'by': plan.get('by', 'rule'),
             'made_at': plan.get('made_at', ''), 'stale': stale,
             'todo': {t['id']: {k: t.get(k, '') for k in ('title', 'due', 'src', 'job', 'key')} for t in g['todo']},
-            'later': plan.get('later') or [], 'status': dict(STATUS)}
+            'later': plan.get('later') or [], 'status': dict(STATUS), 'notices': g.get('notices') or []}

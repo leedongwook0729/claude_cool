@@ -57,8 +57,12 @@ CLASSIFY_SYSTEM = (
     'prep(PC에서 문서·자료·답장 문구로 미리 준비해 줄 수 있는 것을 한 문장으로. 예: "작년 명단을 찾아 회신용 표 작성", "확인 답장 초안". '
     '교실에서 직접 하는 일·참석·결재·NEIS 입력처럼 미리 준비할 것이 없으면 ""), '
     'got(받은 일: 누가 무엇을 요청·안내했는지 한 문장. 예: "교무부 이○○ 선생님이 2학기 NCS 시수 확인 자료 제출을 요청함"), '
-    'todo(이 교사가 해야 할 일: 무엇을 언제까지 어떻게 하면 되는지 한두 문장. 할 일이 없으면 "따로 할 일 없음").\n'
-    '출력은 {"<id>": {"kind": "...", "label": "...", "due": "...", "forms": [...], "why": "...", "prep": "...", "got": "...", "todo": "..."}, ...} '
+    'todo(이 교사가 해야 할 일: 무엇을 언제까지 어떻게 하면 되는지 한두 문장. 할 일이 없으면 "따로 할 일 없음"), '
+    'notice(담임인 이 교사가 조회·종례 때 자기 반 학생들에게 전해야 할 내용이 쪽지에 있으면, 학생에게 말하듯 짧게 한 문장. '
+    '날짜·준비물·장소처럼 학생이 알아야 할 것만. 예: "12/11(금) 체육복 지참", "내일까지 가정통신문 회신서 제출". '
+    '특정 학생 한 명에게만 해당하거나 교사끼리의 일이면 ""), '
+    'notice_due(그 안내를 학생들에게 전할 날 YYYY-MM-DD. 행사 전날·마감 며칠 전 등, 모르면 "").\n'
+    '출력은 {"<id>": {"kind": "...", "label": "...", "due": "...", "forms": [...], "why": "...", "prep": "...", "got": "...", "todo": "...", "notice": "...", "notice_due": "..."}, ...} '
     'JSON 객체 하나만, 다른 말 없이.'
 )
 
@@ -261,16 +265,27 @@ BRIEF_SYSTEM = (
     '각 id 마다 got(받은 일: 누가 무엇을 요청·안내했는지 한 문장), '
     'todo(이 교사가 해야 할 일: 무엇을 언제까지 어떻게 하면 되는지 한두 문장. result_summary·manual 이 있으면 그 결론을 반영. '
     '할 일이 없으면 "따로 할 일 없음")를 쓴다. 학생 이름·개인정보는 쓰지 않는다.\n'
-    '출력은 {"<id>": {"got": "...", "todo": "..."}, ...} JSON 객체 하나만, 다른 말 없이.'
+    'notice: 담임인 이 교사가 조회·종례 때 자기 반 학생들에게 전해야 할 내용이 쪽지에 있으면 학생에게 말하듯 짧게 한 문장'
+    '(날짜·준비물·장소처럼 학생이 알아야 할 것만), 없으면 "". notice_due: 학생들에게 전할 날 YYYY-MM-DD, 모르면 "".\n'
+    '출력은 {"<id>": {"got": "...", "todo": "...", "notice": "...", "notice_due": "..."}, ...} JSON 객체 하나만, 다른 말 없이.'
 )
 
 
-def backfill_briefs(limit: int = 30) -> int:
+def backfill_briefs(limit: int = 80) -> int:
     """업무 요약(받은 일·해야 할 일)이 없는 열린 작업을 한 번에 정리해 채운다 (이 기능 전에 분류된 작업용)."""
-    jobs = [j for j in list_jobs() if j['kind'] != 'info' and j['status'] not in ('closed', 'done')
-            and not (j.get('brief') or {}).get('got')][:limit]
+    cut = (dt.date.today() - dt.timedelta(days=7)).strftime('%Y%m%d')
+    jobs = [j for j in list_jobs()
+            if (j['kind'] != 'info' and j['status'] not in ('closed', 'done') and not (j.get('brief') or {}).get('got'))
+            or ('notice' not in j and j['id'][:8] >= cut)][:limit]   # 학급 안내 후보: 이 기능 전에 분류된 최근 7일 쪽지
     if not jobs:
         return 0
+    n = 0
+    for i in range(0, len(jobs), 15):
+        n += _backfill_chunk(jobs[i:i + 15])
+    return n
+
+
+def _backfill_chunk(jobs: list[dict]) -> int:
     con = coolmsg.connect()
     try:
         items = []
@@ -290,12 +305,17 @@ def backfill_briefs(limit: int = 30) -> int:
         raise RuntimeError('요약 응답에서 JSON을 찾지 못했습니다')
     n = 0
     for jid, v in json.loads(mt.group(0)).items():
-        if not isinstance(v, dict) or not v.get('got') or jid == DASH.get('job'):
+        if not isinstance(v, dict) or jid == DASH.get('job'):
             continue
         job = load_job(jid)
         if not job:
             continue
-        job['brief'] = {'got': str(v.get('got'))[:300], 'todo': str(v.get('todo') or '')[:300]}
+        if v.get('got') and not (job.get('brief') or {}).get('got'):
+            job['brief'] = {'got': str(v.get('got'))[:300], 'todo': str(v.get('todo') or '')[:300]}
+        if 'notice' not in job:
+            nd = str(v.get('notice_due') or '')
+            job['notice'] = str(v.get('notice') or '').strip()[:200]
+            job['notice_due'] = nd[:10] if re.fullmatch(r'\d{4}-\d{2}-\d{2}', nd) else ''
         save_job(job)
         n += 1
     return n
@@ -316,6 +336,8 @@ def new_job(m: dict, c: dict) -> dict:
         'why': c.get('why', ''),
         'prep': '' if kind == 'info' else str(c.get('prep') or ''),
         'brief': {'got': str(c.get('got') or '')[:300], 'todo': str(c.get('todo') or '')[:300]},
+        'notice': str(c.get('notice') or '').strip()[:200],
+        'notice_due': str(c.get('notice_due') or '')[:10] if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(c.get('notice_due') or '')) else '',
         # info 는 기록만 하고 끝. 준비할 게 없는 일은 대시보드에 '직접 할 일'로만 보여 준다.
         # 나머지는 다음 단계(다운로드·찾기·채우기·초안)를 기다린다
         'status': ('closed' if kind == 'info'
