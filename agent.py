@@ -603,6 +603,7 @@ WORK_SYSTEM = """\
   교실 지도·참석·결재·NEIS 입력처럼 PC로 할 수 없는 일은 하지 않고 summary 에 '직접 할 일'로 적는다.
 - 쪽지 조회(읽기 전용)는 셸에서: {COOLMSG} show <쪽지ID> / search <키워드> [--sender 이름] /
   thread <이름> / style --to <이름> (내 말투 샘플) / files <키워드>. 파이썬 출력은 이미 UTF-8 로 설정돼 있다.
+- 답장 문구는 report.reply_draft 에만 적는다. 회신문구·답장용 txt 같은 파일은 만들지 않는다(화면에 답장 초안 칸이 따로 있다).
 - 모든 kind: 요청한 사람에게 보낼 답장 초안(reply_draft)을 쓴다. 위 style 명령으로 내 말투를 확인한다.
   보통 "안녕하십니까. {CLASS}{NAME}입니다." 로 시작하고 짧고 공손하게. 첨부할 파일이 있으면 언급한다.
   쪽지를 보내는 기능은 없고, 보내지도 않는다.
@@ -877,6 +878,7 @@ WORK_SYSTEM_NEON = """\
 - kind=task / reply: prep 에 적힌 준비를 한다. 필요한 자료는 쿨메신저 도구·드라이브에서 찾고, 만든 자료는 output_dir 에 둔다.
   교실 지도·참석·결재·NEIS 입력처럼 PC로 할 수 없는 일은 하지 않고 summary 에 '직접 할 일'로 적는다.
 - 쪽지 조회(읽기 전용)는 셸에서: {COOLMSG} show <쪽지ID> / search <키워드> [--sender 이름] / thread <이름> / style --to <이름> / files <키워드>.
+- 답장 문구는 report.reply_draft 에만 적는다. 회신문구·답장용 txt 같은 파일은 만들지 않는다(화면에 답장 초안 칸이 따로 있다).
 - 모든 kind: 요청한 사람에게 보낼 답장 초안(reply_draft)을 쓴다. 보통 "안녕하십니까. {CLASS}{NAME}입니다." 로 시작하고 짧고 공손하게. 쪽지를 보내는 기능은 없고, 보내지도 않는다.
 
 [NEIS 자료]
@@ -2021,6 +2023,18 @@ def add_rule(rule: str) -> dict:
     return {'ok': True, 'where': where}
 
 
+def _shown_outputs(rep: dict) -> list:
+    """답장 초안 칸이 있으면, 같은 내용을 담은 회신·답장 txt 파일은 화면에서 뺀다 (예전 작업 정리용)."""
+    outs = rep.get('outputs') or []
+    if not rep.get('reply_draft'):
+        return outs
+    def is_reply_txt(o):
+        p = o.get('path', '') if isinstance(o, dict) else str(o)
+        n = os.path.basename(p)
+        return n.lower().endswith('.txt') and bool(re.search(r'회신|답장|reply', n, re.I))
+    return [o for o in outs if not is_reply_txt(o)]
+
+
 def job_view(j: dict) -> dict:
     rep = j.get('report') or {}
     return {
@@ -2033,7 +2047,7 @@ def job_view(j: dict) -> dict:
                         'why': m.get('why', ''), 'confidence': m.get('confidence')}
                     for n, m in (j.get('matches') or {}).items()},
         'report': {k: rep.get(k) for k in ('status', 'summary', 'outputs', 'needs_check', 'manual', 'reply_draft', 'checks',
-                                           'filled', 'save_to', 'new_rules', 'google')},
+                                           'filled', 'save_to', 'new_rules', 'google')} | {'outputs': _shown_outputs(rep)},
         'google_added': j.get('google_added') or {}, 'google_err': j.get('google_err') or {},
         'rules_added': j.get('rules_added') or [], 'chat': (j.get('chat') or [])[-30:], 'model_default': _work_model(j),
         'hold': j.get('hold', ''), 'neis': j.get('neis'), 'cost': j.get('cost'), 'updated': j.get('updated', ''), 'log': (j.get('log') or [])[-12:],
