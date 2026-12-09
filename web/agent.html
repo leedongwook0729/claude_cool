@@ -754,6 +754,7 @@ document.addEventListener('click', async e => {
   if (d.ans){ t.disabled = true; const r = await post('/api/answer', {id: d.ans, text: d.text}); if (r.ok) toast('답을 반영해 이어서 준비합니다'); editing=false; lastSig=''; load(); return; }
   if (d.start){ const r = await post('/api/start', {id: d.start}); toast(r.ok ? '준비를 시작합니다' : '다른 작업 중입니다. 잠시 뒤 다시'); lastSig=''; load(); return; }
   if (d.st){ await post('/api/status', {id: d.st, status: d.v}); editing=false; lastSig='';
+    if (['done','closed'].includes(d.v) && EMBED!=='msg') { open = false; srcOpen = ''; $('#menu')?.classList.remove('on'); toast(d.v==='done' ? '완료했습니다' : '하지 않기로 했습니다'); }   // 끝낸 일은 팝업을 닫는다
     if (['closed','done','reopen'].includes(d.v)) { cfilter = d.v==='reopen' ? 'open' : cfilter; syncCf(); } load(); return; }
   if (d.retry){ if (!confirm('지금 결과를 버리고 처음부터 다시 준비할까요?\n(고칠 점만 있으면 아래 입력창에 지시하는 게 더 빠릅니다)')) return;
     const r = await post('/api/retry', {id: d.retry}); toast(r.ok ? '다시 준비합니다' : '다른 작업 중입니다. 잠시 뒤 다시'); lastSig=''; load(); return; }
