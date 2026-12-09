@@ -1146,7 +1146,7 @@ function ntDraw(){
     const src = (NT.candidates || []).find(c => c.added && norm(c.text) === norm(body(x.title)));
     const late = !x.done && x.due && x.due < today;
     const meta = [src && esc(src.from), src && esc(src.date.slice(5).replace('-', '/')), src && src.label && esc(src.label),
-                  x.due ? `<span class="${late ? 'late' : ''}">전할 날 ${x.due === today ? '오늘' : fmtDay(x.due)}</span>` : '날짜 없음'].filter(Boolean).join(' · ');
+                  x.due ? `<span class="${late ? 'late' : ''}">${x.due === today ? '오늘' : fmtDay(x.due)}</span>` : '날짜 없음'].filter(Boolean).join(' · ');
     return `<div class="nt-c in${x.done ? ' done' : ''}"><div class="t">${esc(body(x.title))}</div>${x.notes ? `<div class="nt-sub">${esc(x.notes)}</div>` : ''}
       <div class="m">${meta}</div>
       <div class="acts"><button class="${x.done ? 'ghost' : 'btn'}" style="padding:5px 14px" data-ntdone="${esc(x.id)}" data-isdone="${x.done ? 1 : ''}">${x.done ? '되돌리기' : '완료'}</button><button class="ghost" data-ntdel="${esc(x.id)}">삭제</button></div></div>`; };
@@ -1160,7 +1160,7 @@ function ntDraw(){
     html += `<div class="nt-h">안내 사항 ${open.length}</div>` + (open.map(row).join('') || '<div class="nt-e">없음</div>');
     if (done.length) html += `<div class="nt-h"><button class="ghost" style="padding:2px 10px;font-size:12px" data-ntdoneopen="1">완료 ${done.length} ${ntDoneOpen ? '접기' : '보기'}</button></div>` + (ntDoneOpen ? done.map(row).join('') : '');
     if (cs.length) html += `<div class="nt-h nt-ch">쪽지에서 찾은 제안 ${cs.length} <span>아직 구글 태스크에 없어요 · [넣기]를 누르면 위 안내 사항으로 올라갑니다</span></div>` + cs.map(c => `<div class="nt-c${c.added ? ' in' : ''}"><div class="t">${esc(c.text)}</div>
-      <div class="m">${esc(c.from)} · ${esc(c.date.slice(5).replace('-', '/'))}${c.label ? ' · ' + esc(c.label) : ''}${c.due ? ' · 전할 날 ' + fmtDay(c.due) : ''}</div>
+      <div class="m">${esc(c.from)} · ${esc(c.date.slice(5).replace('-', '/'))}${c.label ? ' · ' + esc(c.label) : ''}${c.due ? ' · ' + fmtDay(c.due) : ''}</div>
       <div class="acts">${c.added ? '<button class="btn" style="padding:5px 14px" disabled>넣음 ✓</button>' : `<button class="btn" style="padding:5px 14px" data-nttake="${esc(c.job)}">넣기</button><button class="ghost" data-ntskip="${esc(c.job)}">넘기기</button>`}</div></div>`).join('');
   }
   d.innerHTML = `<div class="dlg-h"><div style="flex:1"><h2>학급 안내</h2><div class="nt-sub">조회·종례 때 학생들에게 전할 것 · 구글 태스크 '학급 안내' 목록${NT && NT.at ? ` · ${NT.at.toTimeString().slice(0, 5)}에 불러옴` : ''} <button class="ghost" style="padding:1px 8px;font-size:11.5px" data-ntsync="1">새로고침</button></div></div><button class="x" data-ntclose="1" aria-label="닫기">✕</button></div>
