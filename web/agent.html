@@ -139,6 +139,13 @@ html.embed-msg .sec{display:none}
 @keyframes adIn{from{opacity:0;transform:translateY(-4px)}}
 .sec-b{flex:1;min-height:0;padding:2px 14px 12px;overflow:auto}
 .up{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+/* 추천 카드: 한 번에 한 줄만 보이고, 스크롤하면 다음 줄로 딱 넘어간다 */
+.sec{flex:none;min-height:0;max-height:none}
+.sec-b{--uh:88px;flex:none;height:calc(var(--uh) + 8px);padding:0 14px;scroll-snap-type:y mandatory;overscroll-behavior:contain}
+.up{grid-auto-rows:var(--uh);padding-bottom:8px}
+.up-i{scroll-snap-align:start}
+.sec-b .lt-menu{top:4px;right:64px;flex-direction:row;min-width:0;white-space:nowrap}
+.up-e{scroll-snap-align:start}
 .up-i{display:flex;flex-direction:column;gap:2px;padding:8px 11px;border-radius:9px;background:var(--fill);border-left:3px solid var(--accent);min-width:0}
 .up-i[data-job]{cursor:pointer} .up-i[data-job]:hover{background:var(--hover);box-shadow:0 0 0 1px var(--line) inset}
 .up-i i{font-style:normal;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
