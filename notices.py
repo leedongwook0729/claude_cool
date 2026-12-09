@@ -46,9 +46,16 @@ def slot_of(title: str) -> str:
     return next((s for s in SLOTS if title.startswith(f'[{s}]')), '')
 
 
+def enabled() -> bool:
+    import coolmsg
+    return coolmsg.is_homeroom()
+
+
 def today_open() -> list[dict]:
     """비서용: 오늘까지(지난 것 포함) 안 끝낸 안내. 날짜 없는 것도 넣는다."""
     try:
+        if not enabled():
+            return []
         if gtasks.status()['state'] != 'ready':
             return []
         t = _today()
@@ -61,7 +68,7 @@ def candidates() -> list[dict]:
     """자동 업무가 쪽지에서 찾은 학생 전달 사항 중 아직 넣지도 넘기지도 않은 것 (최근 21일)."""
     try:
         import agent
-        if not agent.enabled():
+        if not agent.enabled() or not enabled():
             return []
         cut = (dt.date.today() - dt.timedelta(days=21)).strftime('%Y%m%d')
         today = _today()
@@ -85,6 +92,8 @@ def candidates() -> list[dict]:
 
 
 def view(fresh: bool = False) -> dict:
+    if not enabled():
+        return {'state': 'off', 'items': [], 'candidates': []}
     st = gtasks.status()['state']
     if st != 'ready':
         return {'state': st, 'items': [], 'candidates': candidates()}

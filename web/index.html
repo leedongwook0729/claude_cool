@@ -1124,6 +1124,7 @@ let pullFresh = false, lastCool = '';
 // ── 학급 안내: 구글 태스크 '학급 안내' 목록 (조회·종례 때 학생들에게 전할 것) ──
 let NT = null, ntSel = {due: 'today'}, ntDoneOpen = false;
 async function ntLoad(fresh){
+  if ($('#t-notice').hidden) return;
   try { NT = await api('/api/notices', fresh ? {fresh: 1} : undefined); NT.at = new Date(); } catch(e) { NT = {error: '불러오지 못했습니다'}; }
   const n = (NT.items || []).filter(x => !x.done && (!x.due || x.due <= isoDay(new Date()))).length;   // 태스크 목록에 실제로 있는 것만
   const b = $('#t-notice-n'); if (b) { b.hidden = !n; b.textContent = n; }
@@ -1636,6 +1637,7 @@ async function saveSetting(key, val){
 function applySettings(first){
   // 추가 기능 '자동 업무': 켰을 때만 탭이 보인다
   const ab = document.querySelector('nav button[data-tab=agent]'); ab.hidden = !SETTINGS.agent_enabled;
+  $('#t-notice').hidden = !/(^|[^과부])담임/.test(SETTINGS.my_role || '');   // 학급 안내는 담임만 (설정 → 맡은 일)
   if (ab.hidden && ab.classList.contains('on')) document.querySelector('nav button[data-tab=settings]').click();
   tState.days = SETTINGS.todo_days; tState.hide = SETTINGS.hide_done; tState.pastDays = SETTINGS.past_days;
   $('#t-days').querySelectorAll('button').forEach(x => x.classList.toggle('on', +x.dataset.v === tState.days));

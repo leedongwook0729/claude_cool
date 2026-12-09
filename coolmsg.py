@@ -621,6 +621,12 @@ def me_desc(s=None) -> str:
     return (head + ' ' if head else '') + (f'{name} 선생님' if name else '선생님')
 
 
+def is_homeroom(s=None) -> bool:
+    """설정 '맡은 일'에 담임이 있으면 True (교과담임·부담임은 아님). 학급 안내 기능을 켤지 정한다."""
+    s = s or load_settings()
+    return bool(re.search(r'(?<!교과)(?<!부)담임', s.get('my_role', '') or ''))
+
+
 def _fill_me(system: str) -> str:
     return system.replace('{ME}', me_desc())
 
