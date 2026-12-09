@@ -1939,6 +1939,8 @@ def start_watcher(interval=15, catchup=3600):
                         continue
                 if due and background('정기 확인', run, queue=False):
                     last_full = time.time()
+                if DASH['last_error'].startswith('감시:'):
+                    DASH['last_error'] = ''      # 한 번 겹쳤던 오류는 다음 확인이 잘 되면 지운다
             except Exception as e:  # noqa: BLE001
                 DASH['last_error'] = f'감시: {e}'
     threading.Thread(target=loop, daemon=True).start()

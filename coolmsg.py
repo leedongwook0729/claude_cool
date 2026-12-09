@@ -86,12 +86,33 @@ def connect(db_path: str | None = None) -> sqlite3.Connection:
     tag = __import__('hashlib').md5(sig.encode()).hexdigest()[:10]
     dst = os.path.join(SNAP_DIR, f'memo_{tag}.db')
     if not os.path.exists(dst):
-        tmp = dst + '.part'
-        shutil.copy2(src, tmp)
-        if os.path.exists(src + '-wal'):
-            shutil.copy2(src + '-wal', tmp + '-wal')
-            os.replace(tmp + '-wal', dst + '-wal')
-        os.replace(tmp, dst)
+        # 감시 스레드와 화면 요청이 동시에 사본을 만들 수 있다 → 임시 이름을 따로 쓰고,
+        # 쿨메신저가 잠깐 잡고 있거나 교체가 겹치면(WinError 32) 조금 기다렸다 다시
+        import threading as _th
+        import time as _t
+        tmp = f'{dst}.{os.getpid()}.{_th.get_ident()}.part'
+        for i in range(6):
+            try:
+                if os.path.exists(dst):
+                    break
+                shutil.copy2(src, tmp)
+                if os.path.exists(src + '-wal'):
+                    shutil.copy2(src + '-wal', tmp + '-wal')
+                    os.replace(tmp + '-wal', dst + '-wal')
+                os.replace(tmp, dst)
+                break
+            except PermissionError:
+                if os.path.exists(dst) and not os.path.exists(tmp):
+                    break
+                if i == 5:
+                    raise
+                _t.sleep(0.3)
+            finally:
+                for x in (tmp, tmp + '-wal'):
+                    try:
+                        os.remove(x)
+                    except OSError:
+                        pass
         for old in glob.glob(os.path.join(SNAP_DIR, 'memo*.db*')):
             if not old.startswith(dst):
                 try:
