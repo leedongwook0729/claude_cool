@@ -1228,6 +1228,10 @@ def bulk_register(con, kind: str, keys: list[str], dry_run: bool = False, settle
                     tasksync.set_base(k, k in load_done())
                     result['skipped'].append({'id': k, 'title': it['label'] or it['summary'], 'reason': p.get('reason') or '', 'linked': True})
                     continue
+                if p.get('action') == 'skip' and t:   # 이미 다른 항목과 이어진 태스크 → 그 태스크의 중복으로 이어 완료 표시를 함께 쓴다
+                    _mark_registered({k: {'task': 'dup', 'dup_of': t['id']}})
+                    result['skipped'].append({'id': k, 'title': it['label'] or it['summary'], 'reason': p.get('reason') or '', 'linked': True})
+                    continue
                 result['skipped'].append({'id': k, 'title': it['label'] or it['summary'], 'reason': p.get('reason') or '판단 없음',
                                           'undecided': p.get('action') != 'skip'})
                 continue

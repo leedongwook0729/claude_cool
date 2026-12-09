@@ -1615,6 +1615,29 @@ def instruct(jid: str, text: str, model: str = '') -> dict:
 GOOG_HINT = '구글 태스크·캘린더에 넣어 달라는 지시면 파일은 건드리지 말고 report 의 google 목록([{type: task|event, title, date: YYYY-MM-DD, time: HH:MM, remind_min: 숫자, notes}])에 적는다 — 대시보드가 넣는다. 시각 알림이 필요하면 event. '
 
 
+def _todo_done(job: dict, done: bool):
+    """자동 업무에서 끝낸 일 → 대시보드 할일 탭의 같은 쪽지 항목도 완료 (되돌리면 이 기능이 체크한 것만 되돌림).
+    구글 태스크와 이어진 항목은 태스크 동기화가 구글 쪽도 맞춘다."""
+    try:
+        if done:
+            con = coolmsg.connect()
+            try:
+                keys = [t['key'] for t in coolmsg.todos(con, lookback_days=120, upcoming_days=365, past_days=120)
+                        if t['key'].split('|')[0] == str(job['msg']['id']) and not t['done']]
+            finally:
+                con.close()
+            for k in keys:
+                coolmsg.set_done(k, True)
+            job['todo_done'] = sorted(set((job.get('todo_done') or []) + keys))
+            if keys:
+                job_log(job, f'할일 탭 항목 {len(keys)}개도 완료로')
+        else:
+            for k in job.pop('todo_done', None) or []:
+                coolmsg.set_done(k, False)
+    except Exception as e:  # noqa: BLE001  할일 표시는 덤이다 — 실패해도 상태 바꾸기는 그대로
+        job_log(job, f'할일 탭 완료 표시 실패: {e}', 'warn')
+
+
 def google_add(job: dict, i: int) -> dict:
     """report.google 의 i번째를 구글 태스크(날짜만)나 캘린더 일정(시각·알림)으로 넣는다. 넣은 결과는 job 에 남긴다."""
     import gtasks
@@ -2145,6 +2168,7 @@ def api_post(path: str, b: dict):
                 return 200, {'ok': False, 'error': 'bad status'}
             if st == 'reopen':                 # 숨김·완료 되돌리기: 숨기기 전 상태로
                 job['status'] = job.pop('prev_status', None) or 'manual'
+                _todo_done(job, False)
                 job_log(job, '다시 꺼냄')
                 save_job(job)
                 return 200, {'ok': True}
@@ -2153,6 +2177,8 @@ def api_post(path: str, b: dict):
             if st != 'closed':                 # 숨길 때는 질문을 남겨 두어 되돌릴 수 있게
                 job.pop('question', None)
             job['status'] = st
+            if st in ('done', 'closed'):
+                _todo_done(job, True)
             job_log(job, {'manual': '직접 처리로 돌림', 'closed': '끝냄', 'done': '처리 완료 표시'}[st])
             save_job(job)
             return 200, {'ok': True}

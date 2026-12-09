@@ -27,6 +27,16 @@ def links() -> dict:
     return out
 
 
+def dup_links() -> dict:
+    """{구글 태스크 id: [그 태스크와 같은 일로 본 쿨메신저 항목 key, ...]} (일괄·자동 등록에서 '이미 있음'으로 건너뛴 것)."""
+    out = {}
+    for k, v in coolmsg.load_registered().items():
+        g = v.get('dup_of')
+        if v.get('task') == 'dup' and isinstance(g, str) and g:
+            out.setdefault(g, []).append(k)
+    return out
+
+
 def touch(key: str):
     _TOUCHED[key] = time.time()
 
@@ -67,25 +77,29 @@ def sync(tasks: list, started: float, push) -> bool:
         if started < _LAST_START:      # 더 새로운 목록으로 이미 맞췄다
             return False
         _LAST_START = started
-        base, done, link = _load(), coolmsg.load_done(), links()
+        base, done, link, dups = _load(), coolmsg.load_done(), links(), dup_links()
         before, changed = dict(base), False
         for t in tasks:
-            k = link.get(t['id'])
-            if not k or _TOUCHED.get(k, 0) >= started - 1:
-                continue
-            app, goog = k in done, t['done']
-            if app == goog:
-                base[k] = app
-            elif k in base:
-                if base[k] != goog:     # 구글에서 바뀜 → 앱에
-                    coolmsg.set_done(k, goog)
-                    base[k], changed = goog, True
-                else:                   # 앱에서 바뀌었는데 구글에 못 전한 것 → 구글에
-                    try:
-                        push(t['id'], app)
-                    except Exception:  # noqa: BLE001  다음에 다시
-                        continue
-                    t['done'] = base[k] = app
+            for k in [link.get(t['id'])] + dups.get(t['id'], []):
+                if not k or _TOUCHED.get(k, 0) >= started - 1:
+                    continue
+                app, goog = k in done, t['done']
+                if app == goog:
+                    base[k] = app
+                elif k not in base and goog and k not in link.values():
+                    # 처음 이어진 중복 항목: 구글에서 이미 끝낸 일이면 앱도 완료로
+                    coolmsg.set_done(k, True)
+                    base[k], changed = True, True
+                elif k in base:
+                    if base[k] != goog:     # 구글에서 바뀜 → 앱에
+                        coolmsg.set_done(k, goog)
+                        base[k], changed = goog, True
+                    else:                   # 앱에서 바뀌었는데 구글에 못 전한 것 → 구글에
+                        try:
+                            push(t['id'], app)
+                        except Exception:  # noqa: BLE001  다음에 다시
+                            continue
+                        t['done'] = base[k] = app
         if base != before:
             _save(base)
         return changed
