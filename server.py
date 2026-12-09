@@ -143,6 +143,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, f.read(), 'text/html; charset=utf-8')
         if u.path.startswith('/api/agent/'):
             return self._agent('GET', u.path, q)
+        if u.path == '/api/plan':   # 오늘의 비서 (자동 업무 아래)
+            import planner
+            planner.GOOGLE = google_items
+            try:
+                return self._ok(planner.view())
+            except Exception as e:  # noqa: BLE001
+                return self._ok({'error': f'{type(e).__name__}: {e}'}, 500)
         if u.path == '/api/settings' and q.get('lite'):   # 첫 화면용: 설정값만 빠르게
             return self._send(200, json.dumps({'settings': coolmsg.load_settings()}, ensure_ascii=False),
                               'application/json; charset=utf-8')
@@ -236,6 +243,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, '{"error":"forbidden"}', 'application/json')
         if u.path.startswith('/api/agent/'):
             return self._agent('POST', u.path, self._json())
+        if u.path == '/api/plan':   # 오늘의 비서: 지금 다시 짜기
+            import planner
+            planner.GOOGLE = google_items
+            planner.start(force=True)
+            return self._ok({'ok': True})
         if u.path in ('/api/bulk', '/api/event_create', '/api/done', '/api/kind', '/api/settings'):
             GCACHE.clear()     # 등록·완료가 바뀌면 다음 할일 탭에서 구글 항목을 새로 가져온다
         if u.path == '/api/open_file':   # 첨부파일 열기 / 폴더에서 보기 (그 쪽지의 첨부로 찾은 파일만)

@@ -542,6 +542,29 @@ SUMMARY_MODEL_OLD = 'haiku'
 
 
 SETTINGS_FILE = os.path.join(HERE, 'settings.json')
+_BELL6 = [['1', '09:00-09:50', ''], ['2', '10:00-10:50', ''], ['3', '11:00-11:45', '11:00-11:50'],
+          ['점심', '11:45-12:45', '12:45-13:45'], ['4', '12:45-13:30', '12:00-12:45'],
+          ['5', '13:40-14:30', '13:45-14:30'], ['6', '14:40-15:30', '']]
+DEFAULT_BELL = {'mwf': _BELL6, 'tt': _BELL6 + [['7', '15:40-16:30', '']]}
+
+
+def _clean_timetable(v) -> dict:
+    if not isinstance(v, dict):
+        return {}
+    return {d: {str(p): str(x).strip()[:30] for p, x in (v.get(d) or {}).items() if str(p).isdigit() and str(x).strip()}
+            for d in '월화수목금' if isinstance(v.get(d), dict)}
+
+
+def _clean_bell(v) -> dict:
+    if not isinstance(v, dict):
+        return DEFAULT_BELL
+    out = {}
+    for k in ('mwf', 'tt'):
+        rows = [[str(c).strip()[:20] for c in (list(r) + ['', '', ''])[:3]] for r in (v.get(k) or []) if isinstance(r, (list, tuple))]
+        out[k] = [r for r in rows if r[0] and r[1]][:15]
+    return out
+
+
 DEFAULT_SETTINGS = {
     'start_tab': 'search',      # 대시보드 첫 화면: search(메시지) / todos(할일) / agent(자동 업무) / settings(설정)
     'todo_view': 'week',        # 할일 탭 첫 화면: list(목록) / day / week / month
@@ -560,6 +583,11 @@ DEFAULT_SETTINGS = {
     'download_dir': '',         # 첨부파일 받는 폴더. 비우면 쿨메신저 설정에서 자동
     'hidden_cals': [],          # 할일 탭에 안 보일 구글 캘린더 id 목록
     'agent_enabled': False,     # 추가 기능 '자동 업무' (agent.py). 켜야 탭이 보이고 새 쪽지를 처리한다
+    # 오늘의 비서(자동 업무 아래): 내 수업 시간표 {'월': {'1': '3-12 국어', ...}}, 학교 일과표, 근무 시간
+    'my_timetable': {},
+    'bell': DEFAULT_BELL,       # {'mwf': 월·수·금, 'tt': 화·목} 줄마다 [교시, 기본 시각, 다른 시각(일부 반)]
+    'bell_b': '',               # '다른 시각'을 쓰는 반. 예: 1학년, 2-6, 2-7
+    'work_hours': '08:30-16:30',
 }
 
 
@@ -592,7 +620,11 @@ def save_settings(changes: dict) -> dict:
         if k not in DEFAULT_SETTINGS:
             continue
         d = DEFAULT_SETTINGS[k]
-        if isinstance(d, list):
+        if k == 'my_timetable':
+            v = _clean_timetable(v)
+        elif k == 'bell':
+            v = _clean_bell(v)
+        elif isinstance(d, list):
             v = [str(x)[:300] for x in v][:200] if isinstance(v, list) else []
         elif isinstance(d, bool):
             v = bool(v)
@@ -607,6 +639,9 @@ def save_settings(changes: dict) -> dict:
         s['start_tab'] = 'search'
     if s['todo_view'] not in ('list', 'day', 'week', 'month'):
         s['todo_view'] = 'week'
+    s['bell_b'] = s['bell_b'].strip()[:120]
+    if not re.fullmatch(r'\d{1,2}:\d{2}-\d{1,2}:\d{2}', s['work_hours'].replace(' ', '').replace('~', '-')):
+        s['work_hours'] = '08:30-16:30'
     for k in ('my_name', 'my_school', 'my_role'):
         s[k] = s[k].strip()[:40]
     if s['db_path'] and not (s['db_path'].lower().endswith('.udb') and os.path.isfile(s['db_path'])):

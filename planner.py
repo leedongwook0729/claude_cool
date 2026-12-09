@@ -1,0 +1,318 @@
+"""오늘의 비서 — 수업 시간표·학교 일과표·일정·할 일(자동 업무의 직접 하실 일 위주)을 모아
+오늘 빈 시간에 무엇을 하면 좋을지 시간대별로 추천한다.
+
+- 시간표·일과표는 설정(settings.json)의 my_timetable / bell / bell_b / work_hours 를 쓴다.
+- 추천은 Claude(요약 모델)가 짜고, 그 전이나 실패했을 때는 마감 순으로 빈 시간에 채운 기본안을 보여 준다.
+- 결과는 plan.json 에 그날 것 하나만 남긴다 (쪽지에서 나온 내용이라 저장소에 올리지 않는다).
+"""
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import threading
+import time
+
+import coolmsg
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PLAN_FILE = os.path.join(HERE, 'plan.json')
+DAYS = '월화수목금토일'
+GOOGLE = None          # server.py 가 넣어 준다: google_items(d_from, d_to) -> dict
+STATUS = {'state': 'idle', 'error': ''}
+_LOCK = threading.Lock()
+AUTO_GAP = 30 * 60     # 내용이 바뀌어도 AI 로 다시 짜는 건 30분에 한 번까지
+
+PLAN_SYSTEM = (
+    '너는 {ME}의 비서다. 오늘 하루 중 수업이 없는 빈 시간에 무엇을 하면 좋을지 짜서 알려 준다. '
+    '입력 JSON: now(지금 시각), today(날짜·요일), fixed(수업·점심·일정처럼 이미 정해진 시간), free(지금 이후 빈 시간), '
+    'todo(할 일 후보: id, title, due, src, detail). src 가 agent 인 것은 자동 업무에서 선생님이 직접 하셔야 한다고 정리된 일이라 가장 먼저 챙긴다. '
+    '규칙: 일은 free 안에만 넣는다. 한 칸에 여러 일을 나눠 넣거나 긴 일을 여러 칸에 나눠도 된다. '
+    '마감이 오늘·내일이거나 이미 지난 일, 수업과 관련된 준비(그 수업 바로 앞 빈 시간)를 먼저 둔다. '
+    '10분 남짓한 쉬는 시간에는 회신·사진 보내기·확인 같은 짧은 일만 넣는다. 오늘 안에 못 하는 일은 later 에 id 로 넣는다. '
+    '수업·점심 시간에는 일을 넣지 않지만, 수업 중에 해야 하는 일(예: 그 교시에 학생 지도·사진 촬영)은 그 수업 시간에 넣고 at_class 를 true 로 한다. '
+    '응답은 JSON 하나만: {"brief": "선생님께 드리는 두 문장 이내 요약(존댓말, 가장 급한 일과 이유)", '
+    '"plan": [{"start": "HH:MM", "end": "HH:MM", "id": "할 일 id", "title": "짧은 할 일 이름(20자 이내)", "tip": "한 줄 팁이나 이유", "at_class": false}], '
+    '"later": ["id", ...]}'
+)
+
+
+def _rng(s):
+    """'09:00-09:50' → (540, 590) 분 단위. 형식이 아니면 None."""
+    m = re.match(r'\s*(\d{1,2}):(\d{2})\s*[-~]\s*(\d{1,2}):(\d{2})', s or '')
+    return (int(m[1]) * 60 + int(m[2]), int(m[3]) * 60 + int(m[4])) if m else None
+
+
+def _fmt(n: int) -> str:
+    return f'{n // 60:02d}:{n % 60:02d}'
+
+
+def _uses_b(cls: str, rule: str) -> bool:
+    """반 이름('1-11')이 '다른 시각을 쓰는 반' 목록('1학년, 2-6, 2-7')에 드는지."""
+    m = re.match(r'(\d)\s*-\s*(\d+)', cls or '')
+    if not m:
+        return False
+    for tok in re.split(r'[,\s/]+', rule or ''):
+        if re.fullmatch(r'\d학년', tok) and tok[0] == m[1]:
+            return True
+        if re.fullmatch(r'\d-\d+', tok) and tok == f'{m[1]}-{int(m[2])}':
+            return True
+    return False
+
+
+def fixed_day(date: dt.date, s: dict | None = None) -> dict:
+    """그날 고정된 시간(수업·점심)과 근무 시간. 주말·시간표가 비면 classes 가 빈다."""
+    s = s or coolmsg.load_settings()
+    work = _rng(s.get('work_hours') or '') or (8 * 60 + 30, 16 * 60 + 30)
+    out = {'work': work, 'classes': [], 'lunch': None, 'periods': []}
+    wd = date.weekday()
+    if wd > 4:
+        return out
+    bell = (s.get('bell') or {}).get('tt' if wd in (1, 3) else 'mwf') or []
+    mine = (s.get('my_timetable') or {}).get(DAYS[wd]) or {}
+    rule = s.get('bell_b') or ''
+    lunches = []
+    for row in bell:
+        label, a, b = (list(row) + ['', '', ''])[:3]
+        ra = _rng(a)
+        rb = _rng(b) or ra
+        if not ra:
+            continue
+        if '점심' in label:
+            lunches = [ra, rb]
+            continue
+        p = re.sub(r'\D', '', label)
+        cls = str(mine.get(p) or '').strip()
+        r = rb if cls and _uses_b(cls.split()[0], rule) else ra
+        out['periods'].append({'p': p, 'start': r[0], 'end': r[1]})
+        if p and cls:
+            out['classes'].append({'start': r[0], 'end': r[1], 'kind': 'class', 'title': f'{p}교시 {cls}', 'p': p})
+    # 점심: 내 건물(기본 시각) 점심시간에서 수업과 겹치는 부분을 잘라 낸다.
+    # 다른 건물 수업 때문에 30분도 안 남으면 그날은 다른 건물 점심시간으로
+    best = None
+    for n, ln in enumerate(dict.fromkeys(lunches)):
+        if n and best and best[1] - best[0] >= 30:
+            break
+        a, e = ln
+        for c in sorted(out['classes'], key=lambda x: x['start']):
+            if c['start'] < e and a < c['end']:
+                if c['start'] <= a:
+                    a = max(a, c['end'])
+                else:
+                    e = min(e, c['start'])
+        if e - a >= 20 and (not best or e - a > best[1] - best[0]):
+            best = (a, e)
+    if best:
+        out['lunch'] = {'start': best[0], 'end': best[1], 'kind': 'lunch', 'title': '점심'}
+    return out
+
+
+def _free(work, busy, start_from) -> list:
+    """근무 시간에서 busy 를 뺀 빈 칸 (start_from 이후, 10분 이상)."""
+    cur, out = max(work[0], start_from), []
+    for b in sorted(busy, key=lambda x: x['start']):
+        if b['end'] <= cur:
+            continue
+        if b['start'] > cur and b['start'] - cur >= 10:
+            out.append((cur, min(b['start'], work[1])))
+        cur = max(cur, b['end'])
+        if cur >= work[1]:
+            break
+    if work[1] - cur >= 10:
+        out.append((cur, work[1]))
+    return [f for f in out if f[1] - f[0] >= 10]
+
+
+def gather(date: dt.date | None = None) -> dict:
+    """추천에 넣을 재료: 고정 시간, 오늘 일정, 할 일 후보."""
+    date = date or dt.date.today()
+    today = date.isoformat()
+    s = coolmsg.load_settings()
+    fx = fixed_day(date, s)
+    events, todo, seen_msg = [], [], set()
+    soon = (date + dt.timedelta(days=7)).isoformat()
+
+    # 1) 자동 업무: 직접 하실 일·직접 처리하기로 한 일·AI 질문
+    if s.get('agent_enabled'):
+        try:
+            import agent
+            for j in agent.list_jobs():
+                st, rep = j['status'], j.get('report') or {}
+                mid = str(j['msg'].get('id', ''))
+                label = j.get('label') or j['msg'].get('title', '')
+                if st == 'manual':
+                    todo.append({'id': 'a:' + j['id'], 'title': label, 'due': j.get('due', ''), 'src': 'agent',
+                                 'detail': '; '.join(rep.get('manual') or [])[:300], 'job': j['id']})
+                elif st == 'ready' and rep.get('manual'):
+                    for i, m in enumerate(rep['manual'][:8]):
+                        todo.append({'id': f'a:{j["id"]}:{i}', 'title': m[:80], 'due': j.get('due', ''), 'src': 'agent',
+                                     'detail': label, 'job': j['id']})
+                elif st == 'needs_input':
+                    todo.append({'id': 'q:' + j['id'], 'title': f'AI 질문에 답하기 — {label}', 'due': j.get('due', ''),
+                                 'src': 'agent', 'detail': str((j.get('question') or {}).get('text', ''))[:200], 'job': j['id']})
+                else:
+                    continue
+                seen_msg.add(mid)
+        except Exception:  # noqa: BLE001  자동 업무가 없어도 나머지로 짠다
+            pass
+
+    # 2) 할일 탭(쿨메신저): 오늘 일정, 다가오는·밀린 할 일
+    con = coolmsg.connect()
+    try:
+        for t in coolmsg.todos(con, lookback_days=60, upcoming_days=8, past_days=7):
+            if t['done'] or not t['due']:
+                continue
+            title = t.get('label') or t.get('summary') or t.get('snippet', '')
+            if t['kind'] == 'event':
+                if t['due'] == today:
+                    events.append({'title': title, 'time': '', 'src': 'cool'})
+                continue
+            if t['due'] > soon or str(t['msg_id']) in seen_msg:
+                continue
+            todo.append({'id': 't:' + t['key'], 'title': title[:80], 'due': t['due'], 'src': 'todo',
+                         'detail': (t.get('summary') or '')[:160], 'key': t['key']})
+    finally:
+        con.close()
+
+    # 3) 구글: 오늘 캘린더 일정(시각 있으면 고정), 다가오는 태스크
+    if GOOGLE:
+        try:
+            g = GOOGLE(today, soon)
+        except Exception:  # noqa: BLE001
+            g = {}
+        for e in g.get('events') or []:
+            if e.get('due') != today:
+                continue
+            r = _rng((e.get('time') or '').replace('~', '-'))
+            events.append({'title': e['title'], 'time': e.get('time', ''), 'src': 'gcal',
+                           **({'start': r[0], 'end': r[1]} if r else {})})
+        for t in g.get('tasks') or []:
+            if t.get('ckey') or t.get('done') or not t.get('due') or t['due'] > soon:
+                continue
+            todo.append({'id': 'g:' + t['id'], 'title': t['title'][:80], 'due': t['due'], 'src': 'gtask',
+                         'detail': (t.get('notes') or '')[:160]})
+    todo.sort(key=lambda x: (x['src'] != 'agent', x['due'] or '9999'))
+    return {'date': today, 'weekday': DAYS[date.weekday()], 'fixed': fx, 'events': events, 'todo': todo[:30]}
+
+
+def _busy(g: dict) -> list:
+    fx = g['fixed']
+    busy = list(fx['classes']) + ([fx['lunch']] if fx['lunch'] else [])
+    busy += [{'start': e['start'], 'end': e['end'], 'kind': 'event', 'title': e['title']} for e in g['events'] if 'start' in e]
+    return busy
+
+
+def _sig(g: dict) -> str:
+    key = json.dumps([[t['id'], t['due']] for t in g['todo']] + [_busy(g)], ensure_ascii=False, sort_keys=True)
+    return hashlib.sha1(key.encode('utf-8')).hexdigest()[:12]
+
+
+def rule_plan(g: dict, now_min: int) -> dict:
+    """AI 없이: 마감 순으로 빈 칸에 하나씩 (긴 칸은 50분씩)."""
+    todo = sorted(g['todo'], key=lambda x: (x['due'] or '9999', x['src'] != 'agent'))
+    plan, i = [], 0
+    for a, b in _free(g['fixed']['work'], _busy(g), now_min):
+        while a < b and i < len(todo):
+            short = b - a < 20
+            end = min(b, a + (15 if short else 50))
+            plan.append({'start': _fmt(a), 'end': _fmt(end), 'id': todo[i]['id'], 'title': todo[i]['title'][:24], 'tip': ''})
+            i += 1
+            a = end
+    return {'brief': '', 'plan': plan, 'later': [t['id'] for t in todo[i:]], 'by': 'rule'}
+
+
+def _context(g: dict, now_min: int) -> dict:
+    fx = g['fixed']
+    fixed = [{'start': _fmt(b['start']), 'end': _fmt(b['end']), 'what': b['title']} for b in sorted(_busy(g), key=lambda x: x['start'])]
+    return {'now': _fmt(now_min), 'today': f"{g['date']} ({g['weekday']})", 'work_hours': f'{_fmt(fx["work"][0])}-{_fmt(fx["work"][1])}',
+            'school_periods': [f"{p['p']}교시 {_fmt(p['start'])}-{_fmt(p['end'])}" for p in fx['periods'] if p['p']],
+            'fixed': fixed, 'all_day_events': [e['title'] for e in g['events'] if 'start' not in e],
+            'free': [f'{_fmt(a)}-{_fmt(b)}' for a, b in _free(fx['work'], _busy(g), now_min)],
+            'todo': [{k: t[k] for k in ('id', 'title', 'due', 'src', 'detail') if t.get(k)} for t in g['todo']]}
+
+
+def _load() -> dict:
+    try:
+        with open(PLAN_FILE, encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _save(d: dict):
+    tmp = PLAN_FILE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, PLAN_FILE)
+
+
+def _now_min() -> int:
+    n = dt.datetime.now()
+    return n.hour * 60 + n.minute
+
+
+def make(force=False) -> None:
+    """AI 로 오늘 계획을 짜서 저장 (백그라운드에서 부른다)."""
+    if not _LOCK.acquire(blocking=False):
+        return
+    try:
+        STATUS.update(state='running', error='')
+        g = gather()
+        now_min = _now_min()
+        ctx = _context(g, now_min)
+        if not ctx['todo'] or not ctx['free']:
+            res = {'brief': '', 'plan': [], 'later': [t['id'] for t in g['todo']]}
+        else:
+            model = coolmsg.load_settings().get('summary_model') or coolmsg.SUMMARY_MODEL
+            out = coolmsg._run_claude(PLAN_SYSTEM, json.dumps(ctx, ensure_ascii=False), model, timeout=180)
+            m = re.search(r'\{.*\}', out, re.S)
+            if not m:
+                raise RuntimeError('추천 응답에서 JSON 을 찾지 못했습니다')
+            res = json.loads(m.group(0))
+        ids = {t['id'] for t in g['todo']}
+        plan = []
+        for p in res.get('plan') or []:
+            if not (isinstance(p, dict) and _rng(f"{p.get('start')}-{p.get('end')}")):
+                continue
+            plan.append({'start': p['start'], 'end': p['end'], 'id': p.get('id') if p.get('id') in ids else '',
+                         'title': str(p.get('title') or '')[:40], 'tip': str(p.get('tip') or '')[:120], 'at_class': bool(p.get('at_class'))})
+        _save({'date': g['date'], 'sig': _sig(g), 'made': time.time(), 'made_at': _fmt(now_min), 'by': 'ai',
+               'brief': str(res.get('brief') or '')[:300], 'plan': plan,
+               'later': [x for x in res.get('later') or [] if x in ids]})
+        STATUS.update(state='idle')
+    except PermissionError as e:
+        STATUS.update(state='error', error=str(e))
+    except Exception as e:  # noqa: BLE001
+        STATUS.update(state='error', error=str(e)[:200])
+    finally:
+        _LOCK.release()
+
+
+def start(force=False):
+    if STATUS['state'] != 'running':
+        STATUS['state'] = 'running'
+        threading.Thread(target=make, kwargs={'force': force}, daemon=True).start()
+
+
+def view(auto=True) -> dict:
+    """화면용: 오늘 시간표 줄(고정+추천), 할 일 후보, 비서 한마디. 필요하면 AI 로 다시 짜기를 시작한다."""
+    g = gather()
+    now_min = _now_min()
+    saved = _load()
+    sig = _sig(g)
+    fresh = saved.get('date') == g['date']
+    stale = fresh and saved.get('sig') != sig
+    if auto and STATUS['state'] != 'running' and g['todo'] and (
+            not fresh or (stale and time.time() - saved.get('made', 0) > AUTO_GAP)):
+        start()
+    plan = saved if fresh else {**rule_plan(g, now_min), 'made_at': ''}
+    fx = g['fixed']
+    blocks = [{'start': _fmt(b['start']), 'end': _fmt(b['end']), 'kind': b['kind'], 'title': b['title']}
+              for b in sorted(_busy(g), key=lambda x: x['start'])]
+    return {'date': g['date'], 'weekday': g['weekday'], 'now': _fmt(now_min),
+            'work': [_fmt(fx['work'][0]), _fmt(fx['work'][1])], 'has_timetable': bool(fx['periods']),
+            'blocks': blocks, 'all_day': [e['title'] for e in g['events'] if 'start' not in e],
+            'plan': plan.get('plan') or [], 'brief': plan.get('brief', ''), 'by': plan.get('by', 'rule'),
+            'made_at': plan.get('made_at', ''), 'stale': stale,
+            'todo': {t['id']: {k: t.get(k, '') for k in ('title', 'due', 'src', 'job', 'key')} for t in g['todo']},
+            'later': plan.get('later') or [], 'status': dict(STATUS)}

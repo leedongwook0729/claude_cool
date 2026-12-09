@@ -134,6 +134,27 @@ select.sin{text-align:left;margin:0;background:var(--fill-2);color:var(--text);c
 .sc .muted{font-size:13px;color:var(--muted)}
 .sl small.clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .settings{padding-bottom:48px}
+/* 설정 → 시간표 (오늘의 비서) */
+.ttbox{padding:14px 18px 16px}
+.ttbox+.ttbox{border-top:1px solid var(--line)}
+.ttbox h4{margin:0 0 10px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:10px}
+.ttbox h4 small{font-weight:400;color:var(--muted);font-size:12px}
+.ttbox h4 .seg{margin-left:auto}
+.ttg{width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed;margin:-4px}
+.ttg th{font-size:11.5px;font-weight:500;color:var(--muted);padding:0 0 2px}
+.ttg th.p{width:34px}
+.ttg input{width:100%;border:0;border-radius:7px;padding:6px 7px;background:var(--fill-2);color:var(--text);font:inherit;font-size:12.5px;text-align:center;outline:none}
+.ttg input:focus{box-shadow:0 0 0 2px var(--accent) inset;background:var(--panel)}
+.ttg input:placeholder-shown{background:transparent;box-shadow:0 0 0 1px var(--line) inset}
+.ttg td.p{font-size:12px;color:var(--muted);text-align:center}
+.ttg.bell th.x,.ttg.bell td.x{width:26px}
+.ttg.bell td.x button{color:var(--faint);font-size:15px;line-height:1;padding:2px 6px;border-radius:6px}
+.ttg.bell td.x button:hover{color:var(--danger);background:var(--fill-2)}
+.ttg td,.ttg th{padding:0;border:0;height:auto;background:none;vertical-align:middle}
+.ttg tr,.ttg tr:hover{background:none}
+.ttg input{height:30px;margin:0;box-sizing:border-box;min-width:0}
+.ttg.bell td.x button{border:0;background:none;box-shadow:none;min-width:0;height:auto}
+.ttadd{border:0;background:none;box-shadow:none;margin-top:8px;font-size:12.5px;color:var(--accent);padding:3px 2px}
 /* 마감 탭: 왼쪽 일정 / 오른쪽 할 일 */
 main:has(#tab-todos:not([hidden])){max-width:1280px}
 .tcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
@@ -1546,6 +1567,40 @@ async function drawCals(){
   });
   if ($('#gcal-login')) $('#gcal-login').onclick = async () => { await fetch('/api/tasks_auth', {method: 'POST'}); $('#gcal-login').outerHTML = '<span class="muted">브라우저에서 로그인 중…</span>'; };
 }
+// 설정 → 시간표: 내 수업(요일×교시)과 학교 일과표(월·수·금 / 화·목). 칸을 고치면 바로 저장
+let BELL_TAB = 'mwf';
+function drawTimetable(s){
+  const days = ['월','화','수','목','금'], tt = s.my_timetable || {};
+  const maxP = Math.max(7, ...['mwf','tt'].flatMap(k => (s.bell?.[k] || []).map(r => +r[0] || 0)));
+  $('#tt-mine').innerHTML = `<table class="ttg"><tr><th class="p"></th>${days.map(d => `<th>${d}</th>`).join('')}</tr>` +
+    Array.from({length: maxP}, (_, i) => `<tr><td class="p">${i + 1}</td>${days.map(d =>
+      `<td><input data-d="${d}" data-p="${i + 1}" value="${esc(tt[d]?.[i + 1] || '')}" placeholder=" "></td>`).join('')}</tr>`).join('') + '</table>';
+  const saveMine = async () => {
+    const o = {};
+    $('#tt-mine').querySelectorAll('input').forEach(x => { const v = x.value.trim(); if (v) (o[x.dataset.d] ||= {})[x.dataset.p] = v; });
+    await saveSetting('my_timetable', o);
+  };
+  $('#tt-mine').querySelectorAll('input').forEach(x => { x.onchange = saveMine; x.onkeydown = e => { if (e.key === 'Enter') x.blur(); }; });
+  const bell = JSON.parse(JSON.stringify(s.bell || {mwf: [], tt: []}));
+  const drawBell = () => {
+    const rows = bell[BELL_TAB] || [];
+    $('#tt-bell').innerHTML = `<table class="ttg bell"><tr><th>교시</th><th>기본 시각 (내 건물)</th><th>다른 시각 (다른 건물 반)</th><th class="x"></th></tr>` +
+      rows.map((r, i) => `<tr>${[0, 1, 2].map(c => `<td><input data-i="${i}" data-c="${c}" value="${esc(r[c] || '')}" placeholder="${c === 0 ? '교시' : c === 1 ? '09:00-09:50' : '같음'}"></td>`).join('')}` +
+        `<td class="x"><button data-del="${i}" title="이 줄 지우기">×</button></td></tr>`).join('') +
+      `</table><button class="ttadd" id="tt-add">+ 줄 추가</button>`;
+    const save = () => saveSetting('bell', bell);
+    $('#tt-bell').querySelectorAll('input').forEach(x => {
+      x.onchange = () => { rows[+x.dataset.i][+x.dataset.c] = x.value.trim(); if (rows[+x.dataset.i][0] && rows[+x.dataset.i][1]) save(); };
+      x.onkeydown = e => { if (e.key === 'Enter') x.blur(); };
+    });
+    $('#tt-bell').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { rows.splice(+b.dataset.del, 1); drawBell(); save(); });
+    $('#tt-add').onclick = () => { rows.push(['', '', '']); bell[BELL_TAB] = rows; drawBell(); $('#tt-bell').querySelector(`input[data-i="${rows.length - 1}"]`).focus(); };
+  };
+  drawBell();
+  document.querySelectorAll('.seg[data-set=bell_tab] button').forEach(b => b.onclick = () => {
+    BELL_TAB = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); drawBell();
+  });
+}
 async function loadSettings(){
   const p = await api('/api/settings'); SETTINGS = p.settings;
   const s = p.settings, d = p.data, tk = p.tasks.state;
@@ -1602,6 +1657,12 @@ async function loadSettings(){
       row('새 쪽지 요약 모델', 'Haiku는 빠르고 가볍지만 요약 품질이 낮습니다', segHtml('summary_model', [['sonnet','Sonnet'],['haiku','Haiku']], s.summary_model)),
       row('요약 상태', `${sumState} · 요약된 쪽지 ${(d?.summaries || 0).toLocaleString()}개`, `<button class="ghost" id="sum-now">새 쪽지 요약</button>`),
     ], '이미 만든 요약은 모델을 바꿔도 다시 만들지 않습니다.') +
+    (s.agent_enabled ? sect('시간표 · 오늘의 비서', [
+      `<div class="ttbox"><h4>내 수업 시간표 <small>칸마다 반과 과목 (예: 3-12 국어)</small></h4><div id="tt-mine"></div></div>`,
+      `<div class="ttbox"><h4>학교 일과표 <small>교시별 시각</small>${segHtml('bell_tab', [['mwf','월·수·금'],['tt','화·목']], BELL_TAB)}</h4><div id="tt-bell"></div></div>`,
+      row('다른 시각을 쓰는 반', '내 건물과 3·4교시·점심 시각이 다른 건물의 반 · 예: 1학년, 2-6', `<input class="sin" data-txt="bell_b" value="${esc(s.bell_b || '')}" placeholder="없음" maxlength="120">`),
+      row('근무 시간', '비서가 일을 배치할 범위', `<input class="sin" data-txt="work_hours" value="${esc(s.work_hours || '')}" placeholder="08:30-16:30" maxlength="20">`),
+    ], '자동 업무 화면 아래의 ‘오늘의 비서’가 이 시간표의 빈 시간에 할 일을 배치합니다.') : '') +
     sect('추가 기능', [
       row('자동 업무', '새 쪽지를 분류하고 양식 채우기·답장 초안을 미리 준비합니다', swHtml('agent_enabled', !!s.agent_enabled)),
     ], '필요한 분만 켜세요. hwpx 스킬과 구글 드라이브(데스크톱)가 필요하고, 쪽지마다 Claude 사용량이 듭니다. 자세한 내용은 bot 폴더의 AGENT.md에 있습니다. 보내기는 언제나 직접 누릅니다.') +
@@ -1618,7 +1679,8 @@ async function loadSettings(){
     '</div>';
 
   const st = $('#st');
-  st.querySelectorAll('.seg[data-set]').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = async () => {
+  if ($('#tt-mine')) drawTimetable(s);
+  st.querySelectorAll('.seg[data-set]:not([data-set=bell_tab])').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = async () => {
     sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
     const key = sg.dataset.set, v = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v;
     await saveSetting(key, v);
