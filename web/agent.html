@@ -908,13 +908,13 @@ async function loadPlan(){
 function drawPlan(){
   const el = $('#sec'); if (!el || !P) return;
   if (npcOpen && document.activeElement?.id === 'npcIn' && $('#npcIn').value) return;   // 답을 쓰는 중에는 다시 그리지 않는다
-  const sig = JSON.stringify([P.plan, P.blocks, P.brief, P.status, P.stale, P.now, P.all_day, P.ask, npcOpen, adOpen, P.notices, ntOpen]);
+  const sig = JSON.stringify([P.plan, P.blocks, P.brief, P.status, P.stale, P.now, P.all_day, P.ask, npcOpen, adOpen, P.notices, ntOpen, P.scan?.state]);
   if (sig === pSig) return; pSig = sig;
   const w0 = toMin(P.work[0]), w1 = toMin(P.work[1]), span = Math.max(60, w1 - w0), now = toMin(P.now);
   const state = (a, b) => toMin(b) <= now ? 'past' : toMin(a) <= now ? 'cur' : '';
   const cur = P.plan.find(p => state(p.start, p.end) === 'cur'), next = P.plan.find(p => toMin(p.start) > now);
   const say = esc(P.brief || (cur ? cur.tip : '') || (next ? `${next.start}에 ${next.title} 하시면 돼요.` : '')
-    || (P.plan.length ? '오늘 배치한 일은 다 지났어요.' : Object.keys(P.todo).length ? '오늘은 더 넣을 빈 시간이 없어요.' : '오늘 챙길 일이 없어요.'));
+    || (P.plan.length ? '오늘 배치한 일은 다 지났어요.' : Object.keys(P.todo).length ? '해야 할 업무가 없어요.' : '오늘 챙길 일이 없어요.'));
   const q = (P.ask || [])[0];
   const running = P.status?.state === 'running';
   const st = running ? '<span class="sec-st run">AI가 일정 짜는 중…</span>'
@@ -929,6 +929,7 @@ function drawPlan(){
     `<span class="d">${md} (${esc(P.weekday)})</span><div class="sec-say">${say}</div>${st}` +
     ((P.notices||[]).length ? `<button class="gh ad-btn ${ntOpen ? 'on' : ''}" id="ntBtn" title="오늘 조회·종례 때 전할 학급 안내">학급 안내 ${P.notices.length}</button>` : '') +
     (P.all_day.length ? `<button class="gh ad-btn ${adOpen ? 'on' : ''}" id="adBtn" title="오늘 종일 일정">종일 일정 ${P.all_day.length}</button>` : '') +
+    `<button class="gh" id="planScan" ${P.scan?.state === 'running' ? 'disabled' : ''} title="'할 일 없음'으로 넘긴 최근 2주 쪽지를 AI가 다시 읽어 놓친 업무를 찾습니다">${P.scan?.state === 'running' ? '찾는 중…' : '업무 찾기'}</button>` +
     `<button class="gh" id="planRedo" ${running ? 'disabled' : ''} title="지금 상황으로 AI가 다시 짭니다">재구성</button></div>` +
     (ntOpen && (P.notices||[]).length ? `<div class="sec-chips">${P.notices.map(n => `<span>${esc(n.title)}${n.due && n.due < new Date().toLocaleDateString('sv') ? ' (지난 안내)' : ''}</span>`).join('')}<button class="gh sm" id="ntManage">학급 안내 열기</button></div>` : '') +
     (adOpen && P.all_day.length ? `<div class="sec-chips">${P.all_day.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : '') +
@@ -944,6 +945,13 @@ function drawPlan(){
   if ($('#adBtn')) $('#adBtn').onclick = () => { adOpen = !adOpen; pSig = ''; drawPlan(); };
   if ($('#ntBtn')) $('#ntBtn').onclick = () => { ntOpen = !ntOpen; pSig = ''; drawPlan(); };
   if ($('#ntManage')) $('#ntManage').onclick = () => parent.postMessage({openNotices: true}, '*');
+  $('#planScan').onclick = async () => {
+    await fetch('/api/plan/scan', {method: 'POST'}); P.scan = {state: 'running'}; pSig = ''; drawPlan();
+    const poll = async () => { await loadPlan(); const s = P.scan || {};
+      if (s.state === 'running') return setTimeout(poll, 2500);
+      toast(s.state === 'error' ? '업무 찾기 실패: ' + (s.error || '') : s.n ? `놓친 업무 ${s.n}건을 찾아 추천에 넣었어요` : s.checked ? `쪽지 ${s.checked}건을 다시 봤는데 놓친 업무는 없어요` : '다시 볼 쪽지가 없어요 (최근 2주 모두 확인함)'); };
+    setTimeout(poll, 2500);
+  };
   $('#planRedo').onclick = async () => { await fetch('/api/plan', {method: 'POST'}); pSig = ''; P.status = {state: 'running'}; drawPlan(); setTimeout(loadPlan, 1500); };
 }
 async function planAnswer(a){

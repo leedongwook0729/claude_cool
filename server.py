@@ -257,6 +257,10 @@ class Handler(BaseHTTPRequestHandler):
             planner.GOOGLE = google_items
             planner.start(force=True)
             return self._ok({'ok': True})
+        if u.path == '/api/plan/scan':   # 오늘의 비서 [업무 찾기]: 놓친 할 일 다시 찾기
+            import planner
+            planner.GOOGLE = google_items
+            return self._ok(planner.scan())
         if u.path in ('/api/plan/done', '/api/plan/answer', '/api/plan/later'):   # 추천 카드 완료 / '!' 질문에 답
             import planner
             planner.GOOGLE = google_items
