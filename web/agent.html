@@ -143,6 +143,9 @@ html.embed-msg .sec{display:none}
 .up-i span{font-size:11.5px;color:var(--muted);line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .up-i.cur{background:var(--accent-soft)} .up-i.cur b{color:var(--accent)}
 .up-i.cls{border-left-color:var(--ok)}
+.up-i.fx-class{background:color-mix(in srgb,#ffcc00 16%,var(--panel));border-left-color:#ffcc00;padding-right:11px}
+.up-i.fx-class.cur{background:color-mix(in srgb,#ffcc00 30%,var(--panel))} .up-i.fx-class.cur b{color:inherit}
+.up-i.fx-event{background:color-mix(in srgb,var(--warn) 10%,var(--panel));border-left-color:var(--warn);padding-right:11px}
 .up-e{font-size:12.5px;color:var(--faint);padding:10px 2px}
 .up-i{position:relative;padding-right:38px}
 .up-ok{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:var(--muted);box-shadow:0 0 0 1.5px var(--faint) inset;transition:background .15s,color .15s,box-shadow .15s}
@@ -878,7 +881,10 @@ function drawPlan(){
     (P.all_day.length ? `<div class="sec-chips">${P.all_day.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : '') +
     `<div class="sec-b">` +
     `<div class="up">${!P.has_timetable ? '<div class="up-e">설정 → 시간표에서 수업 시간표와 일과표를 넣어 주세요</div>'
-      : P.plan.filter(p => state(p.start, p.end) !== 'past').map(p => { const t = P.todo[p.id] || {};
+      : [...P.plan, ...P.blocks.filter(b => b.kind === 'class' || b.kind === 'event').map(b => ({...b, fixed: b.kind}))]
+        .filter(p => state(p.start, p.end) !== 'past').sort((a, b) => a.start.localeCompare(b.start) || (a.fixed ? -1 : 1)).map(p => {
+        if (p.fixed) return `<div class="up-i fx-${p.fixed} ${state(p.start, p.end)}"><i>${esc(p.start)}–${esc(p.end)}${p.fixed === 'class' ? ' · 수업' : ' · 일정'}</i><b>${esc(p.fixed === 'class' ? p.title.replace(/^(\d+교시) /, '$1 · ') : p.title)}</b></div>`;
+        const t = P.todo[p.id] || {};
         return `<div class="up-i ${state(p.start, p.end)} ${p.at_class ? 'cls' : ''}" ${t.job ? `data-job="${esc(t.job)}"` : ''}><i>${esc(p.start)}–${esc(p.end)}${p.at_class ? ' · 수업 중' : ''}</i><b>${esc(p.title)}</b>${p.tip ? `<span>${esc(p.tip)}</span>` : ''}` +
           `<button class="up-ok" data-done="${esc(p.id || '')}" data-title="${esc(p.title)}" data-start="${esc(p.start)}" title="완료"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>`; }).join('') || '<div class="up-e">남은 추천이 없어요</div>'}</div></div>`;
   $('#planRedo').onclick = async () => { await fetch('/api/plan', {method: 'POST'}); pSig = ''; P.status = {state: 'running'}; drawPlan(); setTimeout(loadPlan, 1500); };
