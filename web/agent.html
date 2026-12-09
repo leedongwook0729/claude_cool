@@ -328,6 +328,8 @@ textarea.draft:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accen
 .cl .w{flex:none;width:44px;font-weight:600;font-size:12px;padding-top:1px} .cl.me .w{color:var(--accent)} .cl.ai .w{color:var(--muted)}
 .cl .t{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word} .cl .m{flex:none;font-size:11px;color:var(--faint)}
 .ruleok{margin-left:6px;font-size:12px;color:var(--ok)}
+.bss{display:flex;flex-wrap:wrap;gap:4px 6px}.bs{font-size:12px;color:var(--muted);background:var(--fill);border-radius:6px;padding:1px 7px}.bs b{font-weight:600;margin-right:5px;color:var(--text)}
+.cq{margin:10px 0 4px;font-size:13px;font-weight:600}.cmem{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--muted);cursor:pointer}
 .gi{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13px} .gi + .gi{border-top:1px solid var(--line)}
 .gtag{flex:none;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
 .gtag.ev{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
@@ -568,6 +570,7 @@ function attach(path, label){
     <span class="att-a"><button data-open="${esc(path)}">열기</button><button data-reveal="${esc(path)}">폴더</button></span></div>`;
 }
 const IC = {   // 작은 선 아이콘 (Feather 계열)
+  coach:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
   brief:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/>',
   sum:'<path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/>',
   ask:'<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
@@ -609,15 +612,19 @@ function bubbles(j){
   const sum = r.summary || (!j.hold && g!=='closed' ? (j.prep ? '준비할 일: ' + j.prep : '') : '');
   if (EMBED !== 'msg')
     o.push(`<div class="strip"><span class="from">${esc(j.msg.from)}</span><span>${esc(mdt(j.msg.date))}</span>${(j.msg.files||[]).length?`<span>첨부 ${j.msg.files.length}개</span>`:''}
-      <span class="sp"></span>${sum ? '' : srcBtn}<button class="gh sm" data-openmsg="${esc(rid)}">원문</button></div>`);
+      <span class="sp"></span><button class="gh sm" data-openmsg="${esc(rid)}">원문</button></div>`);
   // 2) 결과: 한눈에 → 질문 → 확인 → 직접 할 일 → 만든 파일 → 답장 초안 → 새 규칙
   const res = [];
   // 업무 요약: 무슨 일을 받았고 무엇을 해야 하는지 (AI 보고서 > 분류 때 정리 > 쪽지 요약·할 일 이름)
   const bf = {...(j.brief||{}), ...Object.fromEntries(Object.entries(r.brief||{}).filter(([,v])=>v))};
   const got = bf.got || j.msg.summary || '';
   const todo = bf.todo || (j.kind !== 'info' ? j.label + (j.due ? ` · ${+j.due.slice(5,7)}/${+j.due.slice(8,10)}까지` : '') : '따로 할 일 없음');
-  if (got || todo) res.push(sect('t-ink', 'brief', '업무 요약', kv([['받은 일', esc(got || '-')], ['해야 할 일', esc(todo || '-')]])));
-  if (sum) res.push(sect('t-acc', 'sum', '한눈에', `<p class="lead">${esc(sum)}</p>`, srcBtn));
+  const rows = [['받은 일', esc(got || '-')], ['해야 할 일', esc(todo || '-')]];
+  if (r.summary) rows.push(['AI가 한 일', esc(r.summary)]);
+  else if (sum) rows.push(['AI가 할 일', esc(j.prep || sum)]);
+  const basis = (r.basis||[]).filter(x => x && x.text).slice(0, 3);
+  if (basis.length) rows.push(['근거', `<span class="bss">${basis.map(x=>`<span class="bs">${x.src?`<b>${esc(x.src)}</b>`:''}${esc(x.text)}</span>`).join('')}</span>`]);
+  if (got || todo) res.push(sect('t-ink', 'brief', '업무 요약', kv(rows), srcBtn));
   if (g==='ask'){
     const q = j.question || {};
     res.push(sect('t-warn hi', 'ask', 'AI가 묻습니다', `<p class="lead">${esc(q.text)}</p>${q.context?`<p class="sub">${esc(q.context)}</p>`:''}
@@ -625,6 +632,19 @@ function bubbles(j){
       <button class="gh dim" data-st="${esc(j.id)}" data-v="manual">직접 처리할게요</button></div>`));
   }
   const chk = (r.needs_check||[]).filter(c => c.field !== '자동 검사');   // 자동 검사 기록은 [출처]로
+  const co = r.coach || {}, opts = (co.options||[]).filter(x => x && x.label), pick = j.coach_pick || {};
+  if (co.past || co.known || opts.length) {
+    const cr = [];
+    if (co.past) cr.push(['지난번엔', esc(co.past)]);
+    if (co.known) cr.push(['기억한 방법', esc(co.known) + ' <span class="ruleok">이대로 처리함</span>']);
+    let body = cr.length ? kv(cr) : '';
+    if (pick.label) body += `<p class="sub">✓ 고른 방식: <b>${esc(pick.label)}</b>${pick.saved ? ' · 「업무 방법」에 기억함' : ''}</p>`;
+    if (opts.length && !co.known && !busy)
+      body += `<p class="cq">어떻게 할까요?</p><div class="acts">${opts.map((x,i)=>`<button class="gh" data-coach="${esc(j.id)}" data-idx="${i}" title="${esc(x.how||'')}">${esc(x.label)}</button>`).join('')}
+        <button class="gh dim" data-coachfree="1">직접 지시</button></div>
+        <label class="cmem"><input type="checkbox" id="coachMem"> 다음에도 이렇게 처리 (「업무 방법」에 기억)</label>`;
+    res.push(sect('t-acc', 'coach', '업무 코치', body));
+  }
   if ((r.manual||[]).length) res.push(sect('t-ink', 'todo', '직접 하실 일', `<ul class="ul">${r.manual.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`));
   const gl = (r.google||[]).filter(x => x && typeof x === 'object');
   if (gl.length) res.push(sect('t-ok', 'cal', '구글 태스크·캘린더', gl.map((x, i) => {
@@ -829,6 +849,10 @@ document.addEventListener('click', async e => {
   if (d.open || d.reveal){ await post('/api/open', {path: d.open || d.reveal, reveal: !!d.reveal}); return; }
   if (d.gadd){ t.disabled = true; t.textContent = '넣는 중…'; const r = await post('/api/google', {id: d.gadd, idx: +d.idx});
     toast(r.ok ? `구글 ${r.kind||''}에 넣었습니다` : (r.error || '넣지 못했습니다')); lastSig=''; load(); return; }
+  if (d.coach){ t.disabled = true; const r = await post('/api/coach', {id: d.coach, idx: +d.idx, remember: !!$('#coachMem')?.checked});
+    toast(r.ok ? (r.saved?.ok ? '이 방식으로 다시 처리합니다 · 「업무 방법」에 기억했어요' : '이 방식으로 다시 처리합니다') : (r.error || '보내지 못했습니다'));
+    if (r.ok) pendingJob = {id: d.coach, t: Date.now()}; lastSig=''; load(); return; }
+  if (d.coachfree){ const c = $('#cmp'); if (c){ c.focus(); c.placeholder = '어떻게 처리할지 적어 주세요 (예: 해당 없음으로 짧게 회신)'; } return; }
   if (d.method){ t.disabled = true; const r = await post('/api/method', {id: d.method, idx: +d.idx}); if (r.ok) toast(r.already ? '이미 문서에 있는 방법입니다' : `「업무 방법」 ${r.where} 항목에 넣었습니다`); else toast(r.error || '넣지 못했습니다'); lastSig=''; load(); return; }
   if (d.rule){ t.disabled = true; const r = await post('/api/rule', {id: d.rule, idx: +d.idx}); if (r.ok) toast(r.already ? '이미 문서에 있는 규칙입니다' : `「서식별 작성 규칙」 ${r.where} 항목에 넣었습니다`); lastSig=''; load(); return; }
   if (d.ans){ t.disabled = true; const r = await post('/api/answer', {id: d.ans, text: d.text}); if (r.ok) toast('답을 반영해 이어서 준비합니다'); editing=false; lastSig=''; load(); return; }

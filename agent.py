@@ -573,6 +573,14 @@ LEARN_BLOCK = """
   선생님 지시가 '이런 일은 이렇게 처리한다'는 방법을 알려 주는 것이면 report.new_methods 에 "업무명: 절차" 한 줄로 적는다.
   업무명은 다음에 비슷한 쪽지가 와도 알아볼 수 있게 일반적으로(예: '출장 근무상황부 회신'), 절차는 '→'로 이어 쓰고 파일명 규칙·메뉴 경로까지 넣는다.
   문서에 이미 있는 업무면 그 ### 업무명을 그대로 쓴다.
+- [업무 코치] report.coach 를 채운다.
+  past: 같은 업무를 예전에 어떻게 처리했는지. 보낸 쪽지(쪽지 조회 명령의 search·thread)와 지난 자료에서 찾아
+  "작년 12/15 김○○ 선생님께 '해당 없음'으로 회신"처럼 한 문장. 못 찾으면 "".
+  known: 「업무 방법」에 있는 절차대로 처리했으면 그 절차 한 줄, 아니면 "".
+  options: known 이 없을 때, 이 일을 처리할 수 있는 방식 2~3개 [{"label": "버튼 글 6~16자", "how": "그 방식의 절차 한두 문장"}].
+  past 가 있으면 그 방식을 첫째로. 이번에 실제로 준비한 방식도 그중 하나로 넣는다. 선생님이 고르면 그 방식으로 다시 처리하게 된다.
+- [근거] report.basis 에 이렇게 판단한 근거를 최대 3개, 각각 30자 안팎으로 적는다 [{"src": "규정|지난 업무|지침|쪽지|자료", "text": "..."}].
+  학교 규정·지침 문서의 해당 대목, 지난 업무 기록, 쪽지 원문의 핵심 문장 등. 확인한 것만 적고 지어내지 않는다.
 - 자동 실행 규칙(쓰기 범위·원본 수정 금지·쪽지 전송 금지·개인정보)이 이 문서들보다 우선한다.
 [말투] 답장 초안과 서술형 문장을 다 쓴 뒤 {HUMANIZER} 를 Read 로 읽고 AI 말투 패턴을 걷어낸다.
 공문 서류 칸은 개조식('~함', '~임')으로 쓴다.
@@ -726,6 +734,8 @@ report 의 "neis" 에 필요한 조회를 적고 status="question" 으로 멈춘
  "new_rules": ["서식명: 새로 확정된 작성 규칙"]  (있을 때만),
  "new_methods": ["업무명: 처리 절차"]  (선생님이 업무 처리 방법을 알려 줬을 때만),
  "brief": {"got": "받은 일: 누가 무엇을 요청했는지 한 문장", "todo": "선생님이 해야 할 일: 무엇을 언제까지 어떻게, 한두 문장 (첨부·자료를 확인한 결과 반영)"},
+ "coach": {"past": "지난번 처리 한 문장 또는 ''", "known": "「업무 방법」대로 했으면 그 절차 또는 ''", "options": [{"label": "버튼 글", "how": "그 방식의 절차"}]},
+ "basis": [{"src": "규정|지난 업무|지침|쪽지|자료", "text": "30자 안팎 근거"}]  (최대 3개),
  "google": [{"type": "task" | "event", "title": "제목", "date": "YYYY-MM-DD", "time": "HH:MM"(event, 없으면 종일), "remind_min": 숫자(event, 몇 분 전 알림), "notes": "메모"}]  (선생님이 구글 태스크·캘린더에 넣어 달라고 할 때만. 직접 넣는 도구는 없고 대시보드가 넣는다. 시각·알림이 필요하면 event, 날짜만이면 task),
  "chat_reply": "선생님 지시에 대한 짧은 답: 무엇을 어떻게 바꿨는지 1~3문장"  (선생님 지시를 받아 이어서 할 때만),
  "question": {"text": "...", "options": ["...", "..."]}  (status=question 일 때만)}
@@ -1002,6 +1012,8 @@ report 의 "neis" 에 필요한 조회를 적고 status="question" 으로 멈춘
  "new_rules": ["서식명: 새로 확정된 작성 규칙"]  (있을 때만),
  "new_methods": ["업무명: 처리 절차"]  (선생님이 업무 처리 방법을 알려 줬을 때만),
  "brief": {"got": "받은 일: 누가 무엇을 요청했는지 한 문장", "todo": "선생님이 해야 할 일: 무엇을 언제까지 어떻게, 한두 문장 (첨부·자료를 확인한 결과 반영)"},
+ "coach": {"past": "지난번 처리 한 문장 또는 ''", "known": "「업무 방법」대로 했으면 그 절차 또는 ''", "options": [{"label": "버튼 글", "how": "그 방식의 절차"}]},
+ "basis": [{"src": "규정|지난 업무|지침|쪽지|자료", "text": "30자 안팎 근거"}]  (최대 3개),
  "google": [{"type": "task" | "event", "title": "제목", "date": "YYYY-MM-DD", "time": "HH:MM"(event, 없으면 종일), "remind_min": 숫자(event, 몇 분 전 알림), "notes": "메모"}]  (선생님이 구글 태스크·캘린더에 넣어 달라고 할 때만. 직접 넣는 도구는 없고 대시보드가 넣는다. 시각·알림이 필요하면 event, 날짜만이면 task),
  "chat_reply": "선생님 지시에 대한 짧은 답: 무엇을 어떻게 바꿨는지 1~3문장"  (선생님 지시를 받아 이어서 할 때만),
  "question": {"text": "...", "options": ["...", "..."]}  (status=question 일 때만)}
@@ -2236,9 +2248,9 @@ def job_view(j: dict) -> dict:
                         'why': m.get('why', ''), 'confidence': m.get('confidence')}
                     for n, m in (j.get('matches') or {}).items()},
         'report': {k: rep.get(k) for k in ('status', 'summary', 'outputs', 'needs_check', 'manual', 'reply_draft', 'checks',
-                                           'filled', 'save_to', 'new_rules', 'new_methods', 'google', 'brief')} | {'outputs': _shown_outputs(rep)},
+                                           'filled', 'save_to', 'new_rules', 'new_methods', 'google', 'brief', 'coach', 'basis')} | {'outputs': _shown_outputs(rep)},
         'google_added': j.get('google_added') or {}, 'google_err': j.get('google_err') or {},
-        'rules_added': j.get('rules_added') or [], 'methods_added': j.get('methods_added') or [], 'chat': (j.get('chat') or [])[-30:], 'model_default': _work_model(j),
+        'rules_added': j.get('rules_added') or [], 'methods_added': j.get('methods_added') or [], 'coach_pick': j.get('coach_pick') or {}, 'chat': (j.get('chat') or [])[-30:], 'model_default': _work_model(j),
         'hold': j.get('hold', ''), 'neis': j.get('neis'), 'cost': j.get('cost'), 'updated': j.get('updated', ''), 'log': (j.get('log') or [])[-12:],
     }
 
@@ -2436,6 +2448,21 @@ def api_post(path: str, b: dict):
                 return 200, {'ok': False, 'error': '지시가 비었습니다'}
             r = background('지시 반영', instruct, jid, text, str(b.get('model', '')))
             return 200, {'ok': bool(r), 'queued': r == 'queued'}
+        if path == '/api/coach':           # 업무 코치: 고른 방식으로 다시 처리 (remember 면 「업무 방법」에도 기억)
+            opts = ((job.get('report') or {}).get('coach') or {}).get('options') or []
+            i = int(b.get('idx', -1))
+            if not 0 <= i < len(opts) or not isinstance(opts[i], dict):
+                return 200, {'ok': False, 'error': '선택지를 찾지 못했습니다.'}
+            o = opts[i]
+            label, how = str(o.get('label') or '')[:60], str(o.get('how') or '')[:600]
+            saved = None
+            if b.get('remember'):
+                saved = add_method(f"{job.get('label') or label}: {how}")
+            job['coach_pick'] = {'label': label, 'saved': bool(saved and saved.get('ok')), 't': now()}
+            job_log(job, '업무 코치 선택: ' + label + (' (업무 방법에 기억)' if job['coach_pick']['saved'] else ''))
+            save_job(job)
+            r = background('지시 반영', instruct, jid, f'업무 코치에서 고른 방식으로 처리해 주세요: {label} — {how}', '')
+            return 200, {'ok': bool(r), 'queued': r == 'queued', 'saved': saved}
         if path == '/api/start':           # 보류된 작업 [준비 시작]
             r = background('준비', _advance_one, jid)
             return 200, {'ok': bool(r), 'queued': r == 'queued'}
