@@ -1617,6 +1617,27 @@ def instruct(jid: str, text: str, model: str = '') -> dict:
 GOOG_HINT = '구글 태스크·캘린더에 넣어 달라는 지시면 파일은 건드리지 말고 report 의 google 목록([{type: task|event, title, date: YYYY-MM-DD, time: HH:MM, remind_min: 숫자, notes}])에 적는다 — 대시보드가 넣는다. 시각 알림이 필요하면 event. '
 
 
+def clean_work(job: dict) -> int:
+    """끝낸 일의 작업 폴더 정리: 양식·옛 자료를 hwpx 로 바꿔 둔 사본(수십~수백 MB)과 Neon 프롬프트 사본을 지운다.
+    글자만 뽑아 둔 .txt·보고서·만든 파일(자료 폴더)은 그대로. 다시 꺼내 작업하면 필요할 때 다시 변환한다."""
+    import glob
+    jdir = os.path.dirname(job_path(job['id']))
+    freed = 0
+    for p in glob.glob(os.path.join(jdir, 'work', '*.hwpx')) + glob.glob(os.path.join(jdir, 'work', '*.part'))             + glob.glob(os.path.join(jdir, '_neon_prompt_*.txt')):
+        try:
+            n = os.path.getsize(p)
+            os.remove(p)
+            freed += n
+        except OSError:
+            pass
+    return freed
+
+
+def sweep_work() -> int:
+    """서버를 켤 때 한 번: 이미 끝낸(완료·안 해도 돼요) 일의 작업 폴더를 정리."""
+    return sum(clean_work(j) for j in list_jobs() if j['status'] in ('done', 'closed'))
+
+
 def _todo_done(job: dict, done: bool):
     """자동 업무에서 끝낸 일 → 대시보드 할일 탭의 같은 쪽지 항목도 완료 (되돌리면 이 기능이 체크한 것만 되돌림).
     구글 태스크와 이어진 항목은 태스크 동기화가 구글 쪽도 맞춘다."""
@@ -1915,6 +1936,12 @@ def start_watcher(interval=15, catchup=3600):
             con.close()
 
     def loop():
+        try:
+            freed = sweep_work()
+            if freed > 1 << 20:
+                log_event(f'끝낸 일의 작업 사본 정리: {freed / (1 << 20):.0f}MB')
+        except Exception:  # noqa: BLE001
+            pass
         sig = seen = None
         last_full = 0.0
         while True:
@@ -2107,7 +2134,7 @@ def api_get(path: str, q: dict):
         st = _read_json(STATE_FILE, {})
         jobs = list_jobs()
         show = [j for j in jobs if q.get('all') or j['kind'] != 'info']
-        return 200, {'busy': DASH['busy'], 'busy_job': DASH.get('job', ''), 'busy_since': DASH['since'], 'job_since': DASH.get('job_since', ''), 'queue': [{'label': q['label'], 'job': q['job'], 't': q['t']} for q in list(QUEUE)], 'error': DASH['last_error'],
+        res = {'busy': DASH['busy'], 'busy_job': DASH.get('job', ''), 'busy_since': DASH['since'], 'job_since': DASH.get('job_since', ''), 'queue': [{'label': q['label'], 'job': q['job'], 't': q['t']} for q in list(QUEUE)], 'error': DASH['last_error'],
                      'last_check': DASH['last_check'], 'last_run': st.get('last_run', ''),
                      'auto': auto_on(), 'hwp_forms': _settings().get('hwp_forms', 'convert'),
                      'work_model': _model_for('task_model', 'sonnet'),
@@ -2121,6 +2148,12 @@ def api_get(path: str, q: dict):
                      'spent_today': spent_today(),
                      'info_count': sum(j['kind'] == 'info' for j in jobs),
                      'jobs': [job_view(j) for j in show]}
+        # 화면은 5초마다 묻는다 → 바뀐 게 없으면 짧게 '같음'만 (자동 업무 70여 건을 매번 다시 보내지 않게)
+        import hashlib
+        v = hashlib.md5(json.dumps(res, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()[:12]
+        if q.get('v') == v:
+            return 200, {'same': True, 'v': v}
+        return 200, {**res, 'v': v}
     if path == '/api/job':                   # 쪽지 하나의 자동 업무 (쿨메신저 대시보드의 [자동 업무] 버튼)
         j = load_job(str(q.get('id', '')))
         if not j:
@@ -2195,6 +2228,7 @@ def api_post(path: str, b: dict):
             job['status'] = st
             if st in ('done', 'closed'):
                 _todo_done(job, True)
+                clean_work(job)
             job_log(job, {'manual': '직접 처리로 돌림', 'closed': '끝냄', 'done': '처리 완료 표시'}[st])
             save_job(job)
             return 200, {'ok': True}

@@ -777,8 +777,9 @@ else if (location.pathname !== '/agent') location.replace('/');
 let fails = 0;
 async function load(){
   try {
-    const r = await fetch(apiUrl('/api/state?all=1'));
+    const r = await fetch(apiUrl('/api/state?all=1' + (S?.v ? '&v=' + S.v : '')));
     const d = await r.json();
+    if (r.ok && d.same) { fails = 0; return; }     // 바뀐 게 없으면 다시 그리지 않는다
     if (!r.ok || !d.jobs) throw new Error(d.error || r.status);
     S = d; fails = 0;
   } catch(e) {
