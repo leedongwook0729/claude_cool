@@ -184,11 +184,13 @@ def gather(date: dt.date | None = None) -> dict:
         con.close()
 
     # 3) 구글: 오늘 캘린더 일정(시각 있으면 고정), 다가오는 태스크
+    g_ok = False
     if GOOGLE:
         try:
             g = GOOGLE(today, soon)
         except Exception:  # noqa: BLE001
             g = {}
+        g_ok = isinstance(g, dict) and 'tasks' in g and not g.get('error') and not g.get('task_error')
         for e in g.get('events') or []:
             if e.get('due') != today:
                 continue
@@ -203,8 +205,10 @@ def gather(date: dt.date | None = None) -> dict:
     day = _load()
     gone = set((day.get('done') or []) + (day.get('skip') or [])) if day.get('date') == today else set()
     todo = [t for t in todo if t['id'] not in gone]
+    live = {t['id'] for t in todo}   # 지금 남아 있는 할 일 (다른 곳에서 완료하면 여기서 빠진다)
     todo.sort(key=lambda x: (x['src'] != 'agent', x['due'] or '9999'))
     return {'date': today, 'weekday': DAYS[date.weekday()], 'fixed': fx, 'events': events, 'todo': todo[:30],
+            'live': live, 'g_ok': g_ok,
             'answers': day.get('answers') or {} if day.get('date') == today else {},
             'done_titles': day.get('done_titles') or [] if day.get('date') == today else [],
             'postponed': day.get('postponed') or {} if day.get('date') == today else {}}
@@ -326,21 +330,10 @@ def _day() -> dict:
 
 
 def mark_done(pid: str, title: str = '', start_at: str = '') -> dict:
-    """추천 카드의 [완료]: 원래 자리(할일 탭·구글 태스크·자동 업무)에도 완료로 표시하고 오늘 목록에서 뺀다."""
+    """추천 카드의 [완료]: 오늘 비서 목록에서만 뺀다.
+    할일 탭·구글 태스크·자동 업무의 원래 항목은 건드리지 않는다 (선생님 지정: 비서 체크는 비서에만).
+    반대로 그쪽에서 완료한 일은 gather() 가 빼서 비서에도 사라진다."""
     note = ''
-    if pid.startswith('t:'):
-        import tasksync
-        tasksync.touch(pid[2:])
-        coolmsg.set_done(pid[2:], True)
-        note = '할일 탭'
-    elif pid.startswith('g:'):
-        import gtasks
-        gtasks.set_task_done(pid[2:], True)
-        note = '구글 태스크'
-    elif pid.startswith('a:') and pid.count(':') == 1:
-        import agent
-        agent.api_post('/api/status', {'id': pid[2:], 'status': 'done'})
-        note = '자동 업무'
     with _LOCK2:
         d = _day()
         if pid:
@@ -394,6 +387,16 @@ def start(force=False):
         threading.Thread(target=make, kwargs={'force': force}, daemon=True).start()
 
 
+def _finished_elsewhere(pid: str, g: dict) -> bool:
+    """계획에 있던 할 일이 할일 탭·구글 태스크·자동 업무에서 완료돼 지금 목록에 없으면 True.
+    구글이 응답하지 않았을 때는 구글 태스크(g:)를 지우지 않는다."""
+    if not pid or pid in g['live']:
+        return False
+    if pid.startswith('g:') and not g.get('g_ok'):
+        return False
+    return pid[:2] in ('t:', 'g:', 'a:', 'q:')
+
+
 def view(auto=True) -> dict:
     """화면용: 오늘 시간표 줄(고정+추천), 할 일 후보, 비서 한마디. 필요하면 AI 로 다시 짜기를 시작한다."""
     g = gather()
@@ -413,7 +416,8 @@ def view(auto=True) -> dict:
     return {'date': g['date'], 'weekday': g['weekday'], 'now': _fmt(now_min),
             'work': [_fmt(fx['work'][0]), _fmt(fx['work'][1])], 'has_timetable': bool(fx['periods']),
             'blocks': blocks, 'all_day': [e['title'] for e in g['events'] if 'start' not in e],
-            'plan': [p for p in plan.get('plan') or [] if not (p.get('id') and p['id'] in gone) and not p.get('_done')],
+            'plan': [p for p in plan.get('plan') or [] if not (p.get('id') and p['id'] in gone) and not p.get('_done')
+                     and not _finished_elsewhere(p.get('id') or '', g)],
             'ask': (saved.get('ask') or []) if fresh else [], 'brief': plan.get('brief', ''), 'by': plan.get('by', 'rule'),
             'made_at': plan.get('made_at', ''), 'stale': stale,
             'todo': {t['id']: {k: t.get(k, '') for k in ('title', 'due', 'src', 'job', 'key')} for t in g['todo']},
