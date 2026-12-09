@@ -713,15 +713,14 @@ def _find_agy_cli() -> str | None:
 
 
 def _hidden_console() -> dict:
-    """agy 를 '보이지 않는 콘솔' 안에서 실행한다.
-    CREATE_NO_WINDOW 로 띄우면 agy 가 작업 중에 부르는 powershell·python 이 붙을 콘솔이 없어
-    저마다 까만 창을 띄웠다가 닫는다. 숨긴 콘솔을 하나 주면 자식들이 거기에 붙어 아무 창도 안 보인다."""
+    """agy 실행 시 Windows 11 터미널(wt/conhost) 창이 번쩍이지 않도록 콘솔 없이 숨겨 실행한다.
+    (CREATE_NEW_CONSOLE + SW_HIDE 는 Windows 11 기본 터미널에서 까만 창이 잠깐 떴다 사라지는 문제가 있다.)"""
     if os.name != 'nt':
         return {}
     si = subprocess.STARTUPINFO()
     si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     si.wShowWindow = 0   # SW_HIDE
-    return {'startupinfo': si, 'creationflags': subprocess.CREATE_NEW_CONSOLE, 'stdin': subprocess.DEVNULL}
+    return {'startupinfo': si, 'creationflags': getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000), 'stdin': subprocess.DEVNULL}
 
 
 def agy_status() -> dict:
@@ -1404,6 +1403,7 @@ def stage_work(job: dict):
     if not rep:
         job['tries'] = job.get('tries', 0) + 1
         job_log(job, f"작업 보고서가 없습니다: {r['result'][:150]}", 'warn')
+        job['last_result'] = (r['result'] or '')[:2000]     # 보고서 없이 말로만 답했을 수 있다 → 대화창에 보여 줌
         if job['tries'] >= 2:
             ask(job, '자동 준비가 두 번 실패했습니다. 다시 시도할까요?', ['다시 시도', '직접 처리할게요'],
                 context=r['result'][:300])
@@ -1558,10 +1558,15 @@ def _chat_reply(jid: str):
     rep = job.get('report') or {}
     if job['status'] == 'needs_input':
         return
-    if job['status'] in ('ready', 'manual', 'closed', 'done'):
+    said = (job.pop('last_result', '') or '').strip()
+    said = '' if said.startswith(('{', '[')) else said        # 화면에 그대로 보이면 안 되는 실행 기록(JSON)은 버림
+    if job.pop('failed', False) or job['status'] in STAGES:   # 결과 보고서 없이 끝남
+        reply = said or (f"보류됨: {job['hold']}" if job.get('hold') else
+                         '이번 지시는 처리하지 못했어요. 다시 보내 주시거나 아래에서 모델을 바꿔 보세요.')
+    elif job['status'] in ('ready', 'manual', 'closed', 'done'):
         reply = rep.get('chat_reply') or rep.get('summary') or '반영했습니다'
     else:
-        reply = '아직 끝나지 않았습니다: ' + (job.get('hold') or job['status'])
+        reply = said or '반영했습니다'
     job.setdefault('chat', []).append({'who': 'ai', 'text': reply, 't': now()})
     save_job(job)
 
@@ -1573,6 +1578,7 @@ def instruct(jid: str, text: str, model: str = '') -> dict:
     if not job:
         return {'ok': False, 'error': '작업을 찾지 못했습니다'}
     model = model if model in WORK_MODELS else ''
+    before = job['status']
     job.setdefault('chat', []).append({'who': 'me', 'text': text, 't': now(), 'model': model})
     job_log(job, f'선생님 지시{f" ({model})" if model else ""}: {text}')
     for x in ('question', 'hold'):
@@ -1587,6 +1593,11 @@ def instruct(jid: str, text: str, model: str = '') -> dict:
         with Lock():
             advance(job, manual=True)
     finally:
+        # 지시가 결과 없이 끝나면 하던 일을 중간 단계에 걸어 두지 않고 원래 자리(준비 완료·직접 할 일 등)로 되돌린다
+        j2 = load_job(jid)
+        if j2 and j2['status'] in STAGES and before not in STAGES and before != 'needs_input':
+            j2['status'], j2['tries'], j2['failed'] = before, 0, True
+            save_job(j2)
         _chat_reply(jid)
     return {'ok': True}
 
