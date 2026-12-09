@@ -248,12 +248,15 @@ class Handler(BaseHTTPRequestHandler):
             planner.GOOGLE = google_items
             planner.start(force=True)
             return self._ok({'ok': True})
-        if u.path in ('/api/plan/done', '/api/plan/answer'):   # 추천 카드 완료 / '!' 질문에 답
+        if u.path in ('/api/plan/done', '/api/plan/answer', '/api/plan/later'):   # 추천 카드 완료 / '!' 질문에 답
             import planner
             planner.GOOGLE = google_items
             b = self._json()
             try:
-                if u.path.endswith('/done'):
+                if u.path.endswith('/later'):
+                    res = planner.postpone(str(b.get('id') or ''), str(b.get('title') or '')[:80], str(b.get('start') or ''),
+                                           str(b.get('end') or ''), 'tomorrow' if b.get('mode') == 'tomorrow' else 'later')
+                elif u.path.endswith('/done'):
                     res = planner.mark_done(str(b.get('id') or ''), str(b.get('title') or '')[:80], str(b.get('start') or ''))
                     GCACHE.clear()
                 else:
