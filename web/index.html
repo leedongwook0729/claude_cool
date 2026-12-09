@@ -147,14 +147,11 @@ select.sin{text-align:left;margin:0;background:var(--fill-2);color:var(--text);c
 .ttg input:focus{box-shadow:0 0 0 2px var(--accent) inset;background:var(--panel)}
 .ttg input:placeholder-shown{background:transparent;box-shadow:0 0 0 1px var(--line) inset}
 .ttg td.p{font-size:12px;color:var(--muted);text-align:center}
-.ttg.bell th.x,.ttg.bell td.x{width:26px}
-.ttg.bell td.x button{color:var(--faint);font-size:15px;line-height:1;padding:2px 6px;border-radius:6px}
-.ttg.bell td.x button:hover{color:var(--danger);background:var(--fill-2)}
 .ttg td,.ttg th{padding:0;border:0;height:auto;background:none;vertical-align:middle}
 .ttg tr,.ttg tr:hover{background:none}
 .ttg input{height:30px;margin:0;box-sizing:border-box;min-width:0}
 .ttg.bell td.x button{border:0;background:none;box-shadow:none;min-width:0;height:auto}
-.ttadd{border:0;background:none;box-shadow:none;margin-top:8px;font-size:12.5px;color:var(--accent);padding:3px 2px}
+.ttg.bell td.p,.ttg.bell th.p{width:54px}
 /* 마감 탭: 왼쪽 일정 / 오른쪽 할 일 */
 main:has(#tab-todos:not([hidden])){max-width:1280px}
 .tcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
@@ -1581,20 +1578,24 @@ function drawTimetable(s){
     await saveSetting('my_timetable', o);
   };
   $('#tt-mine').querySelectorAll('input').forEach(x => { x.onchange = saveMine; x.onkeydown = e => { if (e.key === 'Enter') x.blur(); }; });
-  const bell = JSON.parse(JSON.stringify(s.bell || {mwf: [], tt: []}));
+  // 일과표: 줄은 1~7교시와 점심으로 고정, 시각만 고친다 (비우면 그 교시는 없는 것으로)
+  const ROWS = ['1', '2', '3', '점심', '4', '5', '6', '7'];
+  const bell = {};
+  ['mwf', 'tt'].forEach(k => { bell[k] = {}; (s.bell?.[k] || []).forEach(r => { const id = String(r[0]).includes('점심') ? '점심' : String(r[0]).replace(/\D/g, ''); if (ROWS.includes(id)) bell[k][id] = [r[1] || '', r[2] || '']; }); });
   const drawBell = () => {
-    const rows = bell[BELL_TAB] || [];
-    $('#tt-bell').innerHTML = `<table class="ttg bell"><tr><th>교시</th><th>기본 시각 (내 건물)</th><th>다른 시각 (다른 건물 반)</th><th class="x"></th></tr>` +
-      rows.map((r, i) => `<tr>${[0, 1, 2].map(c => `<td><input data-i="${i}" data-c="${c}" value="${esc(r[c] || '')}" placeholder="${c === 0 ? '교시' : c === 1 ? '09:00-09:50' : '같음'}"></td>`).join('')}` +
-        `<td class="x"><button data-del="${i}" title="이 줄 지우기">×</button></td></tr>`).join('') +
-      `</table><button class="ttadd" id="tt-add">+ 줄 추가</button>`;
-    const save = () => saveSetting('bell', bell);
+    const cur = bell[BELL_TAB];
+    $('#tt-bell').innerHTML = `<table class="ttg bell"><tr><th class="p"></th><th>기본 시각 (내 건물)</th><th>다른 시각 (다른 건물 반)</th></tr>` +
+      ROWS.map(id => `<tr><td class="p">${id === '점심' ? '점심' : id + '교시'}</td>${[0, 1].map(c =>
+        `<td><input data-id="${id}" data-c="${c}" value="${esc(cur[id]?.[c] || '')}" placeholder="${c === 0 ? '없음' : '같음'}"></td>`).join('')}</tr>`).join('') + '</table>';
     $('#tt-bell').querySelectorAll('input').forEach(x => {
-      x.onchange = () => { rows[+x.dataset.i][+x.dataset.c] = x.value.trim(); if (rows[+x.dataset.i][0] && rows[+x.dataset.i][1]) save(); };
+      x.onchange = () => {
+        const v = x.value.trim().replace(/\s+/g, '').replace('~', '-');
+        if (v && !/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(v)) { notify('시각 형식을 확인해 주세요', '예: 09:00-09:50'); x.value = cur[x.dataset.id]?.[+x.dataset.c] || ''; return; }
+        x.value = v; (cur[x.dataset.id] ||= ['', ''])[+x.dataset.c] = v;
+        saveSetting('bell', Object.fromEntries(['mwf', 'tt'].map(k => [k, ROWS.filter(id => bell[k][id]?.[0]).map(id => [id, bell[k][id][0], bell[k][id][1] || ''])])));
+      };
       x.onkeydown = e => { if (e.key === 'Enter') x.blur(); };
     });
-    $('#tt-bell').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { rows.splice(+b.dataset.del, 1); drawBell(); save(); });
-    $('#tt-add').onclick = () => { rows.push(['', '', '']); bell[BELL_TAB] = rows; drawBell(); $('#tt-bell').querySelector(`input[data-i="${rows.length - 1}"]`).focus(); };
   };
   drawBell();
   document.querySelectorAll('.seg[data-set=bell_tab] button').forEach(b => b.onclick = () => {
@@ -1657,12 +1658,12 @@ async function loadSettings(){
       row('새 쪽지 요약 모델', 'Haiku는 빠르고 가볍지만 요약 품질이 낮습니다', segHtml('summary_model', [['sonnet','Sonnet'],['haiku','Haiku']], s.summary_model)),
       row('요약 상태', `${sumState} · 요약된 쪽지 ${(d?.summaries || 0).toLocaleString()}개`, `<button class="ghost" id="sum-now">새 쪽지 요약</button>`),
     ], '이미 만든 요약은 모델을 바꿔도 다시 만들지 않습니다.') +
-    (s.agent_enabled ? sect('시간표 · 오늘의 비서', [
+    (s.agent_enabled ? sect('시간표', [
       `<div class="ttbox"><h4>내 수업 시간표 <small>칸마다 반과 과목 (예: 3-12 국어)</small></h4><div id="tt-mine"></div></div>`,
       `<div class="ttbox"><h4>학교 일과표 <small>교시별 시각</small>${segHtml('bell_tab', [['mwf','월·수·금'],['tt','화·목']], BELL_TAB)}</h4><div id="tt-bell"></div></div>`,
       row('다른 시각을 쓰는 반', '내 건물과 3·4교시·점심 시각이 다른 건물의 반 · 예: 1학년, 2-6', `<input class="sin" data-txt="bell_b" value="${esc(s.bell_b || '')}" placeholder="없음" maxlength="120">`),
       row('근무 시간', '비서가 일을 배치할 범위', `<input class="sin" data-txt="work_hours" value="${esc(s.work_hours || '')}" placeholder="08:30-16:30" maxlength="20">`),
-    ], '자동 업무 화면 아래의 ‘오늘의 비서’가 이 시간표의 빈 시간에 할 일을 배치합니다.') : '') +
+    ], '자동 업무 화면 아래의 할 일 추천이 이 시간표의 빈 시간에 할 일을 배치합니다. 비운 칸은 그 교시가 없는 것으로 봅니다.') : '') +
     sect('추가 기능', [
       row('자동 업무', '새 쪽지를 분류하고 양식 채우기·답장 초안을 미리 준비합니다', swHtml('agent_enabled', !!s.agent_enabled)),
     ], '필요한 분만 켜세요. hwpx 스킬과 구글 드라이브(데스크톱)가 필요하고, 쪽지마다 Claude 사용량이 듭니다. 자세한 내용은 bot 폴더의 AGENT.md에 있습니다. 보내기는 언제나 직접 누릅니다.') +
