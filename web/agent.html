@@ -636,6 +636,7 @@ function bubbles(j){
     `<textarea class="draft" data-draft="${esc(j.id)}" rows="3">${esc(r.reply_draft)}</textarea><p class="sub">고쳐 쓴 뒤 [답장]을 누르면 쿨메신저 답장 창에 붙여 넣습니다. 보내기는 직접.</p>`,
     `${g==='ready'?`<button class="gh sm" data-st="${esc(j.id)}" data-v="done">보냈어요</button>`:''}<button class="solid sm" data-reply="${esc(j.id)}">${ico('reply')}답장</button>`));
   if ((r.new_rules||[]).length) res.push(sect('t-ok', 'rule', '새로 정한 작성 규칙', `<ul class="ul">${r.new_rules.map((x,i)=>`<li>${esc(x)} ${(j.rules_added||[]).includes(i) ? '<span class="ruleok">✓ 문서에 넣음</span>' : `<button class="gh sm" data-rule="${esc(j.id)}" data-idx="${i}">작성 규칙에 넣기</button>`}</li>`).join('')}</ul><p class="sub">넣으면 다음 작업부터 따릅니다.</p>`));
+  if ((r.new_methods||[]).length) res.push(sect('t-ok', 'rule', '배운 업무 방법', `<ul class="ul">${r.new_methods.map((x,i)=>`<li>${esc(x)} ${(j.methods_added||[]).includes(i) ? '<span class="ruleok">✓ 문서에 넣음</span>' : `<button class="gh sm" data-method="${esc(j.id)}" data-idx="${i}">「업무 방법」에 넣기</button>`}</li>`).join('')}</ul><p class="sub">넣으면 같은 종류의 일이 올 때 이 절차대로 합니다.</p>`));
   if (j.hold && g==='work') res.push(sect('t-ink', 'info', '보류됨', `<p class="lead">${esc(j.hold)}</p><div class="acts"><button class="solid" data-start="${esc(j.id)}">준비 시작</button></div>`));
   if (g==='manual') res.push(sect('t-ink', 'todo', '직접 처리하기로 한 일', `<div class="acts"><button class="solid" data-st="${esc(j.id)}" data-v="done">했어요</button><button class="gh dim" data-st="${esc(j.id)}" data-v="closed" title="하지 않아도 되는 일로 치우고 완료 목록에 넣습니다">안 해도 돼요</button></div>`));
   if (g==='closed') res.push(sect('t-ink', 'info', j.status==='done'?'완료한 일':'하지 않기로 한 일', `<div class="acts"><button class="gh" data-st="${esc(j.id)}" data-v="reopen">다시 꺼내기</button></div>`));
@@ -822,6 +823,7 @@ document.addEventListener('click', async e => {
   if (d.open || d.reveal){ await post('/api/open', {path: d.open || d.reveal, reveal: !!d.reveal}); return; }
   if (d.gadd){ t.disabled = true; t.textContent = '넣는 중…'; const r = await post('/api/google', {id: d.gadd, idx: +d.idx});
     toast(r.ok ? `구글 ${r.kind||''}에 넣었습니다` : (r.error || '넣지 못했습니다')); lastSig=''; load(); return; }
+  if (d.method){ t.disabled = true; const r = await post('/api/method', {id: d.method, idx: +d.idx}); if (r.ok) toast(r.already ? '이미 문서에 있는 방법입니다' : `「업무 방법」 ${r.where} 항목에 넣었습니다`); else toast(r.error || '넣지 못했습니다'); lastSig=''; load(); return; }
   if (d.rule){ t.disabled = true; const r = await post('/api/rule', {id: d.rule, idx: +d.idx}); if (r.ok) toast(r.already ? '이미 문서에 있는 규칙입니다' : `「서식별 작성 규칙」 ${r.where} 항목에 넣었습니다`); lastSig=''; load(); return; }
   if (d.ans){ t.disabled = true; const r = await post('/api/answer', {id: d.ans, text: d.text}); if (r.ok) toast('답을 반영해 이어서 준비합니다'); editing=false; lastSig=''; load(); return; }
   if (d.start){ const r = await post('/api/start', {id: d.start}); toast(r.ok ? '준비를 시작합니다' : '다른 작업 중입니다. 잠시 뒤 다시'); lastSig=''; load(); return; }

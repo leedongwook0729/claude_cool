@@ -492,6 +492,11 @@ GUIDE_BLOCK = """
 - 파일명은 지침의 '양식명_대상' 규칙을 따른다(앞의 '_{NAME}' 규칙 대신).
 - 「서식별 작성 규칙」「일회성 업무·일정」·knowledge/ : {DOCS}
 - [규칙 누적] → 이번에 새로 확정된 서식별 규칙은 report.new_rules 에 "서식명: 규칙" 으로 적는다(선생님이 버튼으로 「서식별 작성 규칙」에 넣는다. 서식명은 문서에 이미 있는 ### 항목 이름을 그대로 쓴다).
+- [업무 방법] 「업무 방법」 문서에 이번 일과 같은 종류의 업무가 있으면 그 절차를 그대로 따른다(다른 방식으로 바꾸지 않는다).
+  할 수 없는 단계(NEIS 로그인, 쪽지 보내기 등)는 manual 에 순서대로 적고, 그 앞뒤 단계(파일 받기·이름 바꾸기·답장 초안)는 직접 한다.
+  선생님 지시가 '이런 일은 이렇게 처리한다'는 방법을 알려 주는 것이면 report.new_methods 에 "업무명: 절차" 한 줄로 적는다.
+  업무명은 다음에 비슷한 쪽지가 와도 알아볼 수 있게 일반적으로(예: '출장 근무상황부 회신'), 절차는 '→'로 이어 쓰고 파일명 규칙·메뉴 경로까지 넣는다.
+  문서에 이미 있는 업무면 그 ### 업무명을 그대로 쓴다.
 - 자동 실행 규칙(쓰기 범위·원본 수정 금지·쪽지 전송 금지·개인정보)이 이 지침보다 우선한다.
 [말투] 답장 초안과 서술형 문장을 다 쓴 뒤 {HUMANIZER} 를 Read 로 읽고 AI 말투 패턴을 걷어낸다.
 공문 서류 칸은 지침의 개조식('~함', '~임') 규칙이 우선이다.
@@ -640,6 +645,7 @@ report 의 "neis" 에 필요한 조회를 적고 status="question" 으로 멈춘
  "neis": [...]  (NEIS 조회가 필요할 때만),
  "filled": [{"field": "칸 이름", "value": "채운 내용(길면 앞부분)"}]  (양식을 채웠을 때),
  "new_rules": ["서식명: 새로 확정된 작성 규칙"]  (있을 때만),
+ "new_methods": ["업무명: 처리 절차"]  (선생님이 업무 처리 방법을 알려 줬을 때만),
  "google": [{"type": "task" | "event", "title": "제목", "date": "YYYY-MM-DD", "time": "HH:MM"(event, 없으면 종일), "remind_min": 숫자(event, 몇 분 전 알림), "notes": "메모"}]  (선생님이 구글 태스크·캘린더에 넣어 달라고 할 때만. 직접 넣는 도구는 없고 대시보드가 넣는다. 시각·알림이 필요하면 event, 날짜만이면 task),
  "chat_reply": "선생님 지시에 대한 짧은 답: 무엇을 어떻게 바꿨는지 1~3문장"  (선생님 지시를 받아 이어서 할 때만),
  "question": {"text": "...", "options": ["...", "..."]}  (status=question 일 때만)}
@@ -907,6 +913,7 @@ report 의 "neis" 에 필요한 조회를 적고 status="question" 으로 멈춘
  "neis": [...]  (NEIS 조회가 필요할 때만),
  "filled": [{"field": "칸 이름", "value": "채운 내용(길면 앞부분)"}]  (양식을 채웠을 때),
  "new_rules": ["서식명: 새로 확정된 작성 규칙"]  (있을 때만),
+ "new_methods": ["업무명: 처리 절차"]  (선생님이 업무 처리 방법을 알려 줬을 때만),
  "google": [{"type": "task" | "event", "title": "제목", "date": "YYYY-MM-DD", "time": "HH:MM"(event, 없으면 종일), "remind_min": 숫자(event, 몇 분 전 알림), "notes": "메모"}]  (선생님이 구글 태스크·캘린더에 넣어 달라고 할 때만. 직접 넣는 도구는 없고 대시보드가 넣는다. 시각·알림이 필요하면 event, 날짜만이면 task),
  "chat_reply": "선생님 지시에 대한 짧은 답: 무엇을 어떻게 바꿨는지 1~3문장"  (선생님 지시를 받아 이어서 할 때만),
  "question": {"text": "...", "options": ["...", "..."]}  (status=question 일 때만)}
@@ -2052,6 +2059,60 @@ def add_rule(rule: str) -> dict:
     return {'ok': True, 'where': where}
 
 
+METHODS_HEAD = """# 업무 방법
+
+자동 업무가 같은 종류의 일을 받으면 이 절차를 그대로 따른다.
+선생님이 자동 업무 팝업에서 가르친 방법이 「업무 방법」에 넣기 버튼으로 여기 쌓인다. 직접 고쳐도 된다.
+"""
+
+
+def methods_doc(create: bool = False) -> str | None:
+    d = project_docs_dir()
+    if not d:
+        return None
+    p = os.path.join(d, '업무 방법.md')
+    if not os.path.isfile(p):
+        if not create:
+            return None
+        with open(p, 'w', encoding='utf-8', newline='') as f:
+            f.write(METHODS_HEAD)
+    return p
+
+
+def add_method(text: str) -> dict:
+    """'업무명: 절차' 한 줄을 「업무 방법」의 ### 업무명 아래에 날짜와 함께 붙인다 (없으면 끝에 새 항목)."""
+    p = methods_doc(create=True)
+    if not p:
+        return {'ok': False, 'error': '프로젝트 문서 폴더를 찾지 못했습니다 (설정 project_docs_dir 확인).'}
+    name, _, body = text.partition(':')
+    name, body = name.strip(), body.strip()
+    if not body:
+        name, body = '기타', text.strip()
+    with open(p, encoding='utf-8') as f:
+        lines = f.read().rstrip('\n').split('\n')
+    if _norm(body) in _norm('\n'.join(lines)):
+        return {'ok': True, 'already': True, 'where': name}
+    t = dt.datetime.now()
+    bullet = f'- {body} ({t.year}. {t.month}. {t.day}.)'
+    nn = _norm(name)
+    hit = next((i for i, ln in enumerate(lines) if ln.startswith('### ') and nn[:8] and nn[:8] in _norm(ln)), None)
+    if hit is None:
+        lines += ['', f'### {name}', bullet]
+    else:
+        j = hit + 1
+        while j < len(lines) and not lines[j].startswith('#'):
+            j += 1
+        while j > hit + 1 and not lines[j - 1].strip():
+            j -= 1
+        lines.insert(j, bullet)
+        name = lines[hit][4:]
+    tmp = p + '.tmp'
+    with open(tmp, 'w', encoding='utf-8', newline='') as f:
+        f.write('\n'.join(lines) + '\n')
+    os.replace(tmp, p)
+    return {'ok': True, 'where': name}
+
+
 def _shown_outputs(rep: dict) -> list:
     """답장 초안 칸이 있으면, 같은 내용을 담은 회신·답장 txt 파일은 화면에서 뺀다 (예전 작업 정리용)."""
     outs = rep.get('outputs') or []
@@ -2076,9 +2137,9 @@ def job_view(j: dict) -> dict:
                         'why': m.get('why', ''), 'confidence': m.get('confidence')}
                     for n, m in (j.get('matches') or {}).items()},
         'report': {k: rep.get(k) for k in ('status', 'summary', 'outputs', 'needs_check', 'manual', 'reply_draft', 'checks',
-                                           'filled', 'save_to', 'new_rules', 'google')} | {'outputs': _shown_outputs(rep)},
+                                           'filled', 'save_to', 'new_rules', 'new_methods', 'google')} | {'outputs': _shown_outputs(rep)},
         'google_added': j.get('google_added') or {}, 'google_err': j.get('google_err') or {},
-        'rules_added': j.get('rules_added') or [], 'chat': (j.get('chat') or [])[-30:], 'model_default': _work_model(j),
+        'rules_added': j.get('rules_added') or [], 'methods_added': j.get('methods_added') or [], 'chat': (j.get('chat') or [])[-30:], 'model_default': _work_model(j),
         'hold': j.get('hold', ''), 'neis': j.get('neis'), 'cost': j.get('cost'), 'updated': j.get('updated', ''), 'log': (j.get('log') or [])[-12:],
     }
 
@@ -2282,6 +2343,19 @@ def api_post(path: str, b: dict):
                 if i not in job['rules_added']:
                     job['rules_added'].append(i)
                 job_log(job, '규칙 문서에 추가: ' + rules[i][:60])
+                save_job(job)
+            return 200, res
+        if path == '/api/method':          # 가르친 업무 방법을 「업무 방법」에 넣기
+            ms = (job.get('report') or {}).get('new_methods') or []
+            i = int(b.get('idx', -1))
+            if not 0 <= i < len(ms):
+                return 200, {'ok': False, 'error': '업무 방법을 찾지 못했습니다.'}
+            res = add_method(ms[i])
+            if res.get('ok'):
+                job.setdefault('methods_added', [])
+                if i not in job['methods_added']:
+                    job['methods_added'].append(i)
+                job_log(job, '업무 방법 문서에 추가: ' + ms[i][:60])
                 save_job(job)
             return 200, res
         if path == '/api/reply':           # 쿨메신저 답장 창 열기 (초안은 화면이 클립보드에 넣어 둠)
