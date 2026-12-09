@@ -259,6 +259,13 @@ textarea.draft:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accen
 .cl .w{flex:none;width:44px;font-weight:600;font-size:12px;padding-top:1px} .cl.me .w{color:var(--accent)} .cl.ai .w{color:var(--muted)}
 .cl .t{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word} .cl .m{flex:none;font-size:11px;color:var(--faint)}
 .ruleok{margin-left:6px;font-size:12px;color:var(--ok)}
+.gi{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13px} .gi + .gi{border-top:1px solid var(--line)}
+.gtag{flex:none;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+.gtag.ev{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.gt{flex:1;min-width:0;font-weight:500} .gt small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.gd{flex:none;color:var(--muted);font-size:12px} .ga{flex:none;display:flex;align-items:center;gap:6px}
+.gok{color:var(--ok);font-size:12px;font-weight:600} a.gh{text-decoration:none}
+.gerr{font-size:12px;color:var(--danger);padding:0 0 6px}
 /* 블라인드: 보낸 순간 결과를 위로 말아 올리고, 새 결과는 위에서 내려온다 */
 .res{display:flex;flex-direction:column;gap:10px;overflow:hidden}
 .res.rolling{max-height:0 !important;opacity:0;transform:translateY(-6px);transition:max-height .55s cubic-bezier(.4,0,.2,1),opacity .35s .15s,transform .55s}
@@ -502,6 +509,7 @@ const IC = {   // 작은 선 아이콘 (Feather 계열)
   chat:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   reply:'<path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
   down:'<path d="m6 9 6 6 6-6"/>',
+  cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
 };
 const ico = n => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
 const sect = (tone, icon, title, body, right='') => `<section class="ds ${tone}"><div class="ds-h">${ico(icon)}<span>${title}</span>${right?`<span class="ds-r">${right}</span>`:''}</div>${body}</section>`;
@@ -543,6 +551,14 @@ function bubbles(j){
   const chk = (r.needs_check||[]).filter(c => c.field !== '자동 검사');   // 자동 검사 기록은 [출처]로
   if (chk.length) res.push(sect('t-warn', 'chk', `확인해 주세요 <em>${chk.length}</em>`, kv(chk.map(c=>[esc(c.field), esc(c.note)]))));
   if ((r.manual||[]).length) res.push(sect('t-ink', 'todo', '직접 하실 일', `<ul class="ul">${r.manual.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`));
+  const gl = (r.google||[]).filter(x => x && typeof x === 'object');
+  if (gl.length) res.push(sect('t-ok', 'cal', '구글 태스크·캘린더', gl.map((x, i) => {
+    const ev = x.type === 'event' || x.time || x.remind_min, ad = (j.google_added||{})[i], er = (j.google_err||{})[i];
+    const when = [x.date ? x.date.slice(5).replace('-', '/') : '오늘', x.time, x.remind_min ? `${x.remind_min}분 전 알림` : ''].filter(Boolean).join(' · ');
+    const link = ad && /^https:\/\//.test(ad.link||'') ? `<a class="gh sm" href="${esc(ad.link)}" target="_blank" rel="noopener">열기</a>` : '';
+    return `<div class="gi"><span class="gtag ${ev?'ev':''}">${ev?'일정':'할 일'}</span><span class="gt">${esc(x.title||'')}${x.notes?`<small>${esc(x.notes)}</small>`:''}</span>
+      <span class="gd">${esc(when)}</span><span class="ga">${ad ? `<span class="gok">✓ 넣음</span>${link}` : `<button class="solid sm" data-gadd="${esc(j.id)}" data-idx="${i}">넣기</button>`}</span></div>
+      ${er && !ad ? `<div class="gerr">넣지 못했어요: ${esc(er)}</div>` : ''}`; }).join('')));
   const files = (r.outputs||[]).map(x=>attach(x.path, base(x.path)));
   if (!files.length && j.output_dir && r.summary) files.push(attach(j.output_dir, base(j.output_dir)+' (폴더)'));
   if (files.length || r.save_to) res.push(sect('t-acc', 'file', '만든 파일', files.join('') +
@@ -732,6 +748,8 @@ document.addEventListener('click', async e => {
   if (t.id==='sendBtn'){ send(); return; }
   if (d.openmsg){ parent.postMessage({openMsg: d.openmsg}, '*'); return; }
   if (d.open || d.reveal){ await post('/api/open', {path: d.open || d.reveal, reveal: !!d.reveal}); return; }
+  if (d.gadd){ t.disabled = true; t.textContent = '넣는 중…'; const r = await post('/api/google', {id: d.gadd, idx: +d.idx});
+    toast(r.ok ? `구글 ${r.kind||''}에 넣었습니다` : (r.error || '넣지 못했습니다')); lastSig=''; load(); return; }
   if (d.rule){ t.disabled = true; const r = await post('/api/rule', {id: d.rule, idx: +d.idx}); if (r.ok) toast(r.already ? '이미 문서에 있는 규칙입니다' : `「서식별 작성 규칙」 ${r.where} 항목에 넣었습니다`); lastSig=''; load(); return; }
   if (d.ans){ t.disabled = true; const r = await post('/api/answer', {id: d.ans, text: d.text}); if (r.ok) toast('답을 반영해 이어서 준비합니다'); editing=false; lastSig=''; load(); return; }
   if (d.start){ const r = await post('/api/start', {id: d.start}); toast(r.ok ? '준비를 시작합니다' : '다른 작업 중입니다. 잠시 뒤 다시'); lastSig=''; load(); return; }

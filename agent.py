@@ -548,6 +548,7 @@ SCOPE_WEB = """이 PC: 새 파일은 output_dir 에 만든다. 드라이브의 �
 외부 도구: 앱에서처럼 웹(WebFetch·WebSearch), Claude in Chrome, 구글 드라이브·문서·시트·캘린더·Gmail·Notion 연결 도구를 쓸 수 있다
 (이름만 보이는 도구는 ToolSearch 로 불러 쓴다). 크롬은 먼저 list_connected_browsers → select_browser 로 고른다: {CHROME_PICK}
 - 읽기·조회·검색은 자유롭게 한다.
+- 구글 태스크·캘린더에 할 일·일정을 넣는 일은 크롬이나 캘린더 도구로 하지 말고 report 의 google 목록에 적는다(대시보드가 바로 넣는다).
 - 밖에 무언가를 쓰거나 바꾸는 일(구글 시트·문서 입력, 드라이브에 파일 만들기·고치기, 캘린더 등록, 웹 양식 제출·저장 버튼,
   드라이브 업무 폴더로 복사)은 선생님 확인을 받은 뒤에만 한다: 무엇을 어디에(링크·시트 이름·칸) 넣을지 그대로 보여 주는
   question 으로 멈춘다(선택지 예: "입력해 주세요", "직접 할게요"). 선생님이 승인하는 답이 오면 그때 승인한 내용만 한다.
@@ -638,6 +639,7 @@ report 의 "neis" 에 필요한 조회를 적고 status="question" 으로 멈춘
  "neis": [...]  (NEIS 조회가 필요할 때만),
  "filled": [{"field": "칸 이름", "value": "채운 내용(길면 앞부분)"}]  (양식을 채웠을 때),
  "new_rules": ["서식명: 새로 확정된 작성 규칙"]  (있을 때만),
+ "google": [{"type": "task" | "event", "title": "제목", "date": "YYYY-MM-DD", "time": "HH:MM"(event, 없으면 종일), "remind_min": 숫자(event, 몇 분 전 알림), "notes": "메모"}]  (선생님이 구글 태스크·캘린더에 넣어 달라고 할 때만. 직접 넣는 도구는 없고 대시보드가 넣는다. 시각·알림이 필요하면 event, 날짜만이면 task),
  "chat_reply": "선생님 지시에 대한 짧은 답: 무엇을 어떻게 바꿨는지 1~3문장"  (선생님 지시를 받아 이어서 할 때만),
  "question": {"text": "...", "options": ["...", "..."]}  (status=question 일 때만)}
 """
@@ -903,6 +905,7 @@ report 의 "neis" 에 필요한 조회를 적고 status="question" 으로 멈춘
  "neis": [...]  (NEIS 조회가 필요할 때만),
  "filled": [{"field": "칸 이름", "value": "채운 내용(길면 앞부분)"}]  (양식을 채웠을 때),
  "new_rules": ["서식명: 새로 확정된 작성 규칙"]  (있을 때만),
+ "google": [{"type": "task" | "event", "title": "제목", "date": "YYYY-MM-DD", "time": "HH:MM"(event, 없으면 종일), "remind_min": 숫자(event, 몇 분 전 알림), "notes": "메모"}]  (선생님이 구글 태스크·캘린더에 넣어 달라고 할 때만. 직접 넣는 도구는 없고 대시보드가 넣는다. 시각·알림이 필요하면 event, 날짜만이면 task),
  "chat_reply": "선생님 지시에 대한 짧은 답: 무엇을 어떻게 바꿨는지 1~3문장"  (선생님 지시를 받아 이어서 할 때만),
  "question": {"text": "...", "options": ["...", "..."]}  (status=question 일 때만)}
 """
@@ -1302,7 +1305,8 @@ def stage_work(job: dict):
     prev_provider = job.get('session_provider') or ('claude' if job.get('session') else None)
     can_resume = bool(job.get('session') and prev_provider == provider)
     if ans and job.get('session') and ans.get('instruct') and can_resume:
-        prompt = (f"선생님 추가 지시: {ans['text']}\n"
+        prompt = (f"선생님 추가 지시: {ans['text']}\n(오늘은 {dt.date.today().isoformat()})\n"
+                  + GOOG_HINT +
                   "이미 만든 결과물(output_dir 안 파일·답장 초안)을 이 지시에 맞게 고친다. 같은 규칙(hwpx 스킬, 치환 우선, 검사)을 지킨다. "
                   "지시가 질문이면 결과물은 그대로 두고 답만 한다. "
                   f"끝나면 report_path({report_path}) 를 다시 쓰고(이전 내용 + 바뀐 점), chat_reply 에 무엇을 바꿨는지 적는다.")
@@ -1325,6 +1329,7 @@ def stage_work(job: dict):
         prompt = (f"[이전 작업 이어받기 — 다른 모델({prev_provider} → {provider})에서 전환됨]\n"
                   f"{json.dumps(ctx, ensure_ascii=False, indent=1)}\n\n"
                   f"{kind_lbl}: {ans['text']}\n"
+                  + GOOG_HINT +
                   "이미 만든 결과물(output_dir 안 파일·답장 초안)을 이 내용에 맞게 고치거나 이어서 마친다. "
                   "지시가 질문이면 결과물은 그대로 두고 답만 한다. "
                   f"끝나면 report_path({report_path}) 를 다시 쓰고(이전 내용 + 바뀐 점), chat_reply 에 무엇을 바꿨는지 적는다.")
@@ -1410,6 +1415,11 @@ def stage_work(job: dict):
         return
     job['tries'] = 0
     job['report'] = rep
+    job.pop('google_added', None)
+    job.pop('google_err', None)
+    if ans and rep.get('google'):      # 선생님이 시킨 일이면 바로 넣고, 자동 처리에서 나온 건 화면의 [넣기]를 기다린다
+        for gi in range(len(rep['google'])):
+            google_add(job, gi)
     if rep.get('neis'):
         job['neis_req'] = rep['neis']
         what = ', '.join(str(r.get('what', ''))[:40] for r in rep['neis'][:4])
@@ -1600,6 +1610,47 @@ def instruct(jid: str, text: str, model: str = '') -> dict:
             save_job(j2)
         _chat_reply(jid)
     return {'ok': True}
+
+
+GOOG_HINT = '구글 태스크·캘린더에 넣어 달라는 지시면 파일은 건드리지 말고 report 의 google 목록([{type: task|event, title, date: YYYY-MM-DD, time: HH:MM, remind_min: 숫자, notes}])에 적는다 — 대시보드가 넣는다. 시각 알림이 필요하면 event. '
+
+
+def google_add(job: dict, i: int) -> dict:
+    """report.google 의 i번째를 구글 태스크(날짜만)나 캘린더 일정(시각·알림)으로 넣는다. 넣은 결과는 job 에 남긴다."""
+    import gtasks
+    items = (job.get('report') or {}).get('google') or []
+    if not 0 <= i < len(items) or not isinstance(items[i], dict):
+        return {'ok': False, 'error': '항목을 찾지 못했습니다'}
+    done = job.setdefault('google_added', {})
+    if str(i) in done:
+        return {'ok': True, **done[str(i)]}
+    it = items[i]
+    title = str(it.get('title') or '').strip()
+    date = str(it.get('date') or '').strip()[:10] or dt.date.today().isoformat()
+    tm = str(it.get('time') or '').strip()[:5]
+    rm = it.get('remind_min')
+    sig = '|'.join([str(it.get('type') or ''), title, date, tm])
+    hist = job.setdefault('google_hist', {})        # 다음 지시 때 보고서에 같은 항목이 또 실려 와도 두 번 넣지 않는다
+    if sig in hist:
+        done[str(i)] = hist[sig]
+        return {'ok': True, **hist[sig]}
+    try:
+        if it.get('type') == 'event' or tm or rm:
+            r = gtasks.create_event(title, date, start=tm, notes=str(it.get('notes') or ''),
+                                    remind=str(int(rm)) if str(rm or '').isdigit() else 'default')
+            kind = '캘린더'
+        else:
+            r = gtasks.create_task(title, str(it.get('notes') or ''), date)
+            kind = '태스크'
+    except Exception as e:  # noqa: BLE001
+        msg = str(e) or e.__class__.__name__
+        job.setdefault('google_err', {})[str(i)] = msg[:200]
+        job_log(job, f'구글 넣기 실패({title}): {msg}', 'warn')
+        return {'ok': False, 'error': msg}
+    done[str(i)] = hist[sig] = {'link': r.get('link', ''), 'kind': kind, 't': now()}
+    (job.get('google_err') or {}).pop(str(i), None)
+    job_log(job, f'구글 {kind}에 넣음: {title} ({date}{" " + tm if tm else ""})')
+    return {'ok': True, **done[str(i)]}
 
 
 STAGES = {'classified': stage_download, 'downloaded': stage_match, 'matched': stage_work, 'neis': stage_neis}   # 상태 → 다음 단계
@@ -1959,7 +2010,8 @@ def job_view(j: dict) -> dict:
                         'why': m.get('why', ''), 'confidence': m.get('confidence')}
                     for n, m in (j.get('matches') or {}).items()},
         'report': {k: rep.get(k) for k in ('status', 'summary', 'outputs', 'needs_check', 'manual', 'reply_draft', 'checks',
-                                           'filled', 'save_to', 'new_rules')},
+                                           'filled', 'save_to', 'new_rules', 'google')},
+        'google_added': j.get('google_added') or {}, 'google_err': j.get('google_err') or {},
         'rules_added': j.get('rules_added') or [], 'chat': (j.get('chat') or [])[-30:], 'model_default': _work_model(j),
         'hold': j.get('hold', ''), 'neis': j.get('neis'), 'cost': j.get('cost'), 'updated': j.get('updated', ''), 'log': (j.get('log') or [])[-12:],
     }
@@ -2139,6 +2191,10 @@ def api_post(path: str, b: dict):
             save_job(job)
             r = background('다시 준비', _advance_one, jid)
             return 200, {'ok': bool(r), 'queued': r == 'queued'}
+        if path == '/api/google':          # AI가 제안한 할 일·일정을 구글 태스크·캘린더에 넣기
+            res = google_add(job, int(b.get('idx', -1)))
+            save_job(job)
+            return 200, res
         if path == '/api/rule':            # 새 규칙을 「서식별 작성 규칙」에 넣기
             rules = (job.get('report') or {}).get('new_rules') or []
             i = int(b.get('idx', -1))
