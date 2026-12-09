@@ -602,6 +602,33 @@ def start_task_sync(interval=30):
     threading.Thread(target=run, daemon=True).start()
 
 
+def start_plan_loop(interval=300):
+    """대시보드를 켜 두지 않아도 오늘의 비서를 주기적으로 맞춰 둔다 (평일 근무 시간 앞뒤만).
+    planner.view() 가 날짜가 바뀌었거나 할 일·일정이 바뀌었을 때만 AI 로 다시 짠다 (30분에 한 번까지)."""
+    import time
+    import datetime as _dt
+
+    def run():
+        err = ''
+        time.sleep(20)
+        while True:
+            try:
+                import planner
+                planner.GOOGLE = google_items
+                now = _dt.datetime.now()
+                w = planner.gather()['fixed']['work']
+                m = now.hour * 60 + now.minute
+                if now.weekday() < 5 and w[0] - 60 <= m <= w[1]:
+                    planner.view()
+                err = ''
+            except Exception as e:  # noqa: BLE001
+                if str(e) != err:
+                    err = str(e)
+                    print('plan loop:', err[:200])
+            time.sleep(interval)
+    threading.Thread(target=run, daemon=True).start()
+
+
 def start_watcher(interval=15):
     """새 쪽지가 오면 바로 요약한다.
     원본 DB 파일의 크기·수정 시각만 가볍게 보다가, 바뀌었을 때만 최근 받은/보낸 시각을 확인해
@@ -677,6 +704,7 @@ def main():
         print(e)
     start_watcher()
     start_task_sync()
+    start_plan_loop()
     try:                      # 자동 업무(추가 기능): 새 쪽지가 오면 에이전트 실행. 설정에서 꺼 두면 감시만 쉰다
         import agent
         agent.start_watcher()
