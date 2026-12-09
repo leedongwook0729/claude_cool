@@ -201,6 +201,9 @@ dialog.ask[open]{display:block}
 .nt-c{background:color-mix(in srgb,#ffcc00 13%,var(--panel));transition:background .25s;border-radius:12px;padding:8px 12px;margin-bottom:6px}
 .nt-c.in{background:color-mix(in srgb,var(--accent) 14%,var(--panel))}
 .nt-c .btn:disabled{opacity:1;cursor:default;filter:none}
+.nt-c.done{background:var(--fill-2)}
+.nt-c.done .t{color:var(--muted);text-decoration:line-through}
+.nt-c .m .late{color:var(--danger,#ff3b30)}
 .nt-c .t{font-size:14px;line-height:1.5}
 .nt-c .m{font-size:12px;color:var(--muted);margin:2px 0 6px}
 .nt-c .acts{display:flex;gap:6px}
@@ -1138,11 +1141,15 @@ function ntDraw(){
   const chip = (k, v, label) => `<button type="button" class="pchip${ntSel[k] === v ? ' on' : ''}" data-nk="${k}" data-nv="${v}">${label}</button>`;
   const slotOf = t => (t.match(/^\[(조회|종례)\]\s*/) || [])[1] || '';
   const body = t => t.replace(/^\[(조회|종례)\]\s*/, '');
-  const row = x => { const sl = '', late = !x.done && x.due && x.due < today;   // 조회·종례 구분은 없앴다 (예전 머리말은 숨김)
-    return `<div class="nt-i${x.done ? ' done' : ''}"><input type="checkbox" data-ntdone="${esc(x.id)}" ${x.done ? 'checked' : ''} title="${x.done ? '완료 취소' : '전달했어요'}">
-      <span class="t">${sl ? `<span class="nt-slot">${sl}</span>` : ''}${esc(body(x.title))}${x.notes ? `<div class="nt-sub">${esc(x.notes)}</div>` : ''}</span>
-      <span class="d${late ? ' late' : ''}">${x.due ? (x.due === today ? '오늘' : fmtDay(x.due)) : ''}</span>
-      <button class="x" data-ntdel="${esc(x.id)}" title="삭제">✕</button></div>`; };
+  const norm = t => t.replace(/[^0-9A-Za-z가-힣]/g, '');
+  const row = x => {   // 쪽지 제안과 같은 카드 모양 (파란 배경). 쪽지에서 넣은 것이면 보낸 사람·날짜도
+    const src = (NT.candidates || []).find(c => c.added && norm(c.text) === norm(body(x.title)));
+    const late = !x.done && x.due && x.due < today;
+    const meta = [src && esc(src.from), src && esc(src.date.slice(5).replace('-', '/')), src && src.label && esc(src.label),
+                  x.due ? `<span class="${late ? 'late' : ''}">전할 날 ${x.due === today ? '오늘' : fmtDay(x.due)}</span>` : '날짜 없음'].filter(Boolean).join(' · ');
+    return `<div class="nt-c in${x.done ? ' done' : ''}"><div class="t">${esc(body(x.title))}</div>${x.notes ? `<div class="nt-sub">${esc(x.notes)}</div>` : ''}
+      <div class="m">${meta}</div>
+      <div class="acts"><button class="${x.done ? 'ghost' : 'btn'}" style="padding:5px 14px" data-ntdone="${esc(x.id)}" data-isdone="${x.done ? 1 : ''}">${x.done ? '되돌리기' : '전달했어요'}</button><button class="ghost" data-ntdel="${esc(x.id)}">삭제</button></div></div>`; };
   let html = '';
   if (!NT) html = '<div class="nt-e">불러오는 중…</div>';
   else if (NT.error) html = `<div class="nt-e">${esc(NT.error)}</div>`;
@@ -1175,7 +1182,7 @@ $('#notice-dlg').addEventListener('click', async e => {
   if (v.ntsync) { t.disabled = true; return ntLoad(true); }
   if (v.ntadd) { const inp = $('#nt-in'), txt = inp.value.trim(); if (!txt) return inp.focus(); t.disabled = true;
     const r = await ntPost({op: 'add', text: txt, due: ntDue()}); if (r.ok) $('#nt-in').value = ''; return; }
-  if (v.ntdone !== undefined) return ntPost({op: t.checked ? 'done' : 'undone', id: v.ntdone});
+  if (v.ntdone !== undefined) { t.disabled = true; return ntPost({op: v.isdone ? 'undone' : 'done', id: v.ntdone}); }
   if (v.ntdel) { if (!(await askConfirm('이 안내를 지울까요?', {sub: '구글 태스크 학급 안내 목록에서도 지워집니다.', ok: '지우기'}))) return; return ntPost({op: 'delete', id: v.ntdel}); }
   if (v.nttake) { const c = (NT.candidates || []).find(x => x.job === v.nttake); t.disabled = true;
     return ntPost({op: 'take', job: v.nttake, text: c ? c.text : '', due: c && c.due ? c.due : ntDue()}); }
