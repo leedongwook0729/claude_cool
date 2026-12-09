@@ -568,6 +568,7 @@ function attach(path, label){
     <span class="att-a"><button data-open="${esc(path)}">열기</button><button data-reveal="${esc(path)}">폴더</button></span></div>`;
 }
 const IC = {   // 작은 선 아이콘 (Feather 계열)
+  brief:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h4"/>',
   sum:'<path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/>',
   ask:'<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
   chk:'<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
@@ -611,6 +612,11 @@ function bubbles(j){
       <span class="sp"></span>${sum ? '' : srcBtn}<button class="gh sm" data-openmsg="${esc(rid)}">원문</button></div>`);
   // 2) 결과: 한눈에 → 질문 → 확인 → 직접 할 일 → 만든 파일 → 답장 초안 → 새 규칙
   const res = [];
+  // 업무 요약: 무슨 일을 받았고 무엇을 해야 하는지 (AI 보고서 > 분류 때 정리 > 쪽지 요약·할 일 이름)
+  const bf = {...(j.brief||{}), ...Object.fromEntries(Object.entries(r.brief||{}).filter(([,v])=>v))};
+  const got = bf.got || j.msg.summary || '';
+  const todo = bf.todo || (j.kind !== 'info' ? j.label + (j.due ? ` · ${+j.due.slice(5,7)}/${+j.due.slice(8,10)}까지` : '') : '따로 할 일 없음');
+  if (got || todo) res.push(sect('t-ink', 'brief', '업무 요약', kv([['받은 일', esc(got || '-')], ['해야 할 일', esc(todo || '-')]])));
   if (sum) res.push(sect('t-acc', 'sum', '한눈에', `<p class="lead">${esc(sum)}</p>`, srcBtn));
   if (g==='ask'){
     const q = j.question || {};
