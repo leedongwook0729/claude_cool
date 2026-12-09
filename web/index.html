@@ -1130,7 +1130,7 @@ async function ntLoad(fresh){
   const b = $('#t-notice-n'); if (b) { b.hidden = !n; b.textContent = n; }
   if ($('#notice-dlg').open) ntDraw();
 }
-function ntDue(){ const x = new Date(); if (ntSel.due === 'tomorrow') x.setDate(x.getDate() + 1); return ntSel.due === 'none' ? '' : isoDay(x); }
+function ntDue(){ return ''; }   // 직접 쓰는 안내는 날짜 없이 (쪽지 제안은 AI가 찾은 날짜)
 async function ntPost(body){
   const r = await fetch('/api/notices', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
     .then(r => r.json()).catch(() => ({ok: false, error: '연결 실패'}));
@@ -1167,7 +1167,6 @@ function ntDraw(){
   d.innerHTML = `<div class="dlg-h"><div style="flex:1"><h2>학급 안내</h2></div><button class="x" data-ntclose="1" aria-label="닫기">✕</button></div>
     <div class="dlg-b"><div class="nt-add">
       <div class="row"><input class="nt-in" id="nt-in" maxlength="300" autocomplete="off" placeholder="전할 내용 (예: 내일 체육복 지참)"><button class="btn" data-ntadd="1">추가</button></div>
-      <div class="row"><span class="pl">전할 날</span><span style="flex:1"></span><div class="pchips" style="margin:0">${chip('due', 'today', '오늘')}${chip('due', 'tomorrow', '내일')}${chip('due', 'none', '날짜 없음')}</div></div>
     </div>${html}</div>`;
 }
 async function openNotices(){
