@@ -21,6 +21,7 @@ DAYS = '월화수목금토일'
 GOOGLE = None          # server.py 가 넣어 준다: google_items(d_from, d_to) -> dict
 STATUS = {'state': 'idle', 'error': ''}
 _LOCK = threading.Lock()
+_LOCK2 = threading.Lock()   # plan.json 쓰기
 AUTO_GAP = 30 * 60     # 내용이 바뀌어도 AI 로 다시 짜는 건 30분에 한 번까지
 
 PLAN_SYSTEM = (
@@ -31,9 +32,15 @@ PLAN_SYSTEM = (
     '마감이 오늘·내일이거나 이미 지난 일, 수업과 관련된 준비(그 수업 바로 앞 빈 시간)를 먼저 둔다. '
     '10분 남짓한 쉬는 시간에는 회신·사진 보내기·확인 같은 짧은 일만 넣는다. 오늘 안에 못 하는 일은 later 에 id 로 넣는다. '
     '수업·점심 시간에는 일을 넣지 않지만, 수업 중에 해야 하는 일(예: 그 교시에 학생 지도·사진 촬영)은 그 수업 시간에 넣고 at_class 를 true 로 한다. '
-    '응답은 JSON 하나만: {"brief": "선생님께 드리는 두 문장 이내 요약(존댓말, 가장 급한 일과 이유)", '
+    '점심(식사) 시간은 fixed 에 없다. answers 에 점심 답이 있으면 그 시간에 id "meal", title "점심 식사" 로 plan 에 넣는다(건너뛴다고 했으면 넣지 않는다). '
+    '답이 없으면 ask 에 {"id": "lunch", "q": "오늘 점심은 언제 드실 건가요?", "options": [lunch_windows 와 빈 시간을 보고 고른 시각 범위 2~3개, "오늘은 건너뛸게요"]} 를 넣고, '
+    '답을 받을 때까지 lunch_windows 의 첫 시간대에는 일을 넣지 않는다. '
+    '그 밖에도 배치를 정하는 데 꼭 필요한 것(이미 했는지, 무엇을 먼저 할지, 얼마나 걸리는지 등)이 있으면 ask 에 넣는다(점심 포함 최대 3개, 선택지는 짧게). '
+    'answers 에 이미 있는 질문은 다시 묻지 않고 그 답을 따른다. done 에 있는 일은 이미 끝낸 것이다. '
+    'brief 에는 지금 할 일 이름을 제목처럼 반복하지 말고 자연스러운 문장으로 쓴다. '
+    '응답은 JSON 하나만: {"brief": "선생님께 드리는 두 문장 이내 말(존댓말, 가장 급한 일과 이유)", '
     '"plan": [{"start": "HH:MM", "end": "HH:MM", "id": "할 일 id", "title": "짧은 할 일 이름(20자 이내)", "tip": "한 줄 팁이나 이유", "at_class": false}], '
-    '"later": ["id", ...]}'
+    '"later": ["id", ...], "ask": [{"id": "짧은 영문 id", "q": "질문", "options": ["선택지", ...]}]}'
 )
 
 
@@ -80,6 +87,7 @@ def fixed_day(date: dt.date, s: dict | None = None) -> dict:
             continue
         if '점심' in label:
             lunches = [ra, rb]
+            out['lunches'] = list(dict.fromkeys([ra, rb]))
             continue
         p = re.sub(r'\D', '', label)
         cls = str(mine.get(p) or '').strip()
@@ -191,13 +199,18 @@ def gather(date: dt.date | None = None) -> dict:
                 continue
             todo.append({'id': 'g:' + t['id'], 'title': t['title'][:80], 'due': t['due'], 'src': 'gtask',
                          'detail': (t.get('notes') or '')[:160]})
+    day = _load()
+    gone = set(day.get('done') or []) if day.get('date') == today else set()
+    todo = [t for t in todo if t['id'] not in gone]
     todo.sort(key=lambda x: (x['src'] != 'agent', x['due'] or '9999'))
-    return {'date': today, 'weekday': DAYS[date.weekday()], 'fixed': fx, 'events': events, 'todo': todo[:30]}
+    return {'date': today, 'weekday': DAYS[date.weekday()], 'fixed': fx, 'events': events, 'todo': todo[:30],
+            'answers': day.get('answers') or {} if day.get('date') == today else {},
+            'done_titles': day.get('done_titles') or [] if day.get('date') == today else []}
 
 
 def _busy(g: dict) -> list:
     fx = g['fixed']
-    busy = list(fx['classes']) + ([fx['lunch']] if fx['lunch'] else [])
+    busy = list(fx['classes'])
     busy += [{'start': e['start'], 'end': e['end'], 'kind': 'event', 'title': e['title']} for e in g['events'] if 'start' in e]
     return busy
 
@@ -218,6 +231,11 @@ def rule_plan(g: dict, now_min: int) -> dict:
             plan.append({'start': _fmt(a), 'end': _fmt(end), 'id': todo[i]['id'], 'title': todo[i]['title'][:24], 'tip': ''})
             i += 1
             a = end
+    ln = g['fixed'].get('lunch')
+    if ln:
+        plan = [p for p in plan if not (_rng(f"{p['start']}-{p['end']}")[0] < ln['end'] and ln['start'] < _rng(f"{p['start']}-{p['end']}")[1])]
+        plan.append({'start': _fmt(ln['start']), 'end': _fmt(ln['end']), 'id': 'meal', 'title': '점심 식사', 'tip': ''})
+        plan.sort(key=lambda p: p['start'])
     return {'brief': '', 'plan': plan, 'later': [t['id'] for t in todo[i:]], 'by': 'rule'}
 
 
@@ -226,6 +244,9 @@ def _context(g: dict, now_min: int) -> dict:
     fixed = [{'start': _fmt(b['start']), 'end': _fmt(b['end']), 'what': b['title']} for b in sorted(_busy(g), key=lambda x: x['start'])]
     return {'now': _fmt(now_min), 'today': f"{g['date']} ({g['weekday']})", 'work_hours': f'{_fmt(fx["work"][0])}-{_fmt(fx["work"][1])}',
             'school_periods': [f"{p['p']}교시 {_fmt(p['start'])}-{_fmt(p['end'])}" for p in fx['periods'] if p['p']],
+            'lunch_windows': [f"{_fmt(a)}-{_fmt(b)}" for a, b in g['fixed'].get('lunches') or []],
+            'answers': [{'q': v.get('q', ''), 'a': v.get('a', '')} for v in (g.get('answers') or {}).values()],
+            'done': g.get('done_titles') or [],
             'fixed': fixed, 'all_day_events': [e['title'] for e in g['events'] if 'start' not in e],
             'free': [f'{_fmt(a)}-{_fmt(b)}' for a, b in _free(fx['work'], _busy(g), now_min)],
             'todo': [{k: t[k] for k in ('id', 'title', 'due', 'src', 'detail') if t.get(k)} for t in g['todo']]}
@@ -269,16 +290,24 @@ def make(force=False) -> None:
             if not m:
                 raise RuntimeError('추천 응답에서 JSON 을 찾지 못했습니다')
             res = json.loads(m.group(0))
-        ids = {t['id'] for t in g['todo']}
+        ids = {t['id'] for t in g['todo']} | {'meal'}
         plan = []
         for p in res.get('plan') or []:
             if not (isinstance(p, dict) and _rng(f"{p.get('start')}-{p.get('end')}")):
                 continue
             plan.append({'start': p['start'], 'end': p['end'], 'id': p.get('id') if p.get('id') in ids else '',
                          'title': str(p.get('title') or '')[:40], 'tip': str(p.get('tip') or '')[:120], 'at_class': bool(p.get('at_class'))})
-        _save({'date': g['date'], 'sig': _sig(g), 'made': time.time(), 'made_at': _fmt(now_min), 'by': 'ai',
-               'brief': str(res.get('brief') or '')[:300], 'plan': plan,
-               'later': [x for x in res.get('later') or [] if x in ids]})
+        with _LOCK2:
+            prev = _load()
+            keep = {k: prev.get(k) for k in ('answers', 'done', 'done_titles') if prev.get('date') == g['date'] and prev.get(k)}
+            asked = set((keep.get('answers') or {}).keys())
+            ask = [{'id': str(q.get('id') or f'q{i}')[:30], 'q': str(q.get('q') or '')[:120],
+                    'options': [str(o)[:40] for o in (q.get('options') or [])][:5]}
+                   for i, q in enumerate(res.get('ask') or []) if isinstance(q, dict) and q.get('q')]
+            _save({**keep, 'date': g['date'], 'sig': _sig(g), 'made': time.time(), 'made_at': _fmt(now_min), 'by': 'ai',
+                   'brief': str(res.get('brief') or '')[:300], 'plan': plan,
+                   'later': [x for x in res.get('later') or [] if x in ids],
+                   'ask': [q for q in ask if q['id'] not in asked][:3]})
         STATUS.update(state='idle')
     except PermissionError as e:
         STATUS.update(state='error', error=str(e))
@@ -286,6 +315,53 @@ def make(force=False) -> None:
         STATUS.update(state='error', error=str(e)[:200])
     finally:
         _LOCK.release()
+
+
+def _day() -> dict:
+    d = _load()
+    return d if d.get('date') == dt.date.today().isoformat() else {'date': dt.date.today().isoformat()}
+
+
+def mark_done(pid: str, title: str = '', start_at: str = '') -> dict:
+    """추천 카드의 [완료]: 원래 자리(할일 탭·구글 태스크·자동 업무)에도 완료로 표시하고 오늘 목록에서 뺀다."""
+    note = ''
+    if pid.startswith('t:'):
+        import tasksync
+        tasksync.touch(pid[2:])
+        coolmsg.set_done(pid[2:], True)
+        note = '할일 탭'
+    elif pid.startswith('g:'):
+        import gtasks
+        gtasks.set_task_done(pid[2:], True)
+        note = '구글 태스크'
+    elif pid.startswith('a:') and pid.count(':') == 1:
+        import agent
+        agent.api_post('/api/status', {'id': pid[2:], 'status': 'done'})
+        note = '자동 업무'
+    with _LOCK2:
+        d = _day()
+        if pid:
+            d['done'] = sorted(set((d.get('done') or []) + [pid]))
+        else:   # id 없는 카드(점심 등): 그 카드만 지운다
+            for p in d.get('plan') or []:
+                if p.get('start') == start_at and p.get('title') == title:
+                    p['_done'] = True
+        if title:
+            d['done_titles'] = ((d.get('done_titles') or []) + [title])[-30:]
+        _save(d)
+    return {'ok': True, 'where': note}
+
+
+def answer(qid: str, a: str) -> dict:
+    """'!' 질문에 답하면 그날 기억해 두고 바로 다시 짠다."""
+    with _LOCK2:
+        d = _day()
+        q = next((x for x in d.get('ask') or [] if x.get('id') == qid), None)
+        d.setdefault('answers', {})[qid] = {'q': (q or {}).get('q', qid), 'a': a[:200]}
+        d['ask'] = [x for x in d.get('ask') or [] if x.get('id') != qid]
+        _save(d)
+    start(force=True)
+    return {'ok': True}
 
 
 def start(force=False):
@@ -305,14 +381,16 @@ def view(auto=True) -> dict:
     if auto and STATUS['state'] != 'running' and g['todo'] and (
             not fresh or (stale and time.time() - saved.get('made', 0) > AUTO_GAP)):
         start()
-    plan = saved if fresh else {**rule_plan(g, now_min), 'made_at': ''}
+    plan = saved if fresh and saved.get('plan') is not None else {**rule_plan(g, now_min), 'made_at': ''}
+    gone = set(saved.get('done') or []) if fresh else set()
     fx = g['fixed']
     blocks = [{'start': _fmt(b['start']), 'end': _fmt(b['end']), 'kind': b['kind'], 'title': b['title']}
               for b in sorted(_busy(g), key=lambda x: x['start'])]
     return {'date': g['date'], 'weekday': g['weekday'], 'now': _fmt(now_min),
             'work': [_fmt(fx['work'][0]), _fmt(fx['work'][1])], 'has_timetable': bool(fx['periods']),
             'blocks': blocks, 'all_day': [e['title'] for e in g['events'] if 'start' not in e],
-            'plan': plan.get('plan') or [], 'brief': plan.get('brief', ''), 'by': plan.get('by', 'rule'),
+            'plan': [p for p in plan.get('plan') or [] if not (p.get('id') and p['id'] in gone) and not p.get('_done')],
+            'ask': (saved.get('ask') or []) if fresh else [], 'brief': plan.get('brief', ''), 'by': plan.get('by', 'rule'),
             'made_at': plan.get('made_at', ''), 'stale': stale,
             'todo': {t['id']: {k: t.get(k, '') for k in ('title', 'due', 'src', 'job', 'key')} for t in g['todo']},
             'later': plan.get('later') or [], 'status': dict(STATUS)}

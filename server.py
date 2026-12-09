@@ -248,6 +248,19 @@ class Handler(BaseHTTPRequestHandler):
             planner.GOOGLE = google_items
             planner.start(force=True)
             return self._ok({'ok': True})
+        if u.path in ('/api/plan/done', '/api/plan/answer'):   # 추천 카드 완료 / '!' 질문에 답
+            import planner
+            planner.GOOGLE = google_items
+            b = self._json()
+            try:
+                if u.path.endswith('/done'):
+                    res = planner.mark_done(str(b.get('id') or ''), str(b.get('title') or '')[:80], str(b.get('start') or ''))
+                    GCACHE.clear()
+                else:
+                    res = planner.answer(str(b.get('id') or ''), str(b.get('a') or '').strip())
+                return self._ok(res)
+            except Exception as e:  # noqa: BLE001
+                return self._ok({'ok': False, 'error': f'{type(e).__name__}: {e}'})
         if u.path in ('/api/bulk', '/api/event_create', '/api/done', '/api/kind', '/api/settings'):
             GCACHE.clear()     # 등록·완료가 바뀌면 다음 할일 탭에서 구글 항목을 새로 가져온다
         if u.path == '/api/open_file':   # 첨부파일 열기 / 폴더에서 보기 (그 쪽지의 첨부로 찾은 파일만)

@@ -144,6 +144,27 @@ html.embed-msg .sec{display:none}
 .up-i.cur{background:var(--accent-soft)} .up-i.cur b{color:var(--accent)}
 .up-i.cls{border-left-color:var(--ok)}
 .up-e{font-size:12.5px;color:var(--faint);padding:10px 2px}
+.up-i{position:relative;padding-right:38px}
+.up-ok{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:var(--muted);box-shadow:0 0 0 1.5px var(--faint) inset;transition:background .15s,color .15s,box-shadow .15s}
+.up-ok svg{width:13px;height:13px}
+.up-ok:hover{background:var(--ok);color:#fff;box-shadow:none}
+.up-i.bye{opacity:0;transform:scale(.96);transition:opacity .25s,transform .25s}
+/* 비서가 묻고 싶을 때: 게임 NPC 처럼 머리 위 '!' */
+.sec-h .t{position:relative}
+.npc{position:absolute;top:-9px;right:-9px;width:17px;height:17px;border-radius:50%;background:#ffcc00;color:#4a3000;font-weight:800;font-size:11.5px;line-height:17px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.25);animation:npc 1.4s ease-in-out infinite;cursor:pointer;padding:0}
+@keyframes npc{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.sec-h .t.ask{cursor:pointer}
+.npc-pop{position:absolute;left:0;bottom:calc(100% + 10px);width:330px;background:var(--panel);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.18),0 0 0 1px var(--line);padding:12px 14px;z-index:25;display:none}
+.npc-pop.on{display:block}
+.npc-pop .q{font-size:13.5px;font-weight:600;line-height:1.4;margin-bottom:9px}
+.npc-pop .q small{display:block;font-weight:400;font-size:11.5px;color:var(--muted);margin-bottom:3px}
+.npc-pop .opts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.npc-pop .opts button{font-size:12.5px;padding:5px 11px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+.npc-pop .opts button:hover{background:var(--accent);color:#fff}
+.npc-pop form{display:flex;gap:6px}
+.npc-pop input{flex:1;min-width:0;border:0;border-radius:8px;padding:6px 9px;background:var(--fill);font:inherit;font-size:12.5px;outline:none;color:var(--text)}
+.npc-pop input:focus{box-shadow:0 0 0 2px var(--accent) inset}
+.sec{overflow:visible}
 .pop-bg{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.32)}
 .pop-bg.on{display:flex}
 .pop-bg .thread{flex:none;width:min(1100px,100%);height:min(90vh,1000px);background:var(--panel);border-radius:14px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25)}
@@ -824,7 +845,7 @@ const offscreen = () => document.hidden || !!(window.frameElement && !window.fra
 load(); setInterval(() => { if (!offscreen()) load(); }, 5000);
 
 // ── 오늘의 비서: 수업 시간표·일과표·일정·할 일을 모아 오늘 빈 시간에 할 일을 배치 (서버 /api/plan) ──
-let P = null, pSig = '';
+let P = null, pSig = '', npcOpen = false;
 const toMin = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 async function loadPlan(){
   if (EMBED === 'msg') return;
@@ -832,31 +853,54 @@ async function loadPlan(){
 }
 function drawPlan(){
   const el = $('#sec'); if (!el || !P) return;
-  const sig = JSON.stringify([P.plan, P.blocks, P.brief, P.status, P.stale, P.now, P.all_day]);
+  if (npcOpen && document.activeElement?.id === 'npcIn' && $('#npcIn').value) return;   // 답을 쓰는 중에는 다시 그리지 않는다
+  const sig = JSON.stringify([P.plan, P.blocks, P.brief, P.status, P.stale, P.now, P.all_day, P.ask, npcOpen]);
   if (sig === pSig) return; pSig = sig;
   const w0 = toMin(P.work[0]), w1 = toMin(P.work[1]), span = Math.max(60, w1 - w0), now = toMin(P.now);
   const state = (a, b) => toMin(b) <= now ? 'past' : toMin(a) <= now ? 'cur' : '';
   const cur = P.plan.find(p => state(p.start, p.end) === 'cur'), next = P.plan.find(p => toMin(p.start) > now);
-  const say = cur ? `<span class="now">지금 · ${esc(cur.title)}</span> ${esc(cur.end)}까지. ${esc(P.brief || cur.tip || '')}`
-    : next ? `다음은 <span class="now">${esc(next.start)} ${esc(next.title)}</span>. ${esc(P.brief || '')}`
-    : esc(P.brief || (P.plan.length ? '오늘 배치한 일은 다 지났어요.' : Object.keys(P.todo).length ? '오늘은 더 넣을 빈 시간이 없어요.' : '오늘 챙길 일이 없어요.'));
+  const say = esc(P.brief || (cur ? cur.tip : '') || (next ? `${next.start}에 ${next.title} 하시면 돼요.` : '')
+    || (P.plan.length ? '오늘 배치한 일은 다 지났어요.' : Object.keys(P.todo).length ? '오늘은 더 넣을 빈 시간이 없어요.' : '오늘 챙길 일이 없어요.'));
+  const q = (P.ask || [])[0];
   const running = P.status?.state === 'running';
   const st = running ? '<span class="sec-st run">AI가 일정 짜는 중…</span>'
     : P.status?.state === 'error' ? `<span class="sec-st new" title="${esc(P.status.error)}">AI 추천 실패 · 기본 배치</span>`
-    : P.stale ? '<span class="sec-st new">새 일이 생겼어요</span>'
-    : P.by === 'ai' && P.made_at ? `<span class="sec-st">${esc(P.made_at)}에 짬</span>` : '<span class="sec-st">마감 순 기본 배치</span>';
+    : P.stale ? '<span class="sec-st new">새 일이 생겼어요</span>' : '';
   const md = P.date.slice(5).replace('-', '/').replace(/^0/, '').replace('/0', '/');
-  el.innerHTML = `<div class="sec-h"><span class="t" title="오늘 할 일 추천"><svg class="baby" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17" r="11" fill="#ffe1c4" stroke="#e8b48c" stroke-width="1.2"/><path d="M14.5 6.4c.4-1.9 2.6-2.4 3.4-1 .6 1-.4 2-1.3 1.6" fill="none" stroke="#c98a5e" stroke-width="1.4" stroke-linecap="round"/><circle cx="12" cy="17" r="1.3" fill="#4a3426"/><circle cx="20" cy="17" r="1.3" fill="#4a3426"/><circle cx="9.6" cy="20.4" r="1.8" fill="#ffb3b3" opacity=".7"/><circle cx="22.4" cy="20.4" r="1.8" fill="#ffb3b3" opacity=".7"/><path d="M13.6 21.4q2.4 2 4.8 0" fill="none" stroke="#4a3426" stroke-width="1.3" stroke-linecap="round"/></svg></span>` +
+  el.innerHTML = `<div class="sec-h"><span class="t ${q ? 'ask' : ''}" ${q ? 'data-npc="1"' : ''} title="${q ? '물어볼 게 있어요' : '오늘 할 일 추천'}"><svg class="baby" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17" r="11" fill="#ffe1c4" stroke="#e8b48c" stroke-width="1.2"/><path d="M14.5 6.4c.4-1.9 2.6-2.4 3.4-1 .6 1-.4 2-1.3 1.6" fill="none" stroke="#c98a5e" stroke-width="1.4" stroke-linecap="round"/><circle cx="12" cy="17" r="1.3" fill="#4a3426"/><circle cx="20" cy="17" r="1.3" fill="#4a3426"/><circle cx="9.6" cy="20.4" r="1.8" fill="#ffb3b3" opacity=".7"/><circle cx="22.4" cy="20.4" r="1.8" fill="#ffb3b3" opacity=".7"/><path d="M13.6 21.4q2.4 2 4.8 0" fill="none" stroke="#4a3426" stroke-width="1.3" stroke-linecap="round"/></svg>` +
+    (q ? `<button class="npc" data-npc="1" aria-label="물어볼 게 있어요">!</button>
+      <div class="npc-pop ${npcOpen ? 'on' : ''}" id="npcPop"><div class="q">${P.ask.length > 1 ? `<small>물어볼 게 ${P.ask.length}개 있어요</small>` : ''}${esc(q.q)}</div>
+      <div class="opts">${(q.options || []).map(o => `<button data-ans="${esc(o)}">${esc(o)}</button>`).join('')}</div>
+      <form id="npcForm"><input id="npcIn" placeholder="직접 답하기" autocomplete="off"><button class="solid" style="padding:4px 12px;font-size:12px">보내기</button></form></div>` : '') + `</span>` +
     `<span class="d">${md} (${esc(P.weekday)})</span><div class="sec-say">${say}</div>${st}` +
     `<button class="gh" id="planRedo" ${running ? 'disabled' : ''} title="지금 상황으로 AI가 다시 짭니다">재구성</button></div>` +
     (P.all_day.length ? `<div class="sec-chips">${P.all_day.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : '') +
     `<div class="sec-b">` +
     `<div class="up">${!P.has_timetable ? '<div class="up-e">설정 → 시간표에서 수업 시간표와 일과표를 넣어 주세요</div>'
       : P.plan.filter(p => state(p.start, p.end) !== 'past').map(p => { const t = P.todo[p.id] || {};
-        return `<div class="up-i ${state(p.start, p.end)} ${p.at_class ? 'cls' : ''}" ${t.job ? `data-job="${esc(t.job)}"` : ''}><i>${esc(p.start)}–${esc(p.end)}${p.at_class ? ' · 수업 중' : ''}</i><b>${esc(p.title)}</b>${p.tip ? `<span>${esc(p.tip)}</span>` : ''}</div>`; }).join('') || '<div class="up-e">남은 추천이 없어요</div>'}</div></div>`;
+        return `<div class="up-i ${state(p.start, p.end)} ${p.at_class ? 'cls' : ''}" ${t.job ? `data-job="${esc(t.job)}"` : ''}><i>${esc(p.start)}–${esc(p.end)}${p.at_class ? ' · 수업 중' : ''}</i><b>${esc(p.title)}</b>${p.tip ? `<span>${esc(p.tip)}</span>` : ''}` +
+          `<button class="up-ok" data-done="${esc(p.id || '')}" data-title="${esc(p.title)}" data-start="${esc(p.start)}" title="완료"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>`; }).join('') || '<div class="up-e">남은 추천이 없어요</div>'}</div></div>`;
   $('#planRedo').onclick = async () => { await fetch('/api/plan', {method: 'POST'}); pSig = ''; P.status = {state: 'running'}; drawPlan(); setTimeout(loadPlan, 1500); };
 }
-$('#sec')?.addEventListener('click', e => {
+async function planAnswer(a){
+  const q = (P.ask || [])[0]; if (!q || !a) return;
+  npcOpen = false; P.ask = P.ask.slice(1); P.status = {state: 'running'}; pSig = ''; drawPlan();
+  await fetch('/api/plan/answer', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: q.id, a})});
+  toast('알려 주셔서 고마워요. 다시 짜 볼게요'); setTimeout(loadPlan, 1500);
+}
+$('#sec')?.addEventListener('submit', e => { if (e.target.id === 'npcForm') { e.preventDefault(); planAnswer($('#npcIn').value.trim()); } });
+$('#sec')?.addEventListener('click', async e => {
+  const ok = e.target.closest('[data-done]');
+  if (ok) {
+    e.stopPropagation(); const card = ok.closest('.up-i'); card.classList.add('bye');
+    const r = await fetch('/api/plan/done', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id: ok.dataset.done, title: ok.dataset.title, start: ok.dataset.start})}).then(r => r.json()).catch(() => ({ok: false}));
+    toast(r.ok ? (r.where ? `완료했어요 · ${r.where}에도 표시했어요` : '완료했어요') : (r.error || '완료 표시를 못 했어요'));
+    pSig = ''; loadPlan(); return;
+  }
+  const ans = e.target.closest('[data-ans]'); if (ans) { planAnswer(ans.dataset.ans); return; }
+  if (e.target.closest('#npcPop')) return;
+  if (e.target.closest('[data-npc]')) { npcOpen = !npcOpen; pSig = ''; drawPlan(); if (npcOpen) $('#npcIn')?.focus(); return; }
   const b = e.target.closest('.up-i[data-job]'); if (!b) return;
   open = true; sel = b.dataset.job; localStorage.setItem('sel', sel); editing = false; lastSig = ''; render();
 });
