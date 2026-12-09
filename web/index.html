@@ -1138,7 +1138,7 @@ function ntDraw(){
   const chip = (k, v, label) => `<button type="button" class="pchip${ntSel[k] === v ? ' on' : ''}" data-nk="${k}" data-nv="${v}">${label}</button>`;
   const slotOf = t => (t.match(/^\[(조회|종례)\]\s*/) || [])[1] || '';
   const body = t => t.replace(/^\[(조회|종례)\]\s*/, '');
-  const row = x => { const sl = slotOf(x.title), late = !x.done && x.due && x.due < today;
+  const row = x => { const sl = '', late = !x.done && x.due && x.due < today;   // 조회·종례 구분은 없앴다 (예전 머리말은 숨김)
     return `<div class="nt-i${x.done ? ' done' : ''}"><input type="checkbox" data-ntdone="${esc(x.id)}" ${x.done ? 'checked' : ''} title="${x.done ? '완료 취소' : '전달했어요'}">
       <span class="t">${sl ? `<span class="nt-slot">${sl}</span>` : ''}${esc(body(x.title))}${x.notes ? `<div class="nt-sub">${esc(x.notes)}</div>` : ''}</span>
       <span class="d${late ? ' late' : ''}">${x.due ? (x.due === today ? '오늘' : fmtDay(x.due)) : ''}</span>
@@ -1149,14 +1149,10 @@ function ntDraw(){
   else if (NT.state !== 'ready') html = '<div class="nt-e">구글 태스크에 로그인하면 쓸 수 있습니다 (설정 → 구글 계정)</div>';
   else {
     const it = NT.items || [], open = it.filter(x => !x.done), done = it.filter(x => x.done);
-    const now = open.filter(x => x.due && x.due <= today), later = open.filter(x => x.due > today), nodate = open.filter(x => !x.due);
-    const cs = NT.candidates || [];
-    html += `<div class="nt-h">오늘 전할 것 ${now.length}</div>` + (now.map(row).join('') || '<div class="nt-e">없음</div>');
-    if (later.length) html += `<div class="nt-h">다음에 전할 것 ${later.length}</div>` + later.map(row).join('');
-    if (nodate.length) html += `<div class="nt-h">날짜 없음 ${nodate.length}</div>` + nodate.map(row).join('');
+    const cs = (NT.candidates || []).filter(c => !c.added);   // 넣은 제안은 위 '안내 사항'에 들어가 있다
+    html += `<div class="nt-h">안내 사항 ${open.length}</div>` + (open.map(row).join('') || '<div class="nt-e">없음</div>');
     if (done.length) html += `<div class="nt-h"><button class="ghost" style="padding:2px 10px;font-size:12px" data-ntdoneopen="1">전달함 ${done.length} ${ntDoneOpen ? '접기' : '보기'}</button></div>` + (ntDoneOpen ? done.map(row).join('') : '');
-    const nIn = cs.filter(c => c.added).length;
-    if (cs.length) html += `<div class="nt-h nt-ch">쪽지에서 찾은 제안 ${cs.length} <span>노란색은 아직 구글 태스크에 없어요 · [넣기]를 누르면 파란색으로 바뀝니다${nIn ? ` · 넣음 ${nIn}` : ''}</span></div>` + cs.map(c => `<div class="nt-c${c.added ? ' in' : ''}"><div class="t">${esc(c.text)}</div>
+    if (cs.length) html += `<div class="nt-h nt-ch">쪽지에서 찾은 제안 ${cs.length} <span>아직 구글 태스크에 없어요 · [넣기]를 누르면 위 안내 사항으로 올라갑니다</span></div>` + cs.map(c => `<div class="nt-c${c.added ? ' in' : ''}"><div class="t">${esc(c.text)}</div>
       <div class="m">${esc(c.from)} · ${esc(c.date.slice(5).replace('-', '/'))}${c.label ? ' · ' + esc(c.label) : ''}${c.due ? ' · 전할 날 ' + fmtDay(c.due) : ''}</div>
       <div class="acts">${c.added ? '<button class="btn" style="padding:5px 14px" disabled>넣음 ✓</button>' : `<button class="btn" style="padding:5px 14px" data-nttake="${esc(c.job)}">넣기</button><button class="ghost" data-ntskip="${esc(c.job)}">넘기기</button>`}</div></div>`).join('');
   }
