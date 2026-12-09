@@ -67,7 +67,7 @@ def candidates() -> list[dict]:
         today = _today()
         out, seen = [], set()
         for j in sorted(agent.list_jobs(), key=lambda x: x['id'], reverse=True):   # 새 쪽지 먼저 (재발송은 새 것만)
-            if not j.get('notice') or j.get('notice_state') or j['id'][:8] < cut:
+            if not j.get('notice') or j.get('notice_state') == 'skipped' or j['id'][:8] < cut:
                 continue
             if j.get('notice_due') and j['notice_due'] < today:   # 전할 날이 지난 안내
                 continue
@@ -76,7 +76,8 @@ def candidates() -> list[dict]:
                 continue
             seen.add(key)
             out.append({'job': j['id'], 'text': j['notice'], 'from': j['msg'].get('from', ''),
-                        'date': (j['msg'].get('date') or '')[:10], 'due': j.get('notice_due') or '', 'label': j.get('label', '')})
+                        'date': (j['msg'].get('date') or '')[:10], 'due': j.get('notice_due') or '', 'label': j.get('label', ''),
+                        'added': j.get('notice_state') == 'added'})
         out.sort(key=lambda x: x['date'], reverse=True)
         return out[:20]
     except Exception:  # noqa: BLE001
@@ -107,6 +108,10 @@ def act(b: dict) -> dict:
     slot = str(b.get('slot') or '')
     try:
         if op in ('add', 'take'):
+            if op == 'take' and b.get('job'):
+                import agent
+                if (agent.load_job(str(b['job'])) or {}).get('notice_state') == 'added':
+                    return {'ok': True}   # 두 번 눌러도 한 번만
             r = gtasks.add_notice(_title(str(b.get('text') or ''), slot), due, str(b.get('notes') or ''))
             if op == 'take' and b.get('job'):
                 _mark_job(str(b['job']), 'added')
