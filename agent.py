@@ -463,9 +463,18 @@ def skill_dir(name: str) -> str | None:
     return os.path.dirname(max(hits, key=os.path.getmtime)) if hits else None
 
 
+DEFAULT_GUIDE = os.path.join(HERE, 'agent_guide.md')
+DEFAULT_DOCS = os.path.join(HERE, 'docs')   # 업무 문서(「업무 방법」「서식별 작성 규칙」) 기본 폴더. 개인 업무 내용이라 git 에 안 올린다
+
+
+def guide_file() -> str:
+    """업무 지침 파일 (설정 → 자동 업무 문서에서 고른다). 기본: 봇 폴더의 agent_guide.md"""
+    return _settings().get('guide_file') or DEFAULT_GUIDE
+
+
 def guide_text() -> str:
     """선생님 업무 지침 (Claude 프로젝트 지침을 옮겨 둔 파일). 개인 정보가 있어 git 에는 올리지 않는다."""
-    p = _settings().get('guide_file') or os.path.join(HERE, 'agent_guide.md')
+    p = guide_file()
     try:
         with open(p, encoding='utf-8') as f:
             return f.read().strip()
@@ -474,9 +483,23 @@ def guide_text() -> str:
 
 
 def project_docs_dir() -> str | None:
-    """프로젝트 문서(「서식별 작성 규칙」「일회성 업무·일정」·knowledge) 사본을 둔 폴더 (설정 project_docs_dir)."""
+    """업무 문서(「업무 방법」「서식별 작성 규칙」「일회성 업무·일정」·knowledge) 폴더 (설정 project_docs_dir).
+    고르지 않았으면 봇 폴더 안 docs (없으면 만든다). 골랐는데 그 폴더가 없으면(드라이브 미연결 등) None."""
     d = _settings().get('project_docs_dir') or ''
-    return d if d and os.path.isdir(d) else None
+    if d:
+        return d if os.path.isdir(d) else None
+    os.makedirs(DEFAULT_DOCS, exist_ok=True)
+    return DEFAULT_DOCS
+
+
+def docs_info() -> dict:
+    """설정 화면용: 지침 파일·업무 문서 폴더가 어디인지, 있는지."""
+    s = _settings()
+    g, d = guide_file(), s.get('project_docs_dir') or DEFAULT_DOCS
+    files = sorted(n for n in os.listdir(d) if n.lower().endswith(('.md', '.txt'))) if os.path.isdir(d) else []
+    return {'guide': g, 'guide_ok': os.path.isfile(g), 'guide_default': not s.get('guide_file'),
+            'docs': d, 'docs_ok': os.path.isdir(d) or not s.get('project_docs_dir'), 'docs_default': not s.get('project_docs_dir'),
+            'files': files}
 
 
 GUIDE_BLOCK = """
@@ -490,16 +513,20 @@ GUIDE_BLOCK = """
   지침·프로젝트 문서의 저장 위치 규칙('해당 기업·사업 폴더에도 저장', '진행 중 폴더에 바로 저장')은 자동 업무에는 적용하지 않는다(선생님 지정).
 - '칸별로 무엇을 채웠는지 요약' → report.filled. 빈칸·추정·검수에서 찾은 문제는 needs_check.
 - 파일명은 지침의 '양식명_대상' 규칙을 따른다(앞의 '_{NAME}' 규칙 대신).
-- 「서식별 작성 규칙」「일회성 업무·일정」·knowledge/ : {DOCS}
+- 자동 실행 규칙(쓰기 범위·원본 수정 금지·쪽지 전송 금지·개인정보)이 이 지침보다 우선한다.
+"""
+
+LEARN_BLOCK = """
+[업무 문서] 선생님이 쌓아 온 「업무 방법」「서식별 작성 규칙」 등: {DOCS}
 - [규칙 누적] → 이번에 새로 확정된 서식별 규칙은 report.new_rules 에 "서식명: 규칙" 으로 적는다(선생님이 버튼으로 「서식별 작성 규칙」에 넣는다. 서식명은 문서에 이미 있는 ### 항목 이름을 그대로 쓴다).
 - [업무 방법] 「업무 방법」 문서에 이번 일과 같은 종류의 업무가 있으면 그 절차를 그대로 따른다(다른 방식으로 바꾸지 않는다).
   할 수 없는 단계(NEIS 로그인, 쪽지 보내기 등)는 manual 에 순서대로 적고, 그 앞뒤 단계(파일 받기·이름 바꾸기·답장 초안)는 직접 한다.
   선생님 지시가 '이런 일은 이렇게 처리한다'는 방법을 알려 주는 것이면 report.new_methods 에 "업무명: 절차" 한 줄로 적는다.
   업무명은 다음에 비슷한 쪽지가 와도 알아볼 수 있게 일반적으로(예: '출장 근무상황부 회신'), 절차는 '→'로 이어 쓰고 파일명 규칙·메뉴 경로까지 넣는다.
   문서에 이미 있는 업무면 그 ### 업무명을 그대로 쓴다.
-- 자동 실행 규칙(쓰기 범위·원본 수정 금지·쪽지 전송 금지·개인정보)이 이 지침보다 우선한다.
+- 자동 실행 규칙(쓰기 범위·원본 수정 금지·쪽지 전송 금지·개인정보)이 이 문서들보다 우선한다.
 [말투] 답장 초안과 서술형 문장을 다 쓴 뒤 {HUMANIZER} 를 Read 로 읽고 AI 말투 패턴을 걷어낸다.
-공문 서류 칸은 지침의 개조식('~함', '~임') 규칙이 우선이다.
+공문 서류 칸은 개조식('~함', '~임')으로 쓴다.
 """
 
 
@@ -526,16 +553,19 @@ def _docs_inline(docs: str, limit: int = 40000) -> str:
             + '\n'.join(parts) + f'\n그 밖의 자료(knowledge 등)는 {docs} 에서 찾는다.')
 
 
-def guide_block() -> str:
+def _guide_block(hz: str | None) -> str:
+    """지침 파일이 있으면 지침 + 읽는 법, 그리고 업무 문서(업무 방법·서식 규칙)와 배우기 규칙은 늘 붙인다."""
     g = guide_text()
-    if not g:
-        return ''
     docs = project_docs_dir()
     docs_txt = (_docs_inline(docs) if docs else
-                '이 PC에 사본이 없다. 그 규칙을 몰라 중요한 부분을 추측해야 하면 needs_check 에 적는다.')
-    hz = skill_dir('humanizer')
-    return (GUIDE_BLOCK.replace('{GUIDE}', g).replace('{DOCS}', docs_txt)
-            .replace('{HUMANIZER}', os.path.join(hz, 'SKILL.md') if hz else '(humanizer 스킬 없음 — 이 단계는 건너뛴다)'))
+                '설정한 업무 문서 폴더를 찾지 못했다. 그 규칙을 몰라 중요한 부분을 추측해야 하면 needs_check 에 적는다.')
+    out = GUIDE_BLOCK.replace('{GUIDE}', g) if g else ''
+    return out + (LEARN_BLOCK.replace('{DOCS}', docs_txt)
+                  .replace('{HUMANIZER}', os.path.join(hz, 'SKILL.md') if hz else '(humanizer 스킬 없음 — 이 단계는 건너뛴다)'))
+
+
+def guide_block() -> str:
+    return _guide_block(skill_dir('humanizer'))
 
 
 # 앱처럼 쓰는 외부 도구 (설정 web_access=false 면 예전처럼 모두 끔)
@@ -921,15 +951,7 @@ report 의 "neis" 에 필요한 조회를 적고 status="question" 으로 멈춘
 
 
 def guide_block_neon() -> str:
-    g = guide_text()
-    if not g:
-        return ''
-    docs = project_docs_dir()
-    docs_txt = (_docs_inline(docs) if docs else
-                '이 PC에 사본이 없다. 그 규칙을 몰라 중요한 부분을 추측해야 하면 needs_check 에 적는다.')
-    hz = agy_skill_dir('humanizer')
-    return (GUIDE_BLOCK.replace('{GUIDE}', g).replace('{DOCS}', docs_txt)
-            .replace('{HUMANIZER}', os.path.join(hz, 'SKILL.md') if hz else '(humanizer 스킬 없음 — 이 단계는 건너뛴다)'))
+    return _guide_block(agy_skill_dir('humanizer'))
 
 
 def _extract_agy_tool(ev: dict) -> list[dict]:
@@ -1991,9 +2013,13 @@ RULE_SECTIONS = [  # (## 제목, 서식명·규칙에 이 말이 있으면 이 �
 ]
 
 
-def rules_doc() -> str | None:
+def rules_doc(create: bool = False) -> str | None:
     d = project_docs_dir()
     p = os.path.join(d, '서식별 작성 규칙.md') if d else ''
+    if p and not os.path.isfile(p) and create:
+        with open(p, 'w', encoding='utf-8', newline='') as f:
+            f.write('# 서식별 작성 규칙\n\n자동 업무가 양식을 채울 때 따르는 규칙. 「작성 규칙에 넣기」 버튼으로 쌓이고, 직접 고쳐도 된다.\n'
+                    + ''.join(f'\n## {sec}\n(아직 없음)\n' for sec in ['공통'] + [x for x, _ in RULE_SECTIONS]))
     return p if p and os.path.isfile(p) else None
 
 
@@ -2003,9 +2029,9 @@ def _norm(s: str) -> str:
 
 def add_rule(rule: str) -> dict:
     """'서식명: 규칙' 한 줄을 문서의 해당 서식 항목 끝에 날짜와 함께 붙인다. 항목이 없으면 맞는 ## 칸 끝에 새로 만든다."""
-    p = rules_doc()
+    p = rules_doc(create=True)
     if not p:
-        return {'ok': False, 'error': '「서식별 작성 규칙」 문서를 찾지 못했습니다 (설정 project_docs_dir 확인).'}
+        return {'ok': False, 'error': '업무 문서 폴더를 찾지 못했습니다 (설정 → 자동 업무 문서에서 확인).'}
     form, _, body = rule.partition(':')
     form, body = form.strip(), body.strip()
     if not body:
@@ -2083,7 +2109,7 @@ def add_method(text: str) -> dict:
     """'업무명: 절차' 한 줄을 「업무 방법」의 ### 업무명 아래에 날짜와 함께 붙인다 (없으면 끝에 새 항목)."""
     p = methods_doc(create=True)
     if not p:
-        return {'ok': False, 'error': '프로젝트 문서 폴더를 찾지 못했습니다 (설정 project_docs_dir 확인).'}
+        return {'ok': False, 'error': '업무 문서 폴더를 찾지 못했습니다 (설정 → 자동 업무 문서에서 확인).'}
     name, _, body = text.partition(':')
     name, body = name.strip(), body.strip()
     if not body:
@@ -2191,6 +2217,8 @@ def allowed_paths() -> set[str]:
 # ---------------------------------------------------------------- HTTP
 def api_get(path: str, q: dict):
     """자동 업무 조회 API. (상태코드, JSON) 을 돌려준다. 쿨메신저 대시보드(server.py)도 이걸 쓴다."""
+    if path == '/api/docs_info':     # 설정 화면: 지침 파일·업무 문서 폴더 위치
+        return 200, docs_info()
     if path == '/api/state':
         st = _read_json(STATE_FILE, {})
         jobs = list_jobs()
@@ -2255,6 +2283,26 @@ def api_post(path: str, b: dict):
                     s[k] = b[k]
             _write_json(os.path.join(HERE, 'agent_settings.json'), s)
             return 200, {'ok': True}
+        if path == '/api/docs_loc':        # 설정: 지침 파일·업무 문서 폴더 고르기 (auto=기본 위치로)
+            import localfiles
+            what = b.get('what')
+            key = {'guide': 'guide_file', 'docs': 'project_docs_dir'}.get(what)
+            if not key:
+                return 200, {'ok': False, 'error': '알 수 없는 항목'}
+            s = _settings()
+            if b.get('auto'):
+                s.pop(key, None)
+            else:
+                cur = docs_info()
+                if what == 'docs':
+                    v = localfiles.pick_folder(cur['docs'], '자동 업무 문서 폴더 고르기')
+                else:
+                    v = localfiles.pick_file(os.path.dirname(cur['guide']), '업무 지침 파일 고르기')
+                if not v:
+                    return 200, {'ok': True, 'cancel': True, **docs_info()}
+                s[key] = v
+            _write_json(os.path.join(HERE, 'agent_settings.json'), s)
+            return 200, {'ok': True, **docs_info()}
         if path == '/api/open':           # 결과 파일·폴더 열기 (작업과 관련된 경로만)
             p = os.path.abspath(str(b.get('path', '')))
             if os.path.normcase(p) not in allowed_paths() or not os.path.exists(p):

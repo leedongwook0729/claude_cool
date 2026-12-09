@@ -1667,6 +1667,8 @@ async function loadSettings(){
     sect('추가 기능', [
       row('자동 업무', '새 쪽지를 분류하고 양식 채우기·답장 초안을 미리 준비합니다', swHtml('agent_enabled', !!s.agent_enabled)),
     ], '필요한 분만 켜세요. hwpx 스킬과 구글 드라이브(데스크톱)가 필요하고, 쪽지마다 Claude 사용량이 듭니다. 자세한 내용은 bot 폴더의 AGENT.md에 있습니다. 보내기는 언제나 직접 누릅니다.') +
+    (s.agent_enabled ? sect('자동 업무 문서', ['<div id="agdocs"><div class="srow"><div class="sl"><small>확인 중…</small></div></div></div>'],
+      '자동 업무가 일할 때 읽는 지침과, 팝업의 [넣기] 버튼으로 쌓이는 「업무 방법」「서식별 작성 규칙」이 있는 곳입니다. 기본은 bot 폴더 안이고, 구글 드라이브 폴더를 고르면 다른 PC에서도 같이 씁니다.') : '') +
     sect('시스템', [
       row('PC 시작 시 자동 실행', '켜 두면 부팅 후 바로 이 주소로 열 수 있습니다', swHtml('autostart', p.autostart)),
       row('대시보드 주소', esc(p.url), `<button class="ghost" id="copy-url">복사</button>`),
@@ -1798,6 +1800,23 @@ async function loadSettings(){
     };
   };
   if (s.agent_enabled) api('/api/agy_status').then(drawAgy).catch(() => {});
+  // 자동 업무 문서: 지침 파일·업무 문서 폴더 위치 (기본은 bot 폴더 안)
+  const drawDocs = i => {
+    const el = $('#agdocs'); if (!el || !i || i.error) return;
+    const ctl = (what, isDef, label) => `${isDef ? '<span class="muted">기본</span>' : `<button class="ghost" data-docs="${what}" data-auto="1" title="bot 폴더 안으로 되돌립니다">기본</button>`}<button class="ghost" data-docs="${what}">${label}</button>`;
+    const where = (pth, ok, miss) => ok ? `<span title="${esc(pth)}">${esc(pth)}</span>` : `<span class="warn-t" title="${esc(pth)}">${miss}</span>`;
+    el.innerHTML =
+      row('업무 지침', where(i.guide, i.guide_ok, i.guide_default ? '없음 — 지침 없이 일합니다. 지침 파일이 있으면 [파일 고르기]로 지정하세요' : '파일을 찾지 못했습니다: ' + esc(i.guide)), ctl('guide', i.guide_default, '파일 고르기')).replace('<small>', '<small class="clip">') +
+      row('업무 방법·작성 규칙 폴더', where(i.docs, i.docs_ok, '폴더를 찾지 못했습니다: ' + esc(i.docs)) + (i.files.length ? ` · ${i.files.map(esc).join(', ')}` : ''), ctl('docs', i.docs_default, '폴더 고르기')).replace('<small>', '<small class="clip">');
+    el.querySelectorAll('[data-docs]').forEach(b => b.onclick = async () => {
+      b.textContent = b.dataset.auto ? '되돌리는 중…' : '창에서 고르세요…';
+      const r = await fetch('/api/agent/docs_loc', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({what: b.dataset.docs, auto: !!b.dataset.auto})}).then(r => r.json()).catch(() => ({error: '실패'}));
+      if (r.error) notify('바꾸지 못했습니다', r.error);
+      api('/api/agent/docs_info').then(drawDocs).catch(() => {});
+    });
+  };
+  if (s.agent_enabled) api('/api/agent/docs_info').then(drawDocs).catch(() => {});
   // 구글 캘린더 커넥터: 확인에 5~15초 걸려서 페이지당 한 번만 자동 확인하고 결과를 기억한다
   const CONNECT = '<a class="ghost" href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">연결하기</a>';
   const drawCal = c => {

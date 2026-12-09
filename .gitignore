@@ -37,3 +37,5 @@ agent_guide.md
 agy_skills/work-wiki-drive-v2/
 plan.json
 plan.json.tmp
+# 자동 업무 문서 기본 폴더 (업무 방법·서식 규칙 — 개인 업무 내용)
+docs/

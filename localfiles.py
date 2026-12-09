@@ -102,13 +102,24 @@ def open_path(p: str, reveal: bool = False):
         os.startfile(p)   # noqa: S606  (기본 프로그램으로 열기: 한글·엑셀 등)
 
 
-def pick_folder(initial: str = '') -> str:
-    """폴더 고르기 창(Windows 기본)을 띄우고 고른 경로를 돌려준다. 취소하면 ''."""
+def _pick(kind: str, initial: str, title: str) -> str:
+    """Windows 기본 고르기 창(폴더 또는 .md·.txt 파일). 취소하면 ''."""
     import subprocess
     import sys
+    fn = ('f.askdirectory(initialdir=sys.argv[1] or None,title=sys.argv[2])' if kind == 'dir' else
+          'f.askopenfilename(initialdir=sys.argv[1] or None,title=sys.argv[2],filetypes=[("문서","*.md *.txt"),("모든 파일","*.*")])')
     code = ('import tkinter as t,tkinter.filedialog as f,sys;r=t.Tk();r.withdraw();r.attributes("-topmost",1);'
-            'print(f.askdirectory(initialdir=sys.argv[1] or None,title="첨부파일 받는 폴더 고르기") or "")')
+            f'print({fn} or "")')
     exe = sys.executable.replace('pythonw.exe', 'python.exe')
-    p = subprocess.run([exe, '-I', '-c', code, initial or ''], capture_output=True, text=True, encoding='utf-8',
+    p = subprocess.run([exe, '-I', '-c', code, initial or '', title], capture_output=True, text=True, encoding='utf-8',
                        timeout=600, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     return os.path.normpath(p.stdout.strip()) if p.stdout.strip() else ''
+
+
+def pick_folder(initial: str = '', title: str = '첨부파일 받는 폴더 고르기') -> str:
+    """폴더 고르기 창을 띄우고 고른 경로를 돌려준다. 취소하면 ''."""
+    return _pick('dir', initial, title)
+
+
+def pick_file(initial: str = '', title: str = '파일 고르기') -> str:
+    return _pick('file', initial, title)

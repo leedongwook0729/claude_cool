@@ -61,8 +61,8 @@
 | `hwpx_model` | 한글(hwp·hwpx) 양식 작업 모델 | Gemini가 준비돼 있으면 `neon`, 아니면 `sonnet` |
 | `classify_model` / `pick_model` | 쪽지 분류 / 예전 자료 고르기 모델 | `sonnet` |
 | `neon_model_id` / `hydrogen_model_id` / `neon_effort` | Gemini 모델 이름·생각 깊이 (아래 참고) | |
-| `guide_file` | 선생님 업무 지침 파일 (Claude 프로젝트 지침 사본). 없으면 `agent_guide.md` | `agent_guide.md` |
-| `project_docs_dir` | 프로젝트 문서(「서식별 작성 규칙」 등) 사본 폴더 | 없음 |
+| `guide_file` | 선생님 업무 지침 파일 (Claude 프로젝트 지침 사본). 설정 탭 → 자동 업무 문서에서 고른다. 없으면 지침 없이 일한다 | bot 폴더의 `agent_guide.md` |
+| `project_docs_dir` | 업무 문서 폴더: 「업무 방법」「서식별 작성 규칙」 등. 팝업의 [넣기] 버튼으로 쌓이고, 지침 파일이 없어도 늘 읽는다. 설정 탭 → 자동 업무 문서에서 고른다 | bot 폴더의 `docs` (git 제외) |
 | `chrome_device` | NEIS 조회에 쓸 크롬 (크롬이 여러 개 연결돼 있을 때 deviceId) | 이 PC의 크롬 |
 | `web_access` | 작업 중 웹·크롬·구글(드라이브·문서·시트·캘린더·지메일)·노션 사용. 밖에 쓰는 일은 채팅으로 승인받은 뒤에만, 보내기·삭제·공유는 막힘 | `true` |
 | `rule_info` | 뻔한 안내(짧은 인사·확인, 공람·희망자 모집, 할 일 단서 없는 안내)는 AI 분류 없이 '안내'로 닫기. 학생·담임 관련 단서가 있으면 AI로 넘김 | `true` |
