@@ -515,6 +515,8 @@ function evidence(j){
   if (j.neis && (j.neis.values||[]).length) o.push(`<div class="ev-s"><div class="ev-h">NEIS에서 가져온 값</div>${kv(j.neis.values.map(v=>[esc(v.what), esc(v.value)]))}</div>`);
   if ((r.filled||[]).length) o.push(`<div class="ev-s"><div class="ev-h">칸별로 채운 내용</div>${kv(r.filled.map(x=>[esc(x.field), esc(x.value)]))}</div>`);
   const src = Object.values(j.matches||{}).filter((m,i,a)=>m.pick_path && a.findIndex(x=>x.pick_path===m.pick_path)===i);
+  const auto = (r.needs_check||[]).filter(c => c.field === '자동 검사');
+  if (auto.length) o.push(`<div class="ev-s"><div class="ev-h">자동 검사 기록</div>${auto.map(c=>`<p>${esc(c.note)}</p>`).join('')}</div>`);
   if (src.length) o.push(`<div class="ev-s"><div class="ev-h">참고한 예전 자료</div>${src.map(m=>attach(m.pick_path, m.pick)).join('')}</div>`);
   o.push(`<div class="ev-s"><div class="ev-h">받은 쪽지</div>${kv([['보낸 사람', esc(j.msg.from)], ['받은 때', esc(mdt(j.msg.date))]].concat((j.msg.files||[]).length ? [['첨부', esc(j.msg.files.join(', '))]] : []))}
     <button class="gh sm" data-openmsg="${esc(j.id.split('_recv').pop())}" style="margin-top:8px">쪽지 원문 보기</button></div>`);
@@ -538,7 +540,8 @@ function bubbles(j){
       <div class="acts">${(q.options||[]).map(x=>`<button class="gh" data-ans="${esc(j.id)}" data-text="${esc(x)}">${esc(x)}</button>`).join('')}
       <button class="gh dim" data-st="${esc(j.id)}" data-v="manual">직접 처리할게요</button></div>`));
   }
-  if ((r.needs_check||[]).length) res.push(sect('t-warn', 'chk', `확인해 주세요 <em>${r.needs_check.length}</em>`, kv(r.needs_check.map(c=>[esc(c.field), esc(c.note)]))));
+  const chk = (r.needs_check||[]).filter(c => c.field !== '자동 검사');   // 자동 검사 기록은 [출처]로
+  if (chk.length) res.push(sect('t-warn', 'chk', `확인해 주세요 <em>${chk.length}</em>`, kv(chk.map(c=>[esc(c.field), esc(c.note)]))));
   if ((r.manual||[]).length) res.push(sect('t-ink', 'todo', '직접 하실 일', `<ul class="ul">${r.manual.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`));
   const files = (r.outputs||[]).map(x=>attach(x.path, base(x.path)));
   if (!files.length && j.output_dir && r.summary) files.push(attach(j.output_dir, base(j.output_dir)+' (폴더)'));
