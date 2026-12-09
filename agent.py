@@ -691,6 +691,13 @@ def is_agy_model(model: str) -> bool:
     return model in AGY_MODELS
 
 
+def _agy_mode() -> list[str]:
+    """agy 실행 모드. '--mode auto' 는 개인 계정에서 막혀(경고 후 명령 실행을 모두 거절하는 모드로 떨어짐)
+    기본은 넘기지 않는다. 설정 agy_mode 로 바꿀 수 있다 (accept-edits | auto | plan)."""
+    m = _settings().get('agy_mode') or ''
+    return ['--mode', m] if m else []
+
+
 def agy_model_id(model: str) -> str:
     s = _settings()
     if model == 'hydrogen':
@@ -853,7 +860,7 @@ def _run_agy_simple(system: str, user_input: str, model: str = 'neon', timeout: 
         tmp_path = os.path.join(tmp_dir, 'prompt.txt')
         with open(tmp_path, 'w', encoding='utf-8') as f:
             f.write(full_prompt)
-        cmd += ['--mode', 'auto', '--add-dir', os.path.dirname(tmp_path),
+        cmd += [*_agy_mode(), '--add-dir', os.path.dirname(tmp_path),
                 '--print', f'"{tmp_path}" 파일을 읽고 그 안의 지시에 따라 요청된 JSON 결과만 출력하라.']
     else:
         cmd += ['--print', full_prompt]
@@ -1052,7 +1059,7 @@ def _run_agy_agent(prompt: str, cwd: str, add_dirs: list[str], model: str = 'neo
     else:
         cli_prompt = full_prompt
 
-    cmd = [exe, '--model', model_id, '--mode', 'auto', '--output-format', 'stream-json']
+    cmd = [exe, '--model', model_id, *_agy_mode(), '--output-format', 'stream-json']
     for d in dirs:
         cmd += ['--add-dir', d]
     effort = _settings().get('neon_effort') or ''
@@ -1115,7 +1122,13 @@ def _run_agy_agent(prompt: str, cwd: str, add_dirs: list[str], model: str = 'neo
             err_txt = ev.get('error') or ev.get('message') or ''
             if err_txt:
                 delta_parts.append(str(err_txt))
-    final_text = result_text.strip() or ''.join(delta_parts).strip() or (p.stdout or '').strip()
+    final_text = result_text.strip() or ''.join(delta_parts).strip()
+    if not final_text:   # 답이 없으면 stdout(JSON 이벤트) 대신 agy 가 stderr 에 남긴 이유를 보여 준다
+        note = ' '.join(ln for ln in (p.stderr or '').splitlines() if ln.strip() and not ln.startswith('warning:')).strip()
+        if 'permission' in note or 'denied' in note:
+            final_text = 'Neon 이 명령 실행 권한을 받지 못해 중간에 멈췄습니다. ' + note[:200]
+        else:
+            final_text = note[-300:] or 'Neon 이 아무 답도 남기지 않고 끝났습니다.'
     if p.returncode != 0 and not parsed_any:
         raise RuntimeError((p.stderr or p.stdout or 'agy CLI 오류').strip()[-300:])
     return {'result': final_text, 'session_id': session_id,
@@ -1440,6 +1453,9 @@ def stage_work(job: dict):
         job['tries'] = job.get('tries', 0) + 1
         job_log(job, f"작업 보고서가 없습니다: {r['result'][:150]}", 'warn')
         job['last_result'] = (r['result'] or '')[:2000]     # 보고서 없이 말로만 답했을 수 있다 → 대화창에 보여 줌
+        # 실패한 대화를 이어 가면 AI 가 앞의 실패(권한 거절 등)를 보고 시도도 안 하고 포기한다 → 다시 시도는 새 대화로
+        job['session'] = None
+        job.pop('session_provider', None)
         if job['tries'] >= 2:
             ask(job, '자동 준비가 두 번 실패했습니다. 다시 시도할까요?', ['다시 시도', '직접 처리할게요'],
                 context=r['result'][:300])

@@ -615,7 +615,7 @@ function bubbles(j){
   if (g==='ask'){
     const q = j.question || {};
     res.push(sect('t-warn hi', 'ask', 'AI가 묻습니다', `<p class="lead">${esc(q.text)}</p>${q.context?`<p class="sub">${esc(q.context)}</p>`:''}
-      <div class="acts">${(q.options||[]).map(x=>`<button class="gh" data-ans="${esc(j.id)}" data-text="${esc(x)}">${esc(x)}</button>`).join('')}
+      <div class="acts">${(q.options||[]).filter(x=>x!=='직접 처리할게요').map(x=>`<button class="gh" data-ans="${esc(j.id)}" data-text="${esc(x)}">${esc(x)}</button>`).join('')}
       <button class="gh dim" data-st="${esc(j.id)}" data-v="manual">직접 처리할게요</button></div>`));
   }
   const chk = (r.needs_check||[]).filter(c => c.field !== '자동 검사');   // 자동 검사 기록은 [출처]로
