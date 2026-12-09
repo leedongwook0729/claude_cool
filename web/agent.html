@@ -254,7 +254,7 @@ td.nowrap{white-space:nowrap} td.num{text-align:right;font-variant-numeric:tabul
 .saveto .k{color:var(--muted);flex:none} .saveto .v{flex:1;min-width:0;word-break:break-all}
 textarea.draft{display:block;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;font-size:14px;line-height:1.65;resize:none;outline:none;overflow:hidden;min-height:90px}
 textarea.draft:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);background:var(--panel)}
-.log2{background:transparent;box-shadow:none;padding:4px 6px}
+.log2{background:color-mix(in srgb,var(--accent) 6%,var(--panel));box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 16%,transparent)}
 .cl{display:flex;gap:10px;font-size:13px;line-height:1.5;padding:3px 0}
 .cl .w{flex:none;width:44px;font-weight:600;font-size:12px;padding-top:1px} .cl.me .w{color:var(--accent)} .cl.ai .w{color:var(--muted)}
 .cl .t{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word} .cl .m{flex:none;font-size:11px;color:var(--faint)}
@@ -549,7 +549,6 @@ function bubbles(j){
       <button class="gh dim" data-st="${esc(j.id)}" data-v="manual">직접 처리할게요</button></div>`));
   }
   const chk = (r.needs_check||[]).filter(c => c.field !== '자동 검사');   // 자동 검사 기록은 [출처]로
-  if (chk.length) res.push(sect('t-warn', 'chk', `확인해 주세요 <em>${chk.length}</em>`, kv(chk.map(c=>[esc(c.field), esc(c.note)]))));
   if ((r.manual||[]).length) res.push(sect('t-ink', 'todo', '직접 하실 일', `<ul class="ul">${r.manual.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`));
   const gl = (r.google||[]).filter(x => x && typeof x === 'object');
   if (gl.length) res.push(sect('t-ok', 'cal', '구글 태스크·캘린더', gl.map((x, i) => {
@@ -581,6 +580,8 @@ function bubbles(j){
     ? `<div class="cl me"><span class="w">나</span><span class="t">${esc(c.text)}</span><span class="m">${esc(mdt(c.t||''))}${c.model?' · '+(mLbl[c.model]||c.model):''}</span></div>`
     : `<div class="cl ai"><span class="w">${c.q?'AI 질문':'AI'}</span><span class="t">${esc(c.text)}</span></div>`);
   if (chat.length) o.push(sect('t-mute log2', 'chat', '지시 기록', chat.join('')));
+  // 4) 확인해 주세요 (맨 아래)
+  if (chk.length) o.push(sect('t-warn', 'chk', `확인해 주세요 <em>${chk.length}</em>`, kv(chk.map(c=>[esc(c.field), esc(c.note)]))));
   if (srcOpen === j.id) o.push(evidence(j));
   return `<div class="doc">${o.join('')}</div>`;
 }
