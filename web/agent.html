@@ -134,6 +134,17 @@ html.embed-msg .sec{display:none}
 .sec-h .gh{padding:4px 11px;font-size:12px}
 .ad-btn{background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn)}
 .ad-btn:hover,.ad-btn.on{background:var(--warn);color:#fff}
+#listPop{border:0;border-radius:16px;padding:0;width:min(440px,92vw);max-height:80vh;background:var(--panel,#fff);color:inherit;box-shadow:0 20px 60px rgba(0,0,0,.25);display:none;flex-direction:column}
+#listPop[open]{display:flex}
+#listPop::backdrop{background:rgba(0,0,0,.25)}
+.lp-h{display:flex;align-items:center;gap:8px;padding:14px 16px 8px;font-size:15px}
+.lp-h .muted{font-size:12.5px}
+.lp-x{margin-left:auto;border:0;background:var(--fill-2,#eee);width:26px;height:26px;border-radius:50%;cursor:pointer;color:inherit}
+.lp-b{overflow:auto;padding:2px 16px 12px;display:grid;gap:6px}
+.lp-i{display:flex;gap:10px;align-items:flex-start;background:color-mix(in srgb,var(--accent,#0071e3) 10%,transparent);border-radius:12px;padding:9px 12px;font-size:13.5px;line-height:1.5}
+.lp-i span{flex:1;word-break:break-word}
+.lp-i small{flex:none;color:var(--muted,#888);font-size:12px;margin-top:1px}
+.lp-f{display:flex;justify-content:flex-end;padding:0 16px 14px}
 .sec-chips{display:flex;gap:6px;padding:0 14px 6px;flex-wrap:wrap;justify-content:flex-end;animation:adIn .2s ease-out}
 .sec-chips span{font-size:11.5px;padding:2px 9px;border-radius:99px;background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn)}
 @keyframes adIn{from{opacity:0;transform:translateY(-4px)}}
@@ -900,6 +911,16 @@ load(); setInterval(() => { if (!offscreen()) load(); }, 5000);
 
 // ── 오늘의 비서: 수업 시간표·일과표·일정·할 일을 모아 오늘 빈 시간에 할 일을 배치 (서버 /api/plan) ──
 let P = null, pSig = '', npcOpen = false, adOpen = false, ntOpen = false;
+function listPop(title, items, act){   // 비서 줄의 [학급 안내]·[종일 일정]: 목록 팝업
+  let d = $('#listPop');
+  if (!d) { d = document.createElement('dialog'); d.id = 'listPop'; document.body.append(d);
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-lpclose]')) d.close(); }); }
+  d.innerHTML = `<div class="lp-h"><b>${esc(title)}</b><span class="muted">${items.length}</span><button class="lp-x" data-lpclose="1" aria-label="닫기">✕</button></div>
+    <div class="lp-b">${items.map(x => `<div class="lp-i"><span>${esc(x.t)}</span>${x.d ? `<small>${esc(x.d)}</small>` : ''}</div>`).join('') || '<div class="muted">없음</div>'}</div>
+    ${act ? `<div class="lp-f"><button class="solid" id="lpAct">${esc(act[0])}</button></div>` : ''}`;
+  if (act) d.querySelector('#lpAct').onclick = () => { d.close(); act[1](); };
+  d.showModal();
+}
 const toMin = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 async function loadPlan(){
   if (EMBED === 'msg') return;
@@ -931,8 +952,6 @@ function drawPlan(){
     (P.all_day.length ? `<button class="gh ad-btn ${adOpen ? 'on' : ''}" id="adBtn" title="오늘 종일 일정">종일 일정 ${P.all_day.length}</button>` : '') +
     `<button class="gh" id="planScan" ${P.scan?.state === 'running' ? 'disabled' : ''} title="'할 일 없음'으로 넘긴 최근 2주 쪽지를 AI가 다시 읽어 놓친 업무를 찾습니다">${P.scan?.state === 'running' ? '찾는 중…' : '업무 찾기'}</button>` +
     `<button class="gh" id="planRedo" ${running ? 'disabled' : ''} title="지금 상황으로 AI가 다시 짭니다">재구성</button></div>` +
-    (ntOpen && (P.notices||[]).length ? `<div class="sec-chips">${P.notices.map(n => `<span>${esc(n.title)}${n.due && n.due < new Date().toLocaleDateString('sv') ? ' (지난 안내)' : ''}</span>`).join('')}<button class="gh sm" id="ntManage">학급 안내 열기</button></div>` : '') +
-    (adOpen && P.all_day.length ? `<div class="sec-chips">${P.all_day.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : '') +
     `<div class="sec-b">` +
     `<div class="up">${!P.has_timetable ? '<div class="up-e">설정 → 시간표에서 수업 시간표와 일과표를 넣어 주세요</div>'
       : [...P.plan, ...P.blocks.filter(b => b.kind === 'class' || b.kind === 'event').map(b => ({...b, fixed: b.kind}))]
@@ -942,8 +961,10 @@ function drawPlan(){
         return `<div class="up-i ${state(p.start, p.end)} ${p.at_class ? 'cls' : ''}" ${t.job ? `data-job="${esc(t.job)}"` : ''}><i>${esc(p.start)}–${esc(p.end)}${p.at_class ? ' · 수업 중' : ''}</i><b>${esc(p.title)}</b>${p.tip ? `<span>${esc(p.tip)}</span>` : ''}` +
           `<button class="up-ok up-lt" data-later="${esc(p.id || '')}" data-title="${esc(p.title)}" data-start="${esc(p.start)}" data-end="${esc(p.end)}" title="미루기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h12"/><path d="M13 7l5 5-5 5"/></svg></button>` +
           `<button class="up-ok" data-done="${esc(p.id || '')}" data-title="${esc(p.title)}" data-start="${esc(p.start)}" title="완료"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div>`; }).join('') || '<div class="up-e">남은 추천이 없어요</div>'}</div></div>`;
-  if ($('#adBtn')) $('#adBtn').onclick = () => { adOpen = !adOpen; pSig = ''; drawPlan(); };
-  if ($('#ntBtn')) $('#ntBtn').onclick = () => { ntOpen = !ntOpen; pSig = ''; drawPlan(); };
+  if ($('#adBtn')) $('#adBtn').onclick = () => listPop('오늘 종일 일정', P.all_day.map(t => ({t})));
+  if ($('#ntBtn')) $('#ntBtn').onclick = () => listPop('학급 안내', P.notices.map(n => ({t: n.title,
+      d: n.due ? (n.due < new Date().toLocaleDateString('sv') ? '지난 안내' : `${+n.due.slice(5, 7)}/${+n.due.slice(8)}`) : ''})),
+    parent !== window ? ['학급 안내 열기', () => parent.postMessage({openNotices: true}, '*')] : null);
   if ($('#ntManage')) $('#ntManage').onclick = () => parent.postMessage({openNotices: true}, '*');
   $('#planScan').onclick = async () => {
     await fetch('/api/plan/scan', {method: 'POST'}); P.scan = {state: 'running'}; pSig = ''; drawPlan();
