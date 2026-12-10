@@ -41,6 +41,7 @@ PLAN_SYSTEM = (
     'answers 에 이미 있는 질문은 다시 묻지 않고 그 답을 따른다. done 에 있는 일은 이미 끝낸 것이다. '
     'class_notices 는 오늘 반 학생들에게 전할 학급 안내다. plan 에 넣지 않고, 있으면 brief 끝에 "학급 안내 2건"처럼 짧게만 언급한다. '
     'brief 에는 지금 할 일 이름을 제목처럼 반복하지 말고 자연스러운 문장으로 쓴다. '
+    'work_hours 가 원래 근무 시간보다 늦게 끝나면 선생님이 퇴근 후에도 하겠다고 답한 것이니 그 시각까지 free 에 넣어도 된다. '
     '응답은 JSON 하나만: {"brief": "선생님께 드리는 두 문장 이내 말(존댓말, 가장 급한 일과 이유)", '
     '"plan": [{"start": "HH:MM", "end": "HH:MM", "id": "할 일 id", "title": "짧은 할 일 이름(20자 이내)", "tip": "한 줄 팁이나 이유", "at_class": false}], '
     '"later": ["id", ...], "ask": [{"id": "짧은 영문 id", "q": "질문", "options": ["선택지", ...]}]}'
@@ -134,12 +135,50 @@ def _free(work, busy, start_from) -> list:
     return [f for f in out if f[1] - f[0] >= 10]
 
 
+OT_Q = 'overtime'
+OT_OPTIONS = ['30분 더', '1시간 더', '2시간 더', '오늘은 그만할게요']
+
+
+def _overtime_end(today: str) -> int:
+    d = _load()
+    return int(d.get('overtime_end') or 0) if d.get('date') == today else 0
+
+
+def _ot_minutes(a: str, now_min: int, work_end: int) -> int:
+    """연장 답 → 끝 시각(분). 그만이면 0. '1시간 더', '30분', '21시까지', '20:30' 등."""
+    a = a.strip()
+    if re.search(r'그만|안\s*해|안\s*할|아니|내일', a):
+        return 0
+    base = max(work_end, now_min)
+    m = re.search(r'(\d{1,2})\s*[:시]\s*(\d{1,2})?\s*분?\s*까지|^(\d{1,2}):(\d{2})$', a)
+    if m:
+        h, mm = (m[1], m[2]) if m[1] else (m[3], m[4])
+        h = int(h) + (12 if int(h) < 12 and int(h) * 60 < work_end - 360 else 0)
+        end = h * 60 + int(mm or 0)
+    else:
+        mins = sum(int(x) * 60 for x in re.findall(r'(\d+(?:\.\d+)?)\s*시간', a) if x.isdigit()) \
+            + sum(int(x) for x in re.findall(r'(\d+)\s*분', a))
+        if '반' in a and '시간' in a:
+            mins += 30
+        end = base + (mins or 60)
+    return min(max(end, base), 23 * 60 + 30)
+
+
+def _urgent_left(g: dict, ids) -> list:
+    """오늘 못 넣은 일 중 마감이 내일까지(지난 것 포함)인 것."""
+    tmr = (dt.date.fromisoformat(g['date']) + dt.timedelta(days=1)).isoformat()
+    return [t for t in g['todo'] if t['id'] in ids and t.get('due') and t['due'] <= tmr]
+
+
 def gather(date: dt.date | None = None) -> dict:
     """추천에 넣을 재료: 고정 시간, 오늘 일정, 할 일 후보."""
     date = date or dt.date.today()
     today = date.isoformat()
     s = coolmsg.load_settings()
     fx = fixed_day(date, s)
+    ot = _overtime_end(today)
+    if ot and ot > fx['work'][1]:   # 선생님이 '퇴근 후에도 할게요'라고 답한 날은 그 시각까지 늘린다
+        fx['work'] = (fx['work'][0], ot)
     events, todo, seen_msg = [], [], set()
     soon = (date + dt.timedelta(days=7)).isoformat()
 
@@ -332,6 +371,13 @@ def make(force=False) -> None:
             prev = _load()
             keep = {k: prev.get(k) for k in ('answers', 'done', 'done_titles', 'skip', 'postponed') if prev.get('date') == g['date'] and prev.get(k)}
             asked = set((keep.get('answers') or {}).keys())
+            if prev.get('date') == g['date'] and prev.get('overtime_end'):
+                keep['overtime_end'] = prev['overtime_end']
+            # 근무 시간 안에 못 넣은 급한 일이 있으면 퇴근 후에도 할지 묻는다 (그날 한 번만)
+            left = _urgent_left(g, set(res.get('later') or []) | ({t['id'] for t in g['todo']} if not plan else set()))
+            if left and OT_Q not in asked and not any(isinstance(q, dict) and q.get('id') == OT_Q for q in res.get('ask') or []):
+                res['ask'] = [{'id': OT_Q, 'q': f'근무 시간 안에 못 넣은 급한 일이 {len(left)}건 있어요. 퇴근 후에도 이어서 할까요?',
+                               'options': OT_OPTIONS}] + list(res.get('ask') or [])
             ask = [{'id': str(q.get('id') or f'q{i}')[:30], 'q': str(q.get('q') or '')[:120],
                     'options': [str(o)[:40] for o in (q.get('options') or [])][:5]}
                    for i, q in enumerate(res.get('ask') or []) if isinstance(q, dict) and q.get('q')]
@@ -408,6 +454,9 @@ def answer(qid: str, a: str) -> dict:
         d = _day()
         q = next((x for x in d.get('ask') or [] if x.get('id') == qid), None)
         d.setdefault('answers', {})[qid] = {'q': (q or {}).get('q', qid), 'a': a[:200]}
+        if qid == OT_Q:   # 퇴근 후 연장: 끝 시각을 정해 두면 gather() 가 근무 시간을 늘린다
+            work_end = fixed_day(dt.date.today())['work'][1]
+            d['overtime_end'] = _ot_minutes(a, _now_min(), work_end)
         d['ask'] = [x for x in d.get('ask') or [] if x.get('id') != qid]
         _save(d)
     start(force=True)
