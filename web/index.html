@@ -1738,6 +1738,7 @@ function drawSpecial(list){
           const t = v.replace(/\s+/g, '').replace('~', '-');
           if (t && !/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(t)) { notify('시각 형식을 확인해 주세요', '예: 08:50-10:00'); return drawSpecial(SETTINGS.special_days); }
           if (k.bell) { x.bell = x.bell.filter(r => r[0] !== k.bell); if (t) x.bell.push([k.bell, t]); x.bell.sort((a, b) => a[0] - b[0]); } else x.lunch = t;
+          x.bell_src = 0;   // 손으로 고친 시각은 새 타종표로 덮어쓰지 않는다
         } else if (k.day) {   // 손으로 고친 날은 감독표로 덮어쓰지 않는다. 다 비우면 다시 자동
           const o = {}; el.querySelectorAll(`[data-day="${k.day}"]`).forEach(c => { if (c.value.trim()) o[c.dataset.q] = c.value.trim(); });
           delete x.src[k.day]; if (Object.keys(o).length) x.days[k.day] = o; else delete x.days[k.day];
@@ -1804,7 +1805,7 @@ async function loadSettings(){
     (s.agent_enabled ? sect('시간표', [
       `<div class="ttbox"><h4>내 수업 시간표 <small>칸마다 반과 과목 (예: 3-12 국어)</small></h4><div id="tt-mine"></div></div>`,
       `<div class="ttbox"><h4>학교 일과표 <small>교시별 시각</small>${segHtml('bell_tab', [['mwf','월·수·금'],['tt','화·목']], BELL_TAB)}</h4><div id="tt-bell"></div></div>`,
-      `<div class="ttbox"><h4>특별 시간표 <small>시험 기간처럼 평소 시간표 대신 쓰는 날 · 배정은 받은 감독시간표(엑셀)에서 자동으로 채웁니다</small></h4><div id="tt-special"></div></div>`,
+      `<div class="ttbox"><h4>특별 시간표 <small>시험 기간은 받은 감독표·타종표로 자동으로 만들어집니다 · 단축수업 등은 직접 추가</small></h4><div id="tt-special"></div></div>`,
       row('다른 시각을 쓰는 반', '내 건물과 3·4교시·점심 시각이 다른 건물의 반 · 예: 1학년, 2-6', `<input class="sin" data-txt="bell_b" value="${esc(s.bell_b || '')}" placeholder="없음" maxlength="120">`),
       row('근무 시간', '비서가 일을 배치할 범위', `<input class="sin" data-txt="work_hours" value="${esc(s.work_hours || '')}" placeholder="08:30-16:30" maxlength="20">`),
     ], '자동 업무 화면 아래의 할 일 추천이 이 시간표의 빈 시간에 할 일을 배치합니다. 비운 칸은 그 교시가 없는 것으로 봅니다.') : '') +

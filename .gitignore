@@ -36,6 +36,7 @@ agent_guide.md
 # 개인 구글 드라이브 폴더 ID 가 든 위키 스킬 (선생님 PC 전용)
 agy_skills/work-wiki-drive-v2/
 plan.json
+special_state.json
 plan.json.tmp
 # 자동 업무 문서 기본 폴더 (업무 방법·서식 규칙 — 개인 업무 내용)
 docs/

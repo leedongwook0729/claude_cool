@@ -41,6 +41,7 @@ PLAN_SYSTEM = (
     'postponed 에 있는 일은 선생님이 미룬 것이니 not_before 시각 이후의 빈 시간에 다시 넣는다(오늘 안에 자리가 없으면 later). '
     'answers 에 이미 있는 질문은 다시 묻지 않고 그 답을 따른다. done 에 있는 일은 이미 끝낸 것이다. '
     'class_notices 는 오늘 반 학생들에게 전할 학급 안내다. plan 에 넣지 않고, 있으면 brief 끝에 "학급 안내 2건"처럼 짧게만 언급한다. '
+    'all_day_events 에 첨부를 받아 달라는 말이 있으면 brief 에서 가장 먼저 알린다. '
     'brief 에는 지금 할 일 이름을 제목처럼 반복하지 말고 자연스러운 문장으로 쓴다. '
     'work_hours 가 원래 근무 시간보다 늦게 끝나면 선생님이 퇴근 후에도 하겠다고 답한 것이니 그 시각까지 free 에 넣어도 된다. '
     '응답은 JSON 하나만: {"brief": "선생님께 드리는 두 문장 이내 말(존댓말, 가장 급한 일과 이유)", '
@@ -92,7 +93,7 @@ def fixed_day(date: dt.date, s: dict | None = None) -> dict:
         if ln:
             out['lunches'] = [ln]
             out['lunch'] = {'start': ln[0], 'end': ln[1], 'kind': 'lunch', 'title': '점심'}
-        out['special'] = sp['name'] + ('' if duty is not None else ' — 내 감독·자율 배정 아직 모름')
+        out['special'] = sp['name'] + special.NOTE.get(date.isoformat(), '')
         return out
     bell = (s.get('bell') or {}).get('tt' if wd in (1, 3) else 'mwf') or []
     mine = (s.get('my_timetable') or {}).get(DAYS[wd]) or {}
@@ -190,7 +191,8 @@ def gather(date: dt.date | None = None) -> dict:
     date = date or dt.date.today()
     today = date.isoformat()
     try:
-        special.fill_duty(date)   # 시험 기간이면 받은 감독시간표에서 오늘 내 배정 찾기
+        if GOOGLE and special.auto(date, GOOGLE):   # 시험 기간이면 쪽지의 감독표·타종표로 오늘 시간표를 스스로 맞춘다
+            STATUS['retime'] = True
     except Exception:  # noqa: BLE001
         pass
     s = coolmsg.load_settings()
@@ -278,6 +280,8 @@ def gather(date: dt.date | None = None) -> dict:
                 continue
             todo.append({'id': 'g:' + t['id'], 'title': t['title'][:80], 'due': t['due'], 'src': 'gtask',
                          'detail': (t.get('notes') or '')[:160]})
+    if any(e['src'] != 'special' and e['title'] == fx.get('special') for e in events):   # 캘린더에 같은 이름이 있으면 한 번만
+        events = [e for e in events if e['src'] != 'special']
     notices = []
     if GOOGLE:   # 대시보드 서버 안에서만 (구글 연결이 있을 때)
         try:
@@ -370,6 +374,7 @@ def make(force=False) -> None:
     try:
         STATUS.update(state='running', error='')
         g = gather()
+        STATUS.pop('retime', None)
         now_min = _now_min()
         ctx = _context(g, now_min)
         if not ctx['todo'] or not ctx['free']:
@@ -508,8 +513,10 @@ def view(auto=True) -> dict:
     sig = _sig(g)
     fresh = saved.get('date') == g['date']
     stale = fresh and saved.get('sig') != sig
+    if fresh and not stale:
+        STATUS.pop('retime', None)
     if auto and STATUS['state'] != 'running' and g['todo'] and (
-            not fresh or (stale and time.time() - saved.get('made', 0) > AUTO_GAP)):
+            not fresh or (stale and (STATUS.get('retime') or time.time() - saved.get('made', 0) > AUTO_GAP))):
         start()
     plan = saved if fresh and saved.get('plan') is not None else {**rule_plan(g, now_min), 'made_at': ''}
     gone = set((saved.get('done') or []) + (saved.get('skip') or [])) if fresh else set()

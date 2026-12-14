@@ -601,7 +601,8 @@ def _clean_special(v) -> list:
         lunch = str(x.get('lunch') or '').replace(' ', '')
         out.append({'name': str(x.get('name') or '특별 시간표').strip()[:40], 'from': a, 'to': b,
                     'bell': [r for r in bell if r[0].isdigit() and rng.fullmatch(r[1])][:9],
-                    'lunch': lunch if rng.fullmatch(lunch) else '', 'days': days, 'src': src})
+                    'lunch': lunch if rng.fullmatch(lunch) else '', 'days': days, 'src': src,
+                    'bell_src': int(x.get('bell_src') or 0), 'auto': bool(x.get('auto'))})
     return out
 
 
