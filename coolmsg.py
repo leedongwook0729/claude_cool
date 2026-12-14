@@ -586,6 +586,25 @@ def _clean_bell(v) -> dict:
     return out
 
 
+def _clean_special(v) -> list:
+    """특별 시간표(시험 기간 등) 목록 정리. 형식은 special.py 참고."""
+    out = []
+    iso, rng = re.compile(r'\d{4}-\d{2}-\d{2}'), re.compile(r'\d{1,2}:\d{2}-\d{1,2}:\d{2}')
+    for x in (v if isinstance(v, list) else [])[:10]:
+        if not isinstance(x, dict) or not (iso.fullmatch(str(x.get('from'))) and iso.fullmatch(str(x.get('to')))):
+            continue
+        a, b = sorted((x['from'], x['to']))
+        bell = [[str(r[0])[:2], str(r[1]).replace(' ', '')] for r in x.get('bell') or [] if isinstance(r, (list, tuple)) and len(r) > 1]
+        days = {d: {str(p): str(t).strip()[:30] for p, t in m.items() if str(p).isdigit() and str(t).strip()}
+                for d, m in (x.get('days') or {}).items() if iso.fullmatch(str(d)) and isinstance(m, dict) and a <= d <= b}
+        src = {d: int(n) for d, n in (x.get('src') or {}).items() if d in days and str(n).isdigit()}
+        lunch = str(x.get('lunch') or '').replace(' ', '')
+        out.append({'name': str(x.get('name') or '특별 시간표').strip()[:40], 'from': a, 'to': b,
+                    'bell': [r for r in bell if r[0].isdigit() and rng.fullmatch(r[1])][:9],
+                    'lunch': lunch if rng.fullmatch(lunch) else '', 'days': days, 'src': src})
+    return out
+
+
 DEFAULT_SETTINGS = {
     'start_tab': 'search',      # 대시보드 첫 화면: search(메시지) / todos(할일) / agent(자동 업무) / settings(설정)
     'todo_view': 'week',        # 할일 탭 첫 화면: list(목록) / day / week / month
@@ -609,6 +628,7 @@ DEFAULT_SETTINGS = {
     'bell': DEFAULT_BELL,       # {'mwf': 월·수·금, 'tt': 화·목} 줄마다 [교시, 기본 시각, 다른 시각(일부 반)]
     'bell_b': '',               # '다른 시각'을 쓰는 반. 예: 1학년, 2-6, 2-7
     'work_hours': '08:30-16:30',
+    'special_days': [],         # 시험 기간처럼 다른 시간표를 쓰는 날 (special.py)
 }
 
 
@@ -651,6 +671,8 @@ def save_settings(changes: dict) -> dict:
             v = _clean_timetable(v)
         elif k == 'bell':
             v = _clean_bell(v)
+        elif k == 'special_days':
+            v = _clean_special(v)
         elif isinstance(d, list):
             v = [str(x)[:300] for x in v][:200] if isinstance(v, list) else []
         elif isinstance(d, bool):

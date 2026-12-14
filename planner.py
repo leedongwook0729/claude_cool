@@ -1,7 +1,7 @@
 """오늘의 비서 — 수업 시간표·학교 일과표·일정·할 일(자동 업무의 직접 하실 일 위주)을 모아
 오늘 빈 시간에 무엇을 하면 좋을지 시간대별로 추천한다.
 
-- 시간표·일과표는 설정(settings.json)의 my_timetable / bell / bell_b / work_hours 를 쓴다.
+- 시간표·일과표는 설정(settings.json)의 my_timetable / bell / bell_b / work_hours 를 쓴다.  시험 기간 등은 special_days (special.py).
 - 추천은 Claude(요약 모델)가 짜고, 그 전이나 실패했을 때는 마감 순으로 빈 시간에 채운 기본안을 보여 준다.
 - 결과는 plan.json 에 그날 것 하나만 남긴다 (쪽지에서 나온 내용이라 저장소에 올리지 않는다).
 """
@@ -14,6 +14,7 @@ import threading
 import time
 
 import coolmsg
+import special
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLAN_FILE = os.path.join(HERE, 'plan.json')
@@ -78,6 +79,20 @@ def fixed_day(date: dt.date, s: dict | None = None) -> dict:
     out = {'work': work, 'classes': [], 'lunch': None, 'periods': []}
     wd = date.weekday()
     if wd > 4:
+        return out
+    sp = special.find(date, s)
+    if sp:   # 시험 기간 등: 평소 수업 대신 그 기간의 교시와 배정만
+        duty = sp['days'].get(date.isoformat())
+        for p, t in sp['bell']:
+            r = _rng(t)
+            out['periods'].append({'p': p, 'start': r[0], 'end': r[1]})
+            if (duty or {}).get(p):
+                out['classes'].append({'start': r[0], 'end': r[1], 'kind': 'class', 'title': f'{p}교시 {duty[p]}', 'p': p})
+        ln = _rng(sp['lunch'])
+        if ln:
+            out['lunches'] = [ln]
+            out['lunch'] = {'start': ln[0], 'end': ln[1], 'kind': 'lunch', 'title': '점심'}
+        out['special'] = sp['name'] + ('' if duty is not None else ' — 내 감독·자율 배정 아직 모름')
         return out
     bell = (s.get('bell') or {}).get('tt' if wd in (1, 3) else 'mwf') or []
     mine = (s.get('my_timetable') or {}).get(DAYS[wd]) or {}
@@ -174,12 +189,18 @@ def gather(date: dt.date | None = None) -> dict:
     """추천에 넣을 재료: 고정 시간, 오늘 일정, 할 일 후보."""
     date = date or dt.date.today()
     today = date.isoformat()
+    try:
+        special.fill_duty(date)   # 시험 기간이면 받은 감독시간표에서 오늘 내 배정 찾기
+    except Exception:  # noqa: BLE001
+        pass
     s = coolmsg.load_settings()
     fx = fixed_day(date, s)
     ot = _overtime_end(today)
     if ot and ot > fx['work'][1]:   # 선생님이 '퇴근 후에도 할게요'라고 답한 날은 그 시각까지 늘린다
         fx['work'] = (fx['work'][0], ot)
     events, todo, seen_msg = [], [], set()
+    if fx.get('special'):
+        events.append({'title': fx['special'], 'time': '', 'src': 'special'})
     soon = (date + dt.timedelta(days=7)).isoformat()
 
     # 1) 자동 업무: 직접 하실 일·직접 처리하기로 한 일·AI 질문
