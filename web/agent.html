@@ -201,7 +201,9 @@ html.embed-msg .sec{display:none}
 .sec-h .t{position:relative}
 .npc{position:absolute;top:-9px;right:-9px;width:17px;height:17px;border-radius:50%;background:#ffcc00;color:#4a3000;font-weight:800;font-size:11.5px;line-height:17px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.25);animation:npc 1.4s ease-in-out infinite;cursor:pointer;padding:0}
 @keyframes npc{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
-.sec-h .t.ask{cursor:pointer}
+.sec-h .t.ask,.sec-h .t[data-chat]{cursor:pointer}
+.sec-h .baby{transition:transform .2s} .sec-h .t[data-chat]:hover .baby{transform:scale(1.18) rotate(15deg)}
+.npc-chat{margin-top:9px;font-size:12px;color:var(--accent)}
 .npc-pop{position:absolute;left:0;bottom:calc(100% + 10px);width:330px;background:var(--panel);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.18),0 0 0 1px var(--line);padding:12px 14px;z-index:25;display:none}
 .npc-pop.on{display:block}
 .npc-pop .q{font-size:13.5px;font-weight:600;line-height:1.4;margin-bottom:9px}
@@ -1004,15 +1006,14 @@ function drawPlan(){
     : P.status?.state === 'error' ? `<span class="sec-st new" title="${esc(P.status.error)}">AI 추천 실패 · 기본 배치</span>`
     : P.stale ? '<span class="sec-st new">새 일이 생겼어요</span>' : '';
   const md = P.date.slice(5).replace('-', '/').replace(/^0/, '').replace('/0', '/');
-  el.innerHTML = `<div class="sec-h"><span class="t ${q ? 'ask' : ''}" ${q ? 'data-npc="1"' : ''} title="${q ? '물어볼 게 있어요' : '오늘 할 일 추천'}"><svg class="baby" viewBox="0 0 100 100" aria-hidden="true"><path fill="#D97757" d="m19.6 66.5 19.7-11 .3-1-.3-.5h-1l-3.3-.2-11.2-.3L14 53l-9.5-.5-2.4-.5L0 49l.2-1.5 2-1.3 2.9.2 6.3.5 9.5.6 6.9.4L38 49.1h1.6l.2-.7-.5-.4-.4-.4L29 41l-10.6-7-5.6-4.1-3-2-1.5-2-.6-4.2 2.7-3 3.7.3.9.2 3.7 2.9 8 6.1L37 36l1.5 1.2.6-.4.1-.3-.7-1.1L33 25l-6-10.4-2.7-4.3-.7-2.6c-.3-1-.4-2-.4-3l3-4.2L28 0l4.2.6L33.8 2l2.6 6 4.1 9.3L47 29.9l2 3.8 1 3.4.3 1h.7v-.5l.5-7.2 1-8.7 1-11.2.3-3.2 1.6-3.8 3-2L61 2.6l2 2.9-.3 1.8-1.1 7.7L59 27.1l-1.5 8.2h.9l1-1.1 4.1-5.4 6.9-8.6 3-3.5L77 13l2.3-1.8h4.3l3.1 4.7-1.4 4.9-4.4 5.6-3.7 4.7-5.3 7.1-3.2 5.7.3.4h.7l12-2.6 6.4-1.1 7.6-1.3 3.5 1.6.4 1.6-1.4 3.4-8.2 2-9.6 2-14.3 3.3-.2.1.2.3 6.4.6 2.8.2h6.8l12.6 1 3.3 2 1.9 2.7-.3 2-5.1 2.6-6.8-1.6-16-3.8-5.4-1.3h-.8v.4l4.6 4.5 8.3 7.5L89 80.1l.5 2.4-1.3 2-1.4-.2-9.2-7-3.6-3-8-6.8h-.5v.7l1.8 2.7 9.8 14.7.5 4.5-.7 1.4-2.6 1-2.7-.6-5.8-8-6-9-4.7-8.2-.5.4-2.9 30.2-1.3 1.5-3 1.2-2.5-2-1.4-3 1.4-6.2 1.6-8 1.3-6.4 1.2-7.9.7-2.6v-.2H49L43 72l-9 12.3-7.2 7.6-1.7.7-3-1.5.3-2.8L24 86l10-12.8 6-7.9 4-4.6-.1-.5h-.3L17.2 77.4l-4.7.6-2-2 .2-3 1-1 8-5.5Z"/></svg>` +
+  el.innerHTML = `<div class="sec-h"><span class="t ${q ? 'ask' : ''}" ${q ? 'data-npc="1"' : 'data-chat="1" role="button" tabindex="0"'} title="${q ? '물어볼 게 있어요' : '비서에게 말 걸기'}"><svg class="baby" viewBox="0 0 100 100" aria-hidden="true"><path fill="#D97757" d="m19.6 66.5 19.7-11 .3-1-.3-.5h-1l-3.3-.2-11.2-.3L14 53l-9.5-.5-2.4-.5L0 49l.2-1.5 2-1.3 2.9.2 6.3.5 9.5.6 6.9.4L38 49.1h1.6l.2-.7-.5-.4-.4-.4L29 41l-10.6-7-5.6-4.1-3-2-1.5-2-.6-4.2 2.7-3 3.7.3.9.2 3.7 2.9 8 6.1L37 36l1.5 1.2.6-.4.1-.3-.7-1.1L33 25l-6-10.4-2.7-4.3-.7-2.6c-.3-1-.4-2-.4-3l3-4.2L28 0l4.2.6L33.8 2l2.6 6 4.1 9.3L47 29.9l2 3.8 1 3.4.3 1h.7v-.5l.5-7.2 1-8.7 1-11.2.3-3.2 1.6-3.8 3-2L61 2.6l2 2.9-.3 1.8-1.1 7.7L59 27.1l-1.5 8.2h.9l1-1.1 4.1-5.4 6.9-8.6 3-3.5L77 13l2.3-1.8h4.3l3.1 4.7-1.4 4.9-4.4 5.6-3.7 4.7-5.3 7.1-3.2 5.7.3.4h.7l12-2.6 6.4-1.1 7.6-1.3 3.5 1.6.4 1.6-1.4 3.4-8.2 2-9.6 2-14.3 3.3-.2.1.2.3 6.4.6 2.8.2h6.8l12.6 1 3.3 2 1.9 2.7-.3 2-5.1 2.6-6.8-1.6-16-3.8-5.4-1.3h-.8v.4l4.6 4.5 8.3 7.5L89 80.1l.5 2.4-1.3 2-1.4-.2-9.2-7-3.6-3-8-6.8h-.5v.7l1.8 2.7 9.8 14.7.5 4.5-.7 1.4-2.6 1-2.7-.6-5.8-8-6-9-4.7-8.2-.5.4-2.9 30.2-1.3 1.5-3 1.2-2.5-2-1.4-3 1.4-6.2 1.6-8 1.3-6.4 1.2-7.9.7-2.6v-.2H49L43 72l-9 12.3-7.2 7.6-1.7.7-3-1.5.3-2.8L24 86l10-12.8 6-7.9 4-4.6-.1-.5h-.3L17.2 77.4l-4.7.6-2-2 .2-3 1-1 8-5.5Z"/></svg>` +
     (q ? `<button class="npc" data-npc="1" aria-label="물어볼 게 있어요">!</button>
       <div class="npc-pop ${npcOpen ? 'on' : ''}" id="npcPop"><div class="q">${P.ask.length > 1 ? `<small>물어볼 게 ${P.ask.length}개 있어요</small>` : ''}${esc(q.q)}</div>
       <div class="opts">${(q.options || []).map(o => `<button data-ans="${esc(o)}">${esc(o)}</button>`).join('')}</div>
-      <form id="npcForm"><input id="npcIn" placeholder="직접 답하기" autocomplete="off"><button class="solid" style="padding:4px 12px;font-size:12px">보내기</button></form></div>` : '') + `</span>` +
+      <form id="npcForm"><input id="npcIn" placeholder="직접 답하기" autocomplete="off"><button class="solid" style="padding:4px 12px;font-size:12px">보내기</button></form><button class="npc-chat" data-chat="1">다른 말 걸기</button></div>` : '') + `</span>` +
     `<span class="d">${md} (${esc(P.weekday)})</span><div class="sec-say">${say}</div>${st}` +
     ((P.notices||[]).length ? `<button class="gh ad-btn ${ntOpen ? 'on' : ''}" id="ntBtn" title="오늘 조회·종례 때 전할 학급 안내">학급 안내 ${P.notices.length}</button>` : '') +
     (P.all_day.length ? `<button class="gh ad-btn ${adOpen ? 'on' : ''}" id="adBtn" title="오늘 종일 일정">종일 일정 ${P.all_day.length}</button>` : '') +
-    `<button class="gh" id="chatBtn" title="비서에게 말로 부탁하기 (Opus)">말 걸기</button>` +
     `<button class="gh" id="planScan" ${P.scan?.state === 'running' ? 'disabled' : ''} title="'할 일 없음'으로 넘긴 최근 2주 쪽지를 AI가 다시 읽어 놓친 업무를 찾습니다">${P.scan?.state === 'running' ? '찾는 중…' : '업무 찾기'}</button>` +
     `<button class="gh" id="planRedo" ${running ? 'disabled' : ''} title="지금 상황으로 AI가 다시 짭니다">재구성</button></div>` +
     `<div class="sec-b">` +
@@ -1029,7 +1030,6 @@ function drawPlan(){
       d: n.due ? (n.due < new Date().toLocaleDateString('sv') ? '지난 안내' : `${+n.due.slice(5, 7)}/${+n.due.slice(8)}`) : ''})),
     parent !== window ? ['학급 안내 열기', () => parent.postMessage({openNotices: true}, '*')] : null);
   if ($('#ntManage')) $('#ntManage').onclick = () => parent.postMessage({openNotices: true}, '*');
-  $('#chatBtn').onclick = openChat;
   $('#planScan').onclick = async () => {
     await fetch('/api/plan/scan', {method: 'POST'}); P.scan = {state: 'running'}; pSig = ''; drawPlan();
     const poll = async () => { await loadPlan(); const s = P.scan || {};
@@ -1045,6 +1045,7 @@ async function planAnswer(a){
   await fetch('/api/plan/answer', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: q.id, a})});
   toast('알려 주셔서 고마워요. 다시 짜 볼게요'); setTimeout(loadPlan, 1500);
 }
+$('#sec')?.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.t[data-chat]')) { e.preventDefault(); openChat(); } });
 $('#sec')?.addEventListener('submit', e => { if (e.target.id === 'npcForm') { e.preventDefault(); planAnswer($('#npcIn').value.trim()); } });
 $('#sec')?.addEventListener('click', async e => {
   const ok = e.target.closest('[data-done]');
@@ -1073,6 +1074,7 @@ $('#sec')?.addEventListener('click', async e => {
   }
   if (!e.target.closest('.lt-menu')) document.querySelectorAll('.lt-menu').forEach(m => m.remove());
   const ans = e.target.closest('[data-ans]'); if (ans) { planAnswer(ans.dataset.ans); return; }
+  if (e.target.closest('[data-chat]')) { if (npcOpen) { npcOpen = false; pSig = ''; drawPlan(); } openChat(); return; }
   if (e.target.closest('#npcPop')) return;
   if (e.target.closest('[data-npc]')) { npcOpen = !npcOpen; pSig = ''; drawPlan(); if (npcOpen) $('#npcIn')?.focus(); return; }
   const b = e.target.closest('.up-i[data-job]'); if (!b) return;
