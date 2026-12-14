@@ -1799,6 +1799,47 @@ def _todo_done(job: dict, done: bool):
         job_log(job, f'할일 탭 완료 표시 실패: {e}', 'warn')
 
 
+def move_due(msg_id: str, old: str, new: str):
+    """할일 탭에서 날짜를 옮기면 같은 쪽지의 자동 업무 마감도 옮긴다 (마감이 그 날짜였던 것만)."""
+    for job in list_jobs():
+        if str(job['msg'].get('id')) == msg_id and job.get('due') == old and DASH.get('job') != job['id']:
+            job['due'] = new
+            job_log(job, f'마감을 {new} 로 옮김 (할일 탭)')
+            save_job(job)
+
+
+def set_stage(job: dict, to: str) -> dict:
+    """보드에서 카드를 끌어 단계를 바꾼다: new 접수 / wait 지시 대기 / run 진행 중 / mine 직접 할 일."""
+    if DASH.get('job') == job['id'] or any(q['job'] == job['id'] for q in list(QUEUE)):
+        return {'ok': False, 'error': 'AI가 작업 중이라 지금은 옮길 수 없습니다'}
+    if job['status'] in ('done', 'closed'):
+        return {'ok': False, 'error': '끝낸 일입니다. 먼저 다시 꺼내 주세요'}
+    if to == 'run':
+        # 결과가 있거나 AI가 물어본 일은 무엇을 할지 들어야 시작할 수 있다 → 화면이 팝업을 연다
+        if job['status'] == 'needs_input' or job.get('report'):
+            return {'ok': True, 'need_text': True}
+        if job['status'] not in STAGES:
+            job['status'] = 'classified'
+        job.pop('hold', None)
+        job_log(job, '끌어서 진행 중으로 (준비 시작)')
+        save_job(job)
+        r = background('준비', _advance_one, job['id'])
+        return {'ok': bool(r), 'queued': r == 'queued'}
+    if to == 'new':
+        job['status'], job['hold'] = 'classified', '선생님이 접수로 옮김'     # 보류라서 저절로 다시 시작하지 않는다
+    elif to == 'wait':
+        job['status'] = 'needs_input' if job.get('question') else 'ready'
+        job.pop('hold', None)
+    elif to == 'mine':
+        job['status'] = 'manual'
+        job.pop('hold', None)
+    else:
+        return {'ok': False, 'error': 'bad stage'}
+    job_log(job, '끌어서 옮김: ' + {'new': '접수', 'wait': '지시 대기', 'mine': '직접 할 일'}[to])
+    save_job(job)
+    return {'ok': True}
+
+
 def google_add(job: dict, i: int) -> dict:
     """report.google 의 i번째를 구글 태스크(날짜만)나 캘린더 일정(시각·알림)으로 넣는다. 넣은 결과는 job 에 남긴다."""
     import gtasks
@@ -2456,6 +2497,8 @@ def api_post(path: str, b: dict):
             job_log(job, {'manual': '직접 처리로 돌림', 'closed': '끝냄', 'done': '처리 완료 표시'}[st])
             save_job(job)
             return 200, {'ok': True}
+        if path == '/api/stage':           # 보드에서 카드를 끌어 단계 바꾸기
+            return 200, set_stage(job, str(b.get('to', '')))
         if path == '/api/kind':            # 분류 바꾸기 → 처음 단계부터 다시
             k = b.get('kind')
             if k not in KINDS:

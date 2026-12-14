@@ -69,6 +69,18 @@ def set_base(key: str, done: bool):
         _save(d)
 
 
+def sync_due(tasks: list, started: float) -> bool:
+    """이어진 할 일의 날짜를 구글 것으로 맞춘다 (구글에서 날짜를 바꾸면 앱의 목록·브리핑·추천도 따라간다)."""
+    link, moved, up = links(), coolmsg.load_moved(), {}
+    for t in tasks:
+        k = link.get(t['id'])
+        if not k or not t.get('due') or _TOUCHED.get(k, 0) >= started - 1:
+            continue
+        if t['due'] != (moved.get(k) or k.split('|', 1)[-1]):
+            up[k] = t['due']
+    return bool(up) and coolmsg.set_moved(up)
+
+
 def sync(tasks: list, started: float, push) -> bool:
     """tasks: 방금 받은 구글 태스크 [{id, done}], started: 받기 시작한 때, push(id, done): 구글에 쓰기.
     앱 쪽 완료 표시를 바꿨으면 True. 구글 쪽은 tasks 의 done 도 함께 고친다."""

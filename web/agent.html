@@ -100,6 +100,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 #v-work .side-top .search{max-width:320px;background:var(--panel);box-shadow:0 0 0 1px var(--line) inset}
 .board{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding-bottom:16px}
 .col{display:flex;flex-direction:column;min-height:0;background:var(--fill);border-radius:12px;padding:8px}
+.col.drop{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}.card.dragging{opacity:.35}
 .col-h{display:flex;align-items:center;gap:7px;padding:2px 6px 9px;font-size:12.5px;font-weight:600}
 .col-h .n{font-weight:500;color:var(--muted)}
 .col-b{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px}
@@ -505,8 +506,8 @@ const KINDS = [['form','양식작성'],['task','일반업무'],['reply','회신�
 const groupOf = j => j.status==='needs_input' ? 'ask' : j.status==='ready' ? 'ready'
   : j.status==='manual' ? 'manual' : (j.status==='closed'||j.status==='done') ? 'closed' : 'work';
 const ORDER = {ask:0, ready:1, work:2, manual:3, closed:4};
-// 칸반 4단계: 접수 → 진행 중(AI) → 지시 대기(선생님이 볼 차례) → 직접 할 일. 완료한 일은 보드에서 빠진다
-const STAGES = [['new','접수'],['run','진행 중'],['wait','지시 대기'],['mine','직접 할 일']];
+// 칸반 4단계: 접수 → 지시 대기(선생님이 볼 차례) → 진행 중(AI) → 직접 할 일. 완료한 일은 보드에서 빠진다
+const STAGES = [['new','접수'],['wait','지시 대기'],['run','진행 중'],['mine','직접 할 일']];
 const WAIT_TAG = {ask:'질문', ready:'검토'};
 let pendingJob = null;   // 방금 지시를 보냈는데 서버가 아직 작업을 시작하지 않은 작업 {id, t}
 const isWorking = j => S.busy_job===j.id;
@@ -567,6 +568,7 @@ function brief(t, max = 34){
 }
 // ── 왼쪽: 대화 목록 ──
 function renderConvs(){
+  if (dragJob) return;   // 끄는 동안에는 다시 그리지 않는다
   const q = ($('#cq').value||'').trim();
   const jobs = S.jobs.filter(j => !q || (j.label + j.msg.from + (j.msg.title||'')).includes(q));
   const by = {new:[], run:[], wait:[], mine:[], done:[]};
@@ -575,7 +577,7 @@ function renderConvs(){
   by.done.sort((a,b) => (b.updated||'') > (a.updated||'') ? 1 : -1);
   const card = j => { const g = groupOf(j), rid = j.id.split('_recv').pop();
     const q = isQueued(j), live = isWorking(j) || isPending(j) || q;
-    return `<div class="card ${open&&j.id===sel?'sel':''} ${q?'queued':live?'working':''}" data-conv="${esc(j.id)}">
+    return `<div class="card ${open&&j.id===sel?'sel':''} ${q?'queued':live?'working':''}" data-conv="${esc(j.id)}"${live || g==='closed' ? '' : ' draggable="true"'}>
       <button class="odot" data-openmsg="${esc(rid)}" title="쪽지 원문 보기" aria-label="쪽지 원문 보기"></button>
       <div class="card-t" title="${esc(j.label)}">${esc(j.label)}</div>
       <div class="card-m">${live ? `<span class="live">${liveText(j)}${q?'':'…'}${isWorking(j)?elHtml(1):''}</span> · ` : ''}${live ? '' : WAIT_TAG[g]?`<span class="tg ${g}">${WAIT_TAG[g]}</span>`:''}${esc(sender(j))}${j.due&&g!=='closed'?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div></div>`; };
@@ -588,7 +590,7 @@ function renderConvs(){
     return;
   }
   $('#convs').innerHTML = STAGES.map(([k, l]) => { const list = by[k];
-    return `<section class="col ${k}"><div class="col-h">${l}<span class="n">${by[k].length}</span></div>
+    return `<section class="col ${k}" data-stage="${k}"><div class="col-h">${l}<span class="n">${by[k].length}</span></div>
       <div class="col-b">${list.map(card).join('') || '<div class="empty">없음</div>'}</div></section>`; }).join('');
 }
 
@@ -845,6 +847,37 @@ async function load(){
   if (tab==='log') { try { EV = await (await fetch(apiUrl('/api/events?n=200'))).json(); } catch(e) {} }
   render();
 }
+
+// ── 카드를 끌어 단계 옮기기 (AI가 작업 중이거나 줄 선 카드는 끌리지 않는다) ──
+let dragJob = null;
+const colOff = () => document.querySelectorAll('.col.drop').forEach(x => x.classList.remove('drop'));
+document.addEventListener('dragstart', e => {
+  const c = e.target.closest?.('.card[draggable=true]'); if (!c) return;
+  dragJob = c.dataset.conv; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', '');
+  setTimeout(() => c.classList.add('dragging'));
+});
+document.addEventListener('dragover', e => {
+  if (!dragJob) return;
+  const c = e.target.closest?.('.col[data-stage]'); if (!c) { colOff(); return; }
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+  if (!c.classList.contains('drop')) { colOff(); c.classList.add('drop'); }
+});
+document.addEventListener('drop', async e => {
+  const c = dragJob && e.target.closest?.('.col[data-stage]'); if (!c) return;
+  e.preventDefault();
+  const id = dragJob, to = c.dataset.stage, j = S.jobs.find(x => x.id===id);
+  if (!j || stageOf(j)===to) return;
+  const r = await post('/api/stage', {id, to});
+  if (r.need_text) {   // 결과가 이미 있거나 AI가 물어본 일: 무엇을 할지 적어야 시작한다
+    open = true; sel = id; localStorage.setItem('sel', sel); editing = false; lastSig = ''; render();
+    const t = $('#cmp'); if (t) { t.placeholder = groupOf(j)==='ask' ? '답을 적으면 이어서 진행합니다' : '무엇을 고칠지 적으면 진행을 시작합니다'; t.focus(); }
+    return;
+  }
+  if (r.ok) { if (to==='run') pendingJob = {id, t: Date.now()};
+    toast(r.queued ? '다른 작업이 끝나면 시작합니다' : to==='run' ? '준비를 시작합니다' : `${STAGES.find(x => x[0]===to)[1]}(으)로 옮겼습니다`); }
+  lastSig = ''; load();
+});
+document.addEventListener('dragend', () => { if (!dragJob) return; dragJob = null; colOff(); document.querySelectorAll('.card.dragging').forEach(x => x.classList.remove('dragging')); if (S) render(); });
 
 // 입력 중에는 대화를 다시 그리지 않기 (쓰던 글·초안 수정 보존)
 const isEdit = el => el && el.matches && el.matches('textarea,select[data-kind],#mdl');

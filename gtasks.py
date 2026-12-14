@@ -314,6 +314,28 @@ def set_task_done(task_id: str, done: bool):
     _api('PATCH', f'/lists/@default/tasks/{urllib.parse.quote(task_id)}', body)
 
 
+def set_task_due(task_id: str, due: str):
+    """마감 날짜 바꾸기 (빈 값이면 기한 없음)."""
+    _api('PATCH', f'/lists/@default/tasks/{urllib.parse.quote(task_id)}', {'due': f'{due}T00:00:00.000Z' if due else None})
+
+
+def move_event(cal_id: str, event_id: str, days: int):
+    """일정을 며칠 앞뒤로 옮긴다. 시각·길이는 그대로. 반복 일정은 그 회차만."""
+    import datetime as _dt
+    if CAL_WRITE_SCOPE not in ((_load_token() or {}).get('scope') or ''):
+        raise PermissionError('일정을 바꿀 권한이 없습니다. 구글 다시 로그인이 필요합니다')
+    url = f"{CAL_API}/calendars/{urllib.parse.quote(cal_id or 'primary', safe='')}/events/{urllib.parse.quote(event_id, safe='')}"
+    e = _api('GET', url)
+    if e.get('status') == 'cancelled':
+        raise RuntimeError('캘린더에서 지워진 일정입니다')
+
+    def shift(x):
+        k = 'date' if 'date' in x else 'dateTime'
+        d = _dt.date.fromisoformat(x[k][:10]) + _dt.timedelta(days=days)
+        return {**x, k: d.isoformat() + x[k][10:]}
+    _api('PATCH', url, {'start': shift(e['start']), 'end': shift(e['end'])})
+
+
 def open_tasks(due_min: str, due_max: str) -> list[dict]:
     """할일 탭용: 기본 목록에서 마감이 기간 안인 것 + 마감 없는 미완료 할 일 (최근 완료 포함)."""
     # 끝낸 할 일이 수백 개라 전부 받으면 느리다 → 안 끝낸 것 + 기간 시작 이후에 끝낸 것만 동시에 받는다
@@ -395,7 +417,7 @@ def list_calendars(max_age=300) -> list[dict]:
     cals = _api('GET', CAL_API + '/users/me/calendarList?minAccessRole=reader&maxResults=50').get('items', [])
     _CALS.update(t=time.time())
     _CALS['v'] = [{'id': c['id'], 'name': c.get('summaryOverride') or c.get('summary') or '', 'primary': bool(c.get('primary')),
-             'color': c.get('backgroundColor') or ''}
+             'color': c.get('backgroundColor') or '', 'w': c.get('accessRole') in ('owner', 'writer')}
             for c in cals if (c.get('selected') or c.get('primary')) and '#holiday' not in c.get('id', '')
             and not c.get('hidden')]
     return _CALS['v']
@@ -442,6 +464,9 @@ def list_events(date_min: str, date_max: str, hidden=()) -> list[dict]:
             base = {'id': e.get('id'), 'title': (e.get('summary') or '(제목 없음)').strip(),
                     'where': (e.get('location') or '')[:60], 'cal': '' if c['primary'] else c['name'],
                     'link': e.get('htmlLink') or 'https://calendar.google.com/',
+                    # 끌어서 날짜를 옮길 수 있는 일정: 쓸 수 있는 캘린더에 있고, 남이 초대한 것이 아닌 것
+                    'cid': c['id'], 'mv': bool(c.get('w')) and (e.get('organizer') or {}).get('self') is not False
+                    and e.get('eventType', 'default') == 'default',
                     'created': e.get('created') or '', 'nid': e.get('recurringEventId') or e.get('id') or ''}
             # 여러 날 이어지는 일정은 기간 안의 날마다 하나씩 (key 는 날마다 따로: 완료 체크도 그날 것만)
             day = max(due, date_min)

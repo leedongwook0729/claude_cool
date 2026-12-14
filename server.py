@@ -229,7 +229,7 @@ class Handler(BaseHTTPRequestHandler):
                 # 60일 넘은 쪽지에서 날짜만 보고 뽑은(분류·등록된 적 없는) 앞날 항목은 태스크에도 없으므로 보이지 않는다
                 res = newmarks.mark_todos(t for t in coolmsg.todos(con, _int(q.get('lookback'), 21), _int(q.get('days'), 30),
                                                         q.get('past') == '1', _int(q.get('past_days'), 3))
-                                          if not (t['kind_by'] == 'rule' and not t['reg'] and t['due'] >= td
+                                          if not (t['kind_by'] == 'rule' and not t['reg'] and not t.get('moved') and t['due'] >= td
                                                   and t['received'][:10].replace('/', '-') < old))
             elif u.path == '/api/stats':
                 res = coolmsg.stats(con)
@@ -488,6 +488,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(401, json.dumps({'error': str(e)}, ensure_ascii=False), 'application/json; charset=utf-8')
             except Exception as e:  # noqa: BLE001
                 return self._send(500, json.dumps({'error': str(e)}, ensure_ascii=False), 'application/json; charset=utf-8')
+        if u.path == '/api/move':   # 할일 탭에서 끌어 날짜 옮기기
+            try:
+                n = int(self.headers.get('Content-Length', '0') or 0)
+                return self._ok(move_item(json.loads(self.rfile.read(n) or b'{}')))
+            except PermissionError as e:
+                return self._send(401, json.dumps({'error': str(e), 'need_login': True}, ensure_ascii=False), 'application/json; charset=utf-8')
+            except Exception as e:  # noqa: BLE001
+                return self._send(500, json.dumps({'error': str(e)[:200]}, ensure_ascii=False), 'application/json; charset=utf-8')
         if u.path not in ('/api/done', '/api/kind'):
             return self._send(404, '{"error":"not found"}', 'application/json')
         try:
@@ -515,6 +523,51 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, '{"ok":true}', 'application/json')
         except Exception as e:  # noqa: BLE001
             self._send(400, json.dumps({'error': str(e)}, ensure_ascii=False), 'application/json; charset=utf-8')
+
+
+def move_item(b: dict) -> dict:
+    """할일 탭 항목의 날짜를 from → to 로. 구글(태스크·캘린더)을 먼저 바꾸고, 되면 앱에도 적는다.
+    g: 'task' 구글 태스크만 있는 것 / 'cal' 캘린더 일정 / '' 쿨메신저 항목(이어진 구글 항목도 함께)."""
+    import datetime as _dt
+    import gtasks
+    import tasksync
+    key, g, gid = str(b.get('key') or ''), b.get('g') or '', str(b.get('gid') or '')
+    old, new = str(b.get('from') or ''), str(b.get('to') or '')
+    for x in (old, new):
+        if x:
+            _dt.date.fromisoformat(x)
+    if not new and g == 'cal':
+        raise ValueError('일정에는 날짜가 필요합니다')
+    days = (_dt.date.fromisoformat(new) - _dt.date.fromisoformat(old)).days if old and new else 0
+    cool = '|' in key and not key.startswith(('g:', 'gt:'))
+    reg = coolmsg.load_registered()
+    ups = {key: new} if cool else {}
+    if g == 'task':
+        gtasks.set_task_due(gid, new)
+    elif g == 'cal':
+        gtasks.move_event(str(b.get('cid') or ''), gid, days)
+        moved = coolmsg.load_moved()
+        for k, v in reg.items():      # 이 일정을 만든 쪽지 항목도 같은 만큼
+            cur = moved.get(k) or k.split('|', 1)[-1]
+            if v.get('cal') == gid and k not in ups and cur:
+                ups[k] = (_dt.date.fromisoformat(cur) + _dt.timedelta(days=days)).isoformat()
+    elif cool:
+        tid, cal = coolmsg.task_gid(key), reg.get(key, {}).get('cal')
+        if tid:
+            tasksync.touch(key)
+            gtasks.set_task_due(tid, new)
+        if isinstance(cal, str) and cal not in ('dup', 'new') and days:
+            gtasks.move_event('primary', cal, days)
+    else:
+        raise ValueError('옮길 항목을 찾지 못했습니다')
+    for k in ups:
+        tasksync.touch(k)
+    coolmsg.set_moved(ups)
+    GCACHE.clear()
+    if cool and old and new and coolmsg.load_settings().get('agent_enabled'):
+        import agent
+        agent.move_due(key.split('|')[0], old, new)
+    return {'ok': True}
 
 
 GCACHE = {}   # (from, to) → (시각, 결과). 탭을 오갈 때마다 구글을 부르지 않도록 잠깐 보관
@@ -566,6 +619,7 @@ def google_items(d_from: str, d_to: str, fresh=False) -> dict:
     # 쿨메신저 항목과 이어진 태스크: 완료 표시를 서로 맞추고, 날짜·제목은 구글 것을 화면에 쓴다
     if tasks:
         res['synced'] = tasksync.sync(tasks, started, gtasks.set_task_done)
+        res['synced'] = tasksync.sync_due(tasks, started) or res['synced']
     link = tasksync.links()
     res['linked'] = {t['id']: {'due': t['due'], 'title': t['title']} for t in tasks if t['id'] in link}
     res['tasks'] = [{**t, 'ckey': link.get(t['id'], '')} for t in tasks if t['in']]
@@ -611,6 +665,7 @@ def start_task_sync(interval=30):
                 tasks = gtasks.open_tasks((_dt.date.today() - _dt.timedelta(days=30)).isoformat(),
                                           (_dt.date.today() + _dt.timedelta(days=400)).isoformat())
                 changed = tasksync.sync(tasks, started, gtasks.set_task_done)
+                changed = tasksync.sync_due(tasks, started) or changed
                 sig = sorted((t['id'], t['done'], t['due'], t['title'], t['notes']) for t in tasks)
                 if changed or (last is not None and sig != last):
                     GCACHE.clear()

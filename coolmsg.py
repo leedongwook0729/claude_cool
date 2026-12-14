@@ -28,6 +28,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import threading
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1164,6 +1165,38 @@ def load_manual() -> dict:
         return {}
 
 
+MOVED_FILE = os.path.join(HERE, 'moved.json')   # 할일 탭에서 끌어 옮긴(또는 구글에서 바꾼) 날짜 {key: YYYY-MM-DD}
+_MOVED_LOCK = threading.Lock()
+
+
+def load_moved() -> dict:
+    try:
+        with open(MOVED_FILE, encoding='utf-8') as f:
+            return json.load(f)
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def set_moved(updates: dict) -> bool:
+    """항목의 날짜만 바꾼다. key(쪽지|원래 날짜)는 그대로라 완료·등록 기록이 이어진다.
+    원래 날짜나 빈 값이면 바꾼 기록을 지운다. 달라진 것이 있으면 True."""
+    with _MOVED_LOCK:
+        d = load_moved()
+        before = dict(d)
+        for k, v in updates.items():
+            if v and v != k.split('|', 1)[-1]:
+                d[k] = dt.date.fromisoformat(v).isoformat()
+            else:
+                d.pop(k, None)
+        if d == before:
+            return False
+        tmp = MOVED_FILE + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(d, f, ensure_ascii=False, indent=0)
+        os.replace(tmp, MOVED_FILE)
+        return True
+
+
 def mark_single(msg_id, date: str, slot: str, gid=None, label: str = '') -> list[str]:
     """쪽지 창에서 하나씩 등록한 것을 할일 탭에 바로 반영한다.
     - 캘린더로 등록 → 일정 열, 태스크로 등록 → 할 일 열 (사용자 분류로 고정, 이름은 등록한 제목)
@@ -1499,7 +1532,7 @@ def _todo_sig(con) -> tuple:
     except Exception:  # noqa: BLE001
         db = ''
     return (db, dt.date.today().isoformat(),
-            *(_sig(p) for p in (SUMMARY_FILE, KINDS_FILE, DONE_FILE, REG_FILE, MANUAL_FILE)))
+            *(_sig(p) for p in (SUMMARY_FILE, KINDS_FILE, DONE_FILE, REG_FILE, MANUAL_FILE, MOVED_FILE)))
 
 
 def todos(con, lookback_days=21, upcoming_days=30, include_past=False, past_days=3):
@@ -1527,19 +1560,22 @@ def _todos(con, lookback_days=21, upcoming_days=30, include_past=False, past_day
     done = load_done()
     kinds = load_kinds()
     reg = load_registered()
+    moved = load_moved()
     for m in msgs:
         ref = parse_date(m['date']) or dt.datetime.now()
         for d in extract_deadlines(m, ref):
-            due = dt.date.fromisoformat(d['due'])
+            key = todo_key(m['id'], d['due'])
+            due = dt.date.fromisoformat(moved.get(key) or d['due'])
             if due > horizon or (not include_past and due < floor):
                 continue
-            key = todo_key(m['id'], d['due'])
             if key in seen:
                 continue
             seen.add(key)
             kd = kinds.get(key) or {}
             if kd.get('k') == 'none':   # Sonnet이 날짜가 아니라고 본 것 (학반·학번 등)
                 continue
+            if key in moved:
+                d = {**d, 'due': due.isoformat(), 'weekday': WEEKDAY[due.weekday()], 'moved': True}
             items.append({**d, 'key': key, 'kind': kd.get('k') or rule_kind(d['snippet']),
                           'kind_by': ('user' if kd.get('u') else 'ai') if kd else 'rule', 'label': kd.get('l', ''),
                           'reg': {k: (v if isinstance(v, str) else 'new') for k, v in reg.get(key, {}).items()}, 'done': key in done, 'msg_id': m['id'], 'from': m['from'],
@@ -1550,7 +1586,7 @@ def _todos(con, lookback_days=21, upcoming_days=30, include_past=False, past_day
     for key, mv in load_manual().items():
         if key in seen:
             continue
-        due = mv.get('d') or ''
+        due = moved.get(key) or mv.get('d') or ''
         if due:
             dd = dt.date.fromisoformat(due)
             if dd > horizon or (not include_past and dd < floor):
