@@ -280,6 +280,17 @@ def gather(date: dt.date | None = None) -> dict:
                 continue
             todo.append({'id': 'g:' + t['id'], 'title': t['title'][:80], 'due': t['due'], 'src': 'gtask',
                          'detail': (t.get('notes') or '')[:160]})
+    # 4) 비서에게 말로 추가한 것: 시각이 있으면 고정 일정, 없으면 할 일
+    try:
+        import chat
+        for x in chat.extras(today):
+            r = _rng(f"{x.get('start')}-{x.get('end')}")
+            if r:
+                events.append({'title': x['title'], 'time': f"{x['start']}-{x['end']}", 'src': 'chat', 'start': r[0], 'end': r[1]})
+            else:
+                todo.append({'id': x['id'], 'title': x['title'], 'due': today, 'src': 'chat', 'detail': '선생님이 직접 넣으신 일'})
+    except Exception:  # noqa: BLE001
+        pass
     if any(e['src'] != 'special' and e['title'] == fx.get('special') for e in events):   # 캘린더에 같은 이름이 있으면 한 번만
         events = [e for e in events if e['src'] != 'special']
     notices = []

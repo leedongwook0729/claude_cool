@@ -145,6 +145,22 @@ html.embed-msg .sec{display:none}
 .lp-i span{flex:1;word-break:break-word}
 .lp-i small{flex:none;color:var(--muted,#888);font-size:12px;margin-top:1px}
 .lp-f{display:flex;justify-content:flex-end;padding:0 16px 14px}
+#chatPop{border:0;border-radius:16px;padding:0;width:min(520px,94vw);height:min(600px,86vh);background:var(--panel,#fff);color:inherit;box-shadow:0 20px 60px rgba(0,0,0,.25);display:none;flex-direction:column}
+#chatPop[open]{display:flex}
+#chatPop::backdrop{background:rgba(0,0,0,.25)}
+.ch-b{flex:1;min-height:0;overflow:auto;padding:4px 16px 12px;display:flex;flex-direction:column;gap:8px}
+.ch-m{max-width:84%;padding:9px 13px;border-radius:16px;font-size:13.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;background:var(--fill);align-self:flex-start;user-select:text}
+.ch-m.me{align-self:flex-end;background:var(--accent);color:#fff}
+.ch-d{align-self:flex-start;max-width:90%;display:grid;gap:3px;font-size:12px;color:var(--ok);padding-left:6px}
+.ch-d .bad{color:var(--warn)}
+.ch-t{align-self:center;font-size:11px;color:var(--faint);margin-top:4px}
+.ch-w{align-self:flex-start;font-size:12.5px;color:var(--muted);padding:4px 6px}
+.ch-e{margin:auto;display:grid;gap:7px;justify-items:center;font-size:13px;color:var(--muted)}
+.ch-e button{font-size:12.5px;padding:6px 13px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+.ch-f{display:flex;gap:8px;padding:10px 14px 14px;align-items:flex-end}
+.ch-f textarea{flex:1;min-width:0;border:0;border-radius:12px;padding:9px 12px;background:var(--fill);font:inherit;font-size:13.5px;line-height:1.45;resize:none;outline:none;color:var(--text);height:40px;max-height:120px}
+.ch-f textarea:focus{box-shadow:0 0 0 2px var(--accent) inset}
+.ch-f .solid{height:40px}
 .sec-chips{display:flex;gap:6px;padding:0 14px 6px;flex-wrap:wrap;justify-content:flex-end;animation:adIn .2s ease-out}
 .sec-chips span{font-size:11.5px;padding:2px 9px;border-radius:99px;background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn)}
 @keyframes adIn{from{opacity:0;transform:translateY(-4px)}}
@@ -921,6 +937,52 @@ function listPop(title, items, act){   // 비서 줄의 [학급 안내]·[종일
   if (act) d.querySelector('#lpAct').onclick = () => { d.close(); act[1](); };
   d.showModal();
 }
+// 비서에게 말 걸기 (Opus): 답은 서버에서 만들고 화면은 1.5초마다 확인한다
+let chatTimer = 0, chatSig = '';
+const CHAT_EX = ['오늘 오후 일정 설명해 주세요', '내일 감독 배정 쪽지에서 찾아 주세요', '오늘 4시에 학부모 상담 30분 넣어 주세요'];
+function openChat(){
+  let d = $('#chatPop');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'chatPop'; document.body.append(d);
+    d.innerHTML = `<div class="lp-h"><b>비서에게 말 걸기</b><button class="gh" id="chClear" style="margin-left:auto;padding:4px 11px;font-size:12px">대화 지우기</button><button class="lp-x" style="margin-left:0" data-chclose="1" aria-label="닫기">✕</button></div>
+      <div class="ch-b" id="chBody"></div><form class="ch-f" id="chForm"><textarea id="chIn" rows="1" maxlength="2000" placeholder="예: 내일 2교시는 3-5 부감독이에요"></textarea><button class="solid" id="chSend">보내기</button></form>`;
+    d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-chclose]')) return d.close();
+      const x = e.target.closest('[data-ex]'); if (x) { $('#chIn').value = x.dataset.ex; $('#chIn').focus(); } });
+    d.addEventListener('close', () => clearTimeout(chatTimer));
+    $('#chForm').onsubmit = e => { e.preventDefault(); sendChat(); };
+    $('#chIn').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChat(); } };
+    $('#chIn').oninput = e => { e.target.style.height = '40px'; e.target.style.height = Math.min(120, e.target.scrollHeight) + 'px'; };
+    $('#chClear').onclick = async () => { await fetch('/api/plan/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"clear":true}'}); chatSig = ''; pollChat(); };
+  }
+  d.showModal(); chatSig = ''; pollChat(); $('#chIn').focus();
+}
+async function sendChat(){
+  const t = $('#chIn').value.trim(); if (!t || $('#chSend').disabled) return;
+  $('#chSend').disabled = true;
+  const r = await fetch('/api/plan/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: t})}).then(r => r.json()).catch(() => ({ok: false}));
+  if (r.ok) { $('#chIn').value = ''; $('#chIn').style.height = '40px'; } else toast(r.error || '보내지 못했어요');
+  pollChat();
+}
+let chatRun = false;
+async function pollChat(){
+  clearTimeout(chatTimer);
+  const c = await fetch('/api/plan/chat').then(r => r.json()).catch(() => null);
+  if (c && c.log) {
+    const run = c.state === 'running', sig = c.log.length + '|' + (c.log.at(-1)?.at || '') + run;
+    if (sig !== chatSig) {
+      chatSig = sig; let day = '';
+      $('#chBody').innerHTML = c.log.map(m => { const md = m.at.slice(0, 10), t = md !== day ? `<div class="ch-t">${+md.slice(5, 7)}/${+md.slice(8)}</div>` : ''; day = md;
+        return t + `<div class="ch-m ${m.who === 'me' ? 'me' : ''}">${esc(m.text)}</div>` + (m.did ? `<div class="ch-d">${m.did.map(x => x.startsWith('⚠') ? `<span class="bad">${esc(x)}</span>` : `<span>✓ ${esc(x)}</span>`).join('')}</div>` : ''); }).join('')
+        + (run ? '<div class="ch-w"><span class="sec-st run">쪽지를 찾아보며 생각하는 중…</span></div>' : '')
+        || `<div class="ch-e"><span>일정이나 시간표가 틀렸으면 말로 고쳐 주세요</span>${CHAT_EX.map(x => `<button type="button" data-ex="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+      $('#chBody').scrollTop = 1e6;
+    }
+    $('#chSend').disabled = run; $('#chClear').disabled = run;
+    if (chatRun && !run) { pSig = ''; setTimeout(loadPlan, 800); }
+    chatRun = run;
+  }
+  if ($('#chatPop')?.open) chatTimer = setTimeout(pollChat, 1500);
+}
 const toMin = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 async function loadPlan(){
   if (EMBED === 'msg') return;
@@ -950,6 +1012,7 @@ function drawPlan(){
     `<span class="d">${md} (${esc(P.weekday)})</span><div class="sec-say">${say}</div>${st}` +
     ((P.notices||[]).length ? `<button class="gh ad-btn ${ntOpen ? 'on' : ''}" id="ntBtn" title="오늘 조회·종례 때 전할 학급 안내">학급 안내 ${P.notices.length}</button>` : '') +
     (P.all_day.length ? `<button class="gh ad-btn ${adOpen ? 'on' : ''}" id="adBtn" title="오늘 종일 일정">종일 일정 ${P.all_day.length}</button>` : '') +
+    `<button class="gh" id="chatBtn" title="비서에게 말로 부탁하기 (Opus)">말 걸기</button>` +
     `<button class="gh" id="planScan" ${P.scan?.state === 'running' ? 'disabled' : ''} title="'할 일 없음'으로 넘긴 최근 2주 쪽지를 AI가 다시 읽어 놓친 업무를 찾습니다">${P.scan?.state === 'running' ? '찾는 중…' : '업무 찾기'}</button>` +
     `<button class="gh" id="planRedo" ${running ? 'disabled' : ''} title="지금 상황으로 AI가 다시 짭니다">재구성</button></div>` +
     `<div class="sec-b">` +
@@ -966,6 +1029,7 @@ function drawPlan(){
       d: n.due ? (n.due < new Date().toLocaleDateString('sv') ? '지난 안내' : `${+n.due.slice(5, 7)}/${+n.due.slice(8)}`) : ''})),
     parent !== window ? ['학급 안내 열기', () => parent.postMessage({openNotices: true}, '*')] : null);
   if ($('#ntManage')) $('#ntManage').onclick = () => parent.postMessage({openNotices: true}, '*');
+  $('#chatBtn').onclick = openChat;
   $('#planScan').onclick = async () => {
     await fetch('/api/plan/scan', {method: 'POST'}); P.scan = {state: 'running'}; pSig = ''; drawPlan();
     const poll = async () => { await loadPlan(); const s = P.scan || {};
