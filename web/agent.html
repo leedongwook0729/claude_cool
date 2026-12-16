@@ -121,7 +121,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 .si-d{flex:none;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums;min-width:34px}
 .si-l{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .si-l.mu{color:var(--muted)}
 .si-s{flex:none;font-size:11px;font-weight:600} .si-s.ok{color:var(--ok)} .si-s.mu{color:var(--faint)} .si-s.bad{color:var(--warn)}
-.si-b{flex:none;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--warn);color:#fff}
+
 @media (max-width:860px){.board{grid-template-columns:repeat(2,minmax(0,1fr));overflow:auto}}
 .done-btn{font-size:12.5px;padding:4px 12px;border-radius:99px;background:var(--fill);flex:none}
 .done-btn:hover{background:var(--ok);color:#fff}
@@ -525,7 +525,7 @@ const groupOf = j => j.status==='needs_input' ? 'ask' : j.status==='ready' ? 're
 const ORDER = {ask:0, ready:1, work:2, manual:3, closed:4};
 // 칸반: 일정 접수(일정 전달 쪽지가 구글에 들어갔는지) · 지시 대기(선생님이 볼 차례) · 진행 중(AI) · 직접 할 일. 완료한 일은 보드에서 빠진다
 const STAGES = [['sched','일정 접수'],['wait','지시 대기'],['run','진행 중'],['mine','직접 할 일']];
-let SCH = null, schAt = 0, schBusy = {};
+let SCH = null, schAt = 0;
 async function loadSched(fresh){
   try { const d = await (await fetch('/api/sched' + (fresh ? '?fresh=1' : ''))).json(); if (d.jobs) { SCH = d; schAt = Date.now(); renderConvs(); } } catch(e) {}
 }
@@ -626,22 +626,12 @@ const schWarn = j => ((SCH && SCH.jobs[j.id]) || []).filter(x => x.st === 'none'
 function schCard(j){
   const its = SCH.jobs[j.id] || [], rid = j.id.split('_recv').pop(), t0 = new Date().toLocaleDateString('sv');
   const rows = its.filter(x => x.due >= t0 || x.st === 'none').slice(0, 4).map(x => { const [c, l] = SCH_ST[x.st] || ['mu', x.st];
-    const fix = (x.st === 'none' || x.st === 'lost') && SCH.google === 'ready';
-    return `<div class="si"><span class="si-d">${+x.due.slice(5,7)}/${+x.due.slice(8)}</span><span class="si-l" title="${esc(x.label)}">${esc(x.label)}</span>` +
-      (schBusy[x.key] ? '<span class="si-s mu">넣는 중…</span>' : fix ? `<button class="si-b" data-sadd="${esc(x.key)}" data-kind="${x.kind}">${x.kind === 'event' ? '캘린더에' : '태스크에'} 넣기</button>` : `<span class="si-s ${c}">${l}</span>`) + '</div>'; }).join('');
+    return `<div class="si"><span class="si-d">${+x.due.slice(5,7)}/${+x.due.slice(8)}</span><span class="si-l" title="${esc(x.label)}">${esc(x.label)}</span><span class="si-s ${c}">${l}</span></div>`; }).join('');
   return `<div class="card sch ${schWarn(j) ? 'warn' : ''} ${open&&j.id===sel?'sel':''}" data-conv="${esc(j.id)}">
     <button class="odot" data-openmsg="${esc(rid)}" title="쪽지 원문 보기" aria-label="쪽지 원문 보기"></button>
     <div class="card-t" title="${esc(j.label)}">${esc(j.label)}</div><div class="card-m">${esc(sender(j))} · ${esc(relTime(j.msg.date))}</div>
-    ${rows || '<div class="si"><span class="si-l mu">날짜를 찾지 못했어요 · 할일 탭에서 확인</span></div>'}</div>`;
+    ${rows}</div>`;
 }
-document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-sadd]'); if (!b) return;
-  e.stopPropagation(); const key = b.dataset.sadd; schBusy[key] = 1; renderConvs();
-  const r = await fetch('/api/bulk', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({kind: b.dataset.kind, keys: [key]})}).then(r => r.json()).catch(() => ({error: '연결 오류'}));
-  delete schBusy[key];
-  toast(r.error ? '넣지 못했어요: ' + r.error : r.created?.length ? '구글에 넣었어요' : r.skipped?.length ? '구글에 이미 있는 것과 같아서 건너뛰었어요' : '넣지 못했어요');
-  loadSched(true);
-}, true);
 
 // ── 오른쪽: 대화 ──
 function attach(path, label){

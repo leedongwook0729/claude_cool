@@ -619,7 +619,7 @@ def sched_view(fresh=False) -> dict:
                   else slot if slot else 'past' if t['due'] < t0 else 'none')
             its.append({'key': t['key'], 'due': t['due'], 'kind': t['kind'], 'st': st,
                         'label': (t.get('label') or t.get('summary') or t.get('snippet') or '')[:60]})
-        if any(x['due'] >= t0 for x in its) or (not its and j['id'][:8] >= (today - _dt.timedelta(days=3)).strftime('%Y%m%d')):
+        if any(x['due'] >= t0 and x['st'] in ('none', 'lost') for x in its):   # 구글에 아직 없는 일정이 남은 쪽지만 (다 들어가거나 끝나면 빠진다)
             out[j['id']] = its
     res = {'google': g_state, 'jobs': out}
     SCACHE['v'] = (time.time(), res)
