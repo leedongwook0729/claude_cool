@@ -591,8 +591,9 @@ SCACHE = {}   # 일정 접수 칸 (구글 캘린더를 자주 부르지 않게 �
 
 
 def sched_view(fresh=False) -> dict:
-    """일정 전달로 분류한 최근 쪽지마다, 할일 탭이 뽑은 날짜 항목이 구글 캘린더·태스크에 들어갔는지.
-    st: cal·task(들어감) / dup(구글에 이미 있던 것과 같음) / lost(넣었는데 캘린더에서 없어짐) / none(아직 안 들어감) / done / past"""
+    """일정 전달로 분류한 최근 쪽지마다, 대시보드(할일 탭)에 일정·할 일로 잡혔는지. 기준은 대시보드다 —
+    일정은 할일 탭 일정 칸에 있으면 들어간 것(구글 캘린더는 따지지 않는다), 할 일은 구글 태스크까지 들어갔는지 본다.
+    st: dash(대시보드 일정에 있음) / task·dup(태스크에 들어감) / none(태스크에 아직 안 들어감) / nodate(대시보드가 날짜를 못 잡음) / done / past"""
     import datetime as _dt
     import time
     import agent
@@ -610,25 +611,20 @@ def sched_view(fresh=False) -> dict:
         items = [t for t in coolmsg.todos(con, lookback_days=35, upcoming_days=365, include_past=True) if t['msg_id'] in ids]
     finally:
         con.close()
-    g_state, cal_ids = gtasks.status().get('state'), None
-    if g_state == 'ready' and items:
-        try:
-            cal_ids = {e['id'] for e in gtasks.list_events(today.isoformat(), (today + _dt.timedelta(days=180)).isoformat(), set())}
-        except Exception:  # noqa: BLE001  구글이 응답하지 않으면 '없어짐'은 따지지 않는다
-            cal_ids = None
+    g_state = gtasks.status().get('state')
     t0, out = today.isoformat(), {}
+    recent = (today - _dt.timedelta(days=7)).strftime('%Y%m%d')
     for j in jobs:
         its = []
         for t in sorted((t for t in items if t['msg_id'] == j['msg']['id'] and t['kind'] in ('event', 'task')), key=lambda t: t['due']):
-            r = t.get('reg') or {}
-            slot = 'cal' if r.get('cal') else 'task' if r.get('task') else ''
-            v = r.get(slot) if slot else None
-            st = ('done' if t['done'] else 'dup' if v == 'dup'
-                  else 'lost' if slot == 'cal' and isinstance(v, str) and v != 'new' and cal_ids is not None and t['due'] >= t0 and v not in cal_ids
-                  else slot if slot else 'past' if t['due'] < t0 else 'none')
+            v = (t.get('reg') or {}).get('task')
+            st = ('done' if t['done'] else 'past' if t['due'] < t0 else 'dash' if t['kind'] == 'event'
+                  else 'dup' if v == 'dup' else 'task' if v else 'none')
             its.append({'key': t['key'], 'due': t['due'], 'kind': t['kind'], 'st': st,
                         'label': (t.get('label') or t.get('summary') or t.get('snippet') or '')[:60]})
-        if any(x['due'] >= t0 and x['st'] in ('none', 'lost') for x in its):   # 구글에 아직 없는 일정이 남은 쪽지만 (다 들어가거나 끝나면 빠진다)
+        if not its and j['id'][:8] >= recent:     # 대시보드가 날짜를 하나도 못 잡은 최근 쪽지 → 직접 확인
+            its = [{'key': '', 'due': '', 'kind': 'event', 'st': 'nodate', 'label': '대시보드에 날짜가 안 잡힘'}]
+        if any(x['st'] == 'nodate' or (x['due'] >= t0 and x['st'] == 'none') for x in its):   # 대시보드·태스크에 빠진 것이 남은 쪽지만
             out[j['id']] = its
     res = {'google': g_state, 'jobs': out}
     SCACHE['v'] = (time.time(), res)
@@ -723,6 +719,14 @@ def start_task_sync(interval=30):
         last, err = None, ''
         while True:
             time.sleep(interval)
+            try:
+                if coolmsg.load_settings().get('agent_enabled'):   # 자동 업무 ↔ 할일 탭 (할일 탭 ↔ 구글은 아래)
+                    import agent
+                    r = agent.link_todos()
+                    if r['made'] or r['closed']:
+                        SYNC_VER['n'] += 1
+            except Exception as e:  # noqa: BLE001
+                print('todo link:', str(e)[:200])
             try:
                 if gtasks.status()['state'] != 'ready':
                     continue

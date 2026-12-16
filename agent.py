@@ -1809,6 +1809,74 @@ def _todo_done(job: dict, done: bool):
         job_log(job, f'할일 탭 완료 표시 실패: {e}', 'warn')
 
 
+def link_todos() -> dict:
+    """자동 업무 ↔ 할일 탭 할 일 잇기 (할일 탭 ↔ 구글 태스크는 tasksync 가 맞춘다 → 세 곳이 이어진다).
+    - 진행 중인 업무(일정·안내 제외)마다 같은 쪽지의 할 일을 잇는다. 할 일이 없으면(쪽지에 날짜가 없던 일)
+      업무 이름·마감(없으면 오늘)으로 할 일을 새로 만든다 → 자동 등록이 구글 태스크에도 넣는다.
+    - 이어진 할 일이 할일 탭이나 구글 태스크에서 모두 끝나면 업무도 완료 (자동 업무에서 끝내면 _todo_done 이 할 일을 끝낸다).
+      한 번 끝낸 것으로 본 할 일은 다시 세지 않으므로, 업무를 다시 꺼내도 곧바로 닫히지 않는다."""
+    jobs = [j for j in list_jobs() if j['kind'] not in QUIET and j['status'] not in ('done', 'closed')]
+    if not jobs:
+        return {'made': 0, 'closed': 0}
+    con = coolmsg.connect()
+    try:
+        td = coolmsg.todos(con, lookback_days=120, upcoming_days=365, include_past=True)
+    finally:
+        con.close()
+    bym, done = {}, {}
+    for t in td:
+        done[t['key']] = t['done']
+        if t['kind'] == 'task':
+            bym.setdefault(str(t['msg_id']), []).append(t)
+    today = dt.date.today().isoformat()
+    make, closed = {}, 0
+    busy = {DASH.get('job')} | {q['job'] for q in list(QUEUE)}
+    for job in jobs:
+        mid = str(job['msg'].get('id', ''))
+        if not mid or job['id'] in busy:
+            continue
+        keys = job.get('todo_keys')
+        if keys is None:                                # 처음: 잇거나 만든다
+            items = bym.get(mid, [])
+            due = job.get('due') or ''
+            if [t for t in items if not t['done']]:
+                keys = [t['key'] for t in items if not t['done']]
+                msg = f'할일 탭 할 일 {len(keys)}개와 이음'
+            elif due and any(t['due'] == due for t in items):
+                keys, msg = [], ''                        # 같은 마감의 할 일을 이미 끝냄 → 새로 만들지 않는다
+            else:
+                k = coolmsg.todo_key(mid, due or today)
+                if k in done:
+                    keys, msg = [], ''
+                else:
+                    make[k] = {'m': mid, 'd': due or today, 'l': job.get('label') or job['msg'].get('summary') or ''}
+                    keys, msg = [k], '할일 탭에 할 일로 넣음'
+            job['todo_keys'], job['todo_seen'] = keys, []
+            if msg:
+                job_log(job, msg)
+            save_job(job)
+            continue
+        if not keys:
+            continue
+        now_done = [k for k in keys if done.get(k)]
+        fresh = [k for k in now_done if k not in (job.get('todo_seen') or [])]
+        if not fresh:
+            continue
+        job['todo_seen'] = sorted(set((job.get('todo_seen') or []) + now_done))
+        if len(now_done) == len(keys):
+            job['prev_status'] = job['status']
+            job.pop('question', None)
+            job['status'] = 'done'
+            clean_work(job)
+            job_log(job, '할일 탭·구글 태스크에서 끝내서 완료로')
+            closed += 1
+        save_job(job)
+    made = coolmsg.add_manual(make) if make else []
+    if made:
+        threading.Thread(target=coolmsg.auto_sync_tasks, daemon=True).start()   # 구글 태스크에도
+    return {'made': len(made), 'closed': closed}
+
+
 def move_due(msg_id: str, old: str, new: str):
     """할일 탭에서 날짜를 옮기면 같은 쪽지의 자동 업무 마감도 옮긴다 (마감이 그 날짜였던 것만)."""
     for job in list_jobs():

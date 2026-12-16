@@ -1165,6 +1165,28 @@ def load_manual() -> dict:
         return {}
 
 
+def add_manual(entries: dict) -> list[str]:
+    """자동 업무에서 받은 할 일을 할일 탭 할 일로 만든다. entries = {key: {'m': 쪽지 id, 'd': 날짜, 'l': 이름}}.
+    이미 있는 key 는 건드리지 않는다. 만든 key 목록을 돌려준다."""
+    man, made = load_manual(), []
+    for k, v in entries.items():
+        if k not in man:
+            man[k] = {'m': int(v['m']), 'd': v.get('d', '')}
+            made.append(k)
+    if not made:
+        return []
+    tmp = MANUAL_FILE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(man, f, ensure_ascii=False, indent=0)
+    os.replace(tmp, MANUAL_FILE)
+    kinds = load_kinds()
+    for k in made:
+        lb = str(entries[k].get('l') or '').strip()[:40]
+        kinds[k] = {**kinds.get(k, {}), 'k': 'task', 'u': 1, **({'l': lb} if lb else {})}
+    _save_kinds(kinds)
+    return made
+
+
 MOVED_FILE = os.path.join(HERE, 'moved.json')   # 할일 탭에서 끌어 옮긴(또는 구글에서 바꾼) 날짜 {key: YYYY-MM-DD}
 _MOVED_LOCK = threading.Lock()
 
