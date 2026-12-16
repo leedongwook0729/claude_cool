@@ -2385,9 +2385,21 @@ def _shown_outputs(rep: dict) -> list:
     return [o for o in outs if not is_reply_txt(o)]
 
 
+def _gtask_state(j: dict):
+    """이어진 할일 탭 할 일이 구글 태스크에 들어갔는지: in(들어감) / done(끝냄) / none(아직) / None(이어진 할 일 없음)."""
+    keys = j.get('todo_keys') or []
+    if not keys:
+        return None
+    reg, done = coolmsg.load_registered(), coolmsg.load_done()
+    if all(k in done for k in keys):
+        return 'done'
+    return 'in' if all(reg.get(k, {}).get('task') for k in keys if k not in done) else 'none'
+
+
 def job_view(j: dict) -> dict:
     rep = j.get('report') or {}
     return {
+        'gtask': _gtask_state(j),
         'id': j['id'], 'kind': j['kind'], 'kind_label': KIND_LABEL.get(j['kind'], j['kind']),
         'status': j['status'], 'label': j.get('label', ''), 'due': j.get('due', ''), 'why': j.get('why', ''),
         'prep': j.get('prep', ''), 'forms': j.get('forms') or [], 'brief': j.get('brief') or {},
