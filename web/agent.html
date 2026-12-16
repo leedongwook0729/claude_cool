@@ -172,6 +172,8 @@ html.embed-msg .sec{display:none}
 .sec-chips{display:flex;gap:6px;padding:0 14px 6px;flex-wrap:wrap;justify-content:flex-end;animation:adIn .2s ease-out}
 .sec-chips span{font-size:11.5px;padding:2px 9px;border-radius:99px;background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn)}
 @keyframes adIn{from{opacity:0;transform:translateY(-4px)}}
+.full-tip{position:fixed;z-index:60;padding:9px 12px;border-radius:10px;background:var(--panel);color:var(--text);font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word;box-shadow:0 10px 32px rgba(0,0,0,.2),0 0 0 1px var(--line);pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .12s,transform .12s}
+.full-tip.on{opacity:1;transform:none}
 .sec-b{flex:1;min-height:0;padding:2px 14px 12px;overflow:auto}
 .up{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
 /* 추천 카드: 한 번에 한 줄만 보이고, 스크롤하면 다음 줄로 딱 넘어간다 */
@@ -1163,6 +1165,19 @@ $('#sec')?.addEventListener('click', async e => {
   const b = e.target.closest('.up-i[data-job]'); if (!b) return;
   open = true; sel = b.dataset.job; localStorage.setItem('sel', sel); editing = false; lastSig = ''; render();
 });
+// 비서 줄에서 말줄임으로 잘린 글: 마우스를 올리면 전체 문장을 말풍선으로 (스크롤 영역에 잘리지 않게 화면 위에 띄운다)
+const fullTip = document.createElement('div'); fullTip.className = 'full-tip'; document.body.append(fullTip);
+document.addEventListener('mouseover', e => {
+  const el = e.target.closest?.('.sec-say, .up-i > span, .up-i > b');
+  if (!el || el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) { fullTip.classList.remove('on'); return; }
+  const r = el.getBoundingClientRect(), w = Math.min(360, innerWidth - 16);
+  fullTip.textContent = el.textContent; fullTip.style.width = w + 'px';
+  fullTip.style.left = Math.max(8, Math.min(r.left - 10, innerWidth - w - 8)) + 'px';
+  fullTip.classList.add('on');
+  const h = fullTip.offsetHeight;
+  fullTip.style.top = (r.top - h - 8 >= 8 ? r.top - h - 8 : r.bottom + 8) + 'px';
+});
+document.addEventListener('scroll', () => fullTip.classList.remove('on'), true);
 if (EMBED !== 'msg') { loadPlan(); setInterval(() => { if (!offscreen()) loadPlan(); }, 20000); }
 setInterval(() => document.querySelectorAll('[data-since]').forEach(e => e.textContent = elapsed(e.dataset.since)), 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
