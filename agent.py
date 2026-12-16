@@ -1612,9 +1612,10 @@ def _stage_work(job: dict):
         ask(job, q.get('text', ''), q.get('options') or [], context=rep.get('summary', ''))
         job['question']['resume_stage'] = 'matched'
         return
-    job['status'] = 'ready'
+    # 선생님 지시·답을 받아 마친 일은 다시 '지시 대기'로 올리지 않는다 — AI 가 할 수 있는 건 이미 했으니 남은 건 선생님 몫
+    job['status'] = 'manual' if ans else 'ready'
     n_out, n_chk = len(rep.get('outputs') or []), len(rep.get('needs_check') or [])
-    job_log(job, f"준비 완료: 파일 {n_out}개, 확인 필요 {n_chk}곳 — {rep.get('summary', '')[:80]}")
+    job_log(job, f"준비 완료: 파일 {n_out}개, 확인 필요 {n_chk}곳 — {rep.get('summary', '')[:80]}" + (' → 직접 할 일로' if ans else ''))
 
 
 def neis_url() -> str:
