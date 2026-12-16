@@ -115,6 +115,13 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 .odot::before{content:'';position:absolute;inset:-7px}
 .odot:hover{background:var(--accent);transform:scale(1.4)}
 .col-b .empty{padding:14px 6px}
+.sch-w{margin-left:auto;font-size:11px;font-weight:600;color:#fff;background:var(--warn);border-radius:99px;padding:1px 8px}
+.card.sch{padding-bottom:7px} .card.sch.warn{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--warn) 55%,transparent)}
+.si{display:flex;align-items:center;gap:7px;font-size:12px;margin-top:5px;min-width:0}
+.si-d{flex:none;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums;min-width:34px}
+.si-l{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .si-l.mu{color:var(--muted)}
+.si-s{flex:none;font-size:11px;font-weight:600} .si-s.ok{color:var(--ok)} .si-s.mu{color:var(--faint)} .si-s.bad{color:var(--warn)}
+.si-b{flex:none;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--warn);color:#fff}
 @media (max-width:860px){.board{grid-template-columns:repeat(2,minmax(0,1fr));overflow:auto}}
 .done-btn{font-size:12.5px;padding:4px 12px;border-radius:99px;background:var(--fill);flex:none}
 .done-btn:hover{background:var(--ok);color:#fff}
@@ -358,6 +365,16 @@ textarea.draft:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accen
 .cl .w{flex:none;width:44px;font-weight:600;font-size:12px;padding-top:1px} .cl.me .w{color:var(--accent)} .cl.ai .w{color:var(--muted)}
 .cl .t{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word} .cl .m{flex:none;font-size:11px;color:var(--faint)}
 .ruleok{margin-left:6px;font-size:12px;color:var(--ok)}
+.bf-got{margin:0 0 8px;font-size:12.5px;color:var(--muted)}
+.bf-got .dt{font-weight:500}
+.bf-todo{margin:0;padding:0;list-style:none;counter-reset:bf;display:grid;gap:6px}
+.bf-todo li{counter-increment:bf;display:flex;gap:9px;font-size:14px;line-height:1.5}
+.bf-todo li::before{content:counter(bf);flex:none;width:20px;height:20px;margin-top:1px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:11.5px;font-weight:700;display:grid;place-items:center}
+.bf-todo .dt,.gi-d{color:var(--accent);font-weight:600}
+.bf-none{margin:0;font-size:13.5px;color:var(--muted)}
+.bf-ai{margin-top:10px;font-size:12.5px;color:var(--muted)}
+.bf-ai summary{cursor:pointer;width:max-content;list-style:none} .bf-ai summary::before{content:'▸ '} .bf-ai[open] summary::before{content:'▾ '}
+.bf-ai p{margin:5px 0 0;line-height:1.55}
 .bss{display:flex;flex-wrap:wrap;gap:4px 6px}.bs{font-size:12px;color:var(--muted);background:var(--fill);border-radius:6px;padding:1px 7px}.bs b{font-weight:600;margin-right:5px;color:var(--text)}
 .cq{margin:10px 0 4px;font-size:13px;font-weight:600}.cmem{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--muted);cursor:pointer}
 .gi{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13px} .gi + .gi{border-top:1px solid var(--line)}
@@ -502,12 +519,16 @@ async function copyText(s){
 }
 
 const STAGE = {classified:'첨부 받는 중', downloaded:'예전 자료 찾는 중', matched:'작성 중', neis:'NEIS 조회 중'};
-const KINDS = [['form','양식작성'],['task','일반업무'],['reply','회신만'],['info','안내']];
+const KINDS = [['form','양식작성'],['task','일반업무'],['reply','회신만'],['event','일정 전달'],['info','안내']];
 const groupOf = j => j.status==='needs_input' ? 'ask' : j.status==='ready' ? 'ready'
   : j.status==='manual' ? 'manual' : (j.status==='closed'||j.status==='done') ? 'closed' : 'work';
 const ORDER = {ask:0, ready:1, work:2, manual:3, closed:4};
-// 칸반 4단계: 접수 → 지시 대기(선생님이 볼 차례) → 진행 중(AI) → 직접 할 일. 완료한 일은 보드에서 빠진다
-const STAGES = [['new','접수'],['wait','지시 대기'],['run','진행 중'],['mine','직접 할 일']];
+// 칸반: 일정 접수(일정 전달 쪽지가 구글에 들어갔는지) · 지시 대기(선생님이 볼 차례) · 진행 중(AI) · 직접 할 일. 완료한 일은 보드에서 빠진다
+const STAGES = [['sched','일정 접수'],['wait','지시 대기'],['run','진행 중'],['mine','직접 할 일']];
+let SCH = null, schAt = 0, schBusy = {};
+async function loadSched(fresh){
+  try { const d = await (await fetch('/api/sched' + (fresh ? '?fresh=1' : ''))).json(); if (d.jobs) { SCH = d; schAt = Date.now(); renderConvs(); } } catch(e) {}
+}
 const WAIT_TAG = {ask:'질문', ready:'검토'};
 let pendingJob = null;   // 방금 지시를 보냈는데 서버가 아직 작업을 시작하지 않은 작업 {id, t}
 const isWorking = j => S.busy_job===j.id;
@@ -521,11 +542,12 @@ const elHtml = (job) => { const s = job ? (S.job_since || S.busy_since) : S.busy
   return s ? `<span class="el" data-since="${esc(s)}">${elapsed(s)}</span>` : ''; };
 function stageOf(j){
   const g = groupOf(j);
+  if (j.kind === 'event' && SCH && SCH.jobs[j.id]) return 'sched';
   if (g==='closed') return 'done';
   if (isWorking(j) || isPending(j) || isQueued(j)) return 'run';   // 지시를 반영하는 동안(줄 선 동안도)은 진행 중 칸으로
   if (g==='manual') return 'mine';
   if (WAIT_TAG[g]) return 'wait';
-  return isWorking(j) || isPending(j) || isQueued(j) || ['downloaded','matched','neis'].includes(j.status) ? 'run' : 'new';
+  return 'run';   // 접수 칸은 없앴다: 처리를 기다리는 일도 진행 중 칸에
 }
 function stLabel(j){
   const g = groupOf(j);
@@ -571,11 +593,13 @@ function renderConvs(){
   if (dragJob) return;   // 끄는 동안에는 다시 그리지 않는다
   const q = ($('#cq').value||'').trim();
   const jobs = S.jobs.filter(j => !q || (j.label + j.msg.from + (j.msg.title||'')).includes(q));
-  const by = {new:[], run:[], wait:[], mine:[], done:[]};
+  if (!SCH || Date.now() - schAt > 60000) { schAt = Date.now(); loadSched(); }
+  const by = {sched:[], run:[], wait:[], mine:[], done:[]};
   for (const j of jobs) by[stageOf(j)].push(j);
-  for (const k of ['new','run','wait','mine']) by[k].sort((a,b) => (ORDER[groupOf(a)]-ORDER[groupOf(b)]) || (b.msg.date > a.msg.date ? 1 : -1));
+  by.sched.sort((a,b) => schWarn(b) - schWarn(a) || (b.msg.date > a.msg.date ? 1 : -1));
+  for (const k of ['run','wait','mine']) by[k].sort((a,b) => (ORDER[groupOf(a)]-ORDER[groupOf(b)]) || (b.msg.date > a.msg.date ? 1 : -1));
   by.done.sort((a,b) => (b.updated||'') > (a.updated||'') ? 1 : -1);
-  const card = j => { const g = groupOf(j), rid = j.id.split('_recv').pop();
+  const card = j => { if (stageOf(j) === 'sched') return schCard(j); const g = groupOf(j), rid = j.id.split('_recv').pop();
     const q = isQueued(j), live = isWorking(j) || isPending(j) || q;
     return `<div class="card ${open&&j.id===sel?'sel':''} ${q?'queued':live?'working':''}" data-conv="${esc(j.id)}"${live || g==='closed' ? '' : ' draggable="true"'}>
       <button class="odot" data-openmsg="${esc(rid)}" title="쪽지 원문 보기" aria-label="쪽지 원문 보기"></button>
@@ -590,9 +614,34 @@ function renderConvs(){
     return;
   }
   $('#convs').innerHTML = STAGES.map(([k, l]) => { const list = by[k];
-    return `<section class="col ${k}" data-stage="${k}"><div class="col-h">${l}<span class="n">${by[k].length}</span></div>
+    const warn = k === 'sched' ? list.reduce((n, j) => n + schWarn(j), 0) : 0;
+    return `<section class="col ${k}" data-stage="${k}"><div class="col-h">${l}<span class="n">${by[k].length}</span>${warn ? `<span class="sch-w" title="구글에 안 들어간 일정">빠짐 ${warn}</span>` : ''}</div>
       <div class="col-b">${list.map(card).join('') || '<div class="empty">없음</div>'}</div></section>`; }).join('');
 }
+
+// 일정 접수 카드: 쪽지의 날짜 항목마다 구글 캘린더·태스크에 들어갔는지
+const SCH_ST = {cal: ['ok','✓ 캘린더'], task: ['ok','✓ 태스크'], dup: ['ok','✓ 이미 있음'], done: ['mu','완료'], past: ['mu','지난 일'],
+  lost: ['bad','캘린더에서 없어짐'], none: ['bad','안 들어감']};
+const schWarn = j => ((SCH && SCH.jobs[j.id]) || []).filter(x => x.st === 'none' || x.st === 'lost').length;
+function schCard(j){
+  const its = SCH.jobs[j.id] || [], rid = j.id.split('_recv').pop(), t0 = new Date().toLocaleDateString('sv');
+  const rows = its.filter(x => x.due >= t0 || x.st === 'none').slice(0, 4).map(x => { const [c, l] = SCH_ST[x.st] || ['mu', x.st];
+    const fix = (x.st === 'none' || x.st === 'lost') && SCH.google === 'ready';
+    return `<div class="si"><span class="si-d">${+x.due.slice(5,7)}/${+x.due.slice(8)}</span><span class="si-l" title="${esc(x.label)}">${esc(x.label)}</span>` +
+      (schBusy[x.key] ? '<span class="si-s mu">넣는 중…</span>' : fix ? `<button class="si-b" data-sadd="${esc(x.key)}" data-kind="${x.kind}">${x.kind === 'event' ? '캘린더에' : '태스크에'} 넣기</button>` : `<span class="si-s ${c}">${l}</span>`) + '</div>'; }).join('');
+  return `<div class="card sch ${schWarn(j) ? 'warn' : ''} ${open&&j.id===sel?'sel':''}" data-conv="${esc(j.id)}">
+    <button class="odot" data-openmsg="${esc(rid)}" title="쪽지 원문 보기" aria-label="쪽지 원문 보기"></button>
+    <div class="card-t" title="${esc(j.label)}">${esc(j.label)}</div><div class="card-m">${esc(sender(j))} · ${esc(relTime(j.msg.date))}</div>
+    ${rows || '<div class="si"><span class="si-l mu">날짜를 찾지 못했어요 · 할일 탭에서 확인</span></div>'}</div>`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-sadd]'); if (!b) return;
+  e.stopPropagation(); const key = b.dataset.sadd; schBusy[key] = 1; renderConvs();
+  const r = await fetch('/api/bulk', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({kind: b.dataset.kind, keys: [key]})}).then(r => r.json()).catch(() => ({error: '연결 오류'}));
+  delete schBusy[key];
+  toast(r.error ? '넣지 못했어요: ' + r.error : r.created?.length ? '구글에 넣었어요' : r.skipped?.length ? '구글에 이미 있는 것과 같아서 건너뛰었어요' : '넣지 못했어요');
+  loadSched(true);
+}, true);
 
 // ── 오른쪽: 대화 ──
 function attach(path, label){
@@ -635,6 +684,17 @@ function evidence(j){
     <button class="gh sm" data-openmsg="${esc(j.id.split('_recv').pop())}" style="margin-top:8px">쪽지 원문 보기</button></div>`);
   return `<div class="srcbg on" data-srcx><div class="srcbox" role="dialog" aria-label="출처"><div class="src-h">${ico('info')}<b>출처 · 이렇게 판단한 근거</b><button class="x-btn" data-srcx title="닫기 (Esc)">✕</button></div><div class="src-b">${o.join('')}</div></div></div>`;
 }
+// 업무 요약: 해야 할 일을 짧은 항목으로 (새 분류는 배열, 예전 것은 문장을 나눈다), 날짜는 굵게
+const DT_RE = /(\d{1,2}\/\d{1,2}(?:\s*\([월화수목금토일]\))?(?:\s*\d{1,2}:\d{2})?(?:\s*까지)?)/g;
+const hiDate = t => esc(t).replace(DT_RE, '<b class="dt">$1</b>');
+function todoList(t){
+  if (Array.isArray(t)) return t.filter(Boolean);
+  t = String(t || '').trim();
+  if (!t || t === '따로 할 일 없음') return [];
+  return t.split(/(?<=[.다함음])\s+|,\s+(?=\d{1,2}\/\d{1,2})/).map(x => x.trim()
+    .replace(/\s*(?:을|를)\s+(\S+?)해야\s*(?:함|합니다)\.?$/, ' $1').replace(/\s*해야\s*(?:함|합니다)\.?$/, '')
+    .replace(/\s*(?:을|를)\s*마치고$/, ' 완료').replace(/[.,]$/, '')).filter(Boolean);
+}
 function bubbles(j){
   const g = groupOf(j), r = j.report || {}, o = [], rid = j.id.split('_recv').pop();
   const busy = isWorking(j) || isPending(j) || isQueued(j);
@@ -649,13 +709,13 @@ function bubbles(j){
   // 업무 요약: 무슨 일을 받았고 무엇을 해야 하는지 (AI 보고서 > 분류 때 정리 > 쪽지 요약·할 일 이름)
   const bf = {...(j.brief||{}), ...Object.fromEntries(Object.entries(r.brief||{}).filter(([,v])=>v))};
   const got = bf.got || j.msg.summary || '';
-  const todo = bf.todo || (j.kind !== 'info' ? j.label + (j.due ? ` · ${+j.due.slice(5,7)}/${+j.due.slice(8,10)}까지` : '') : '따로 할 일 없음');
-  const rows = [['받은 일', esc(got || '-')], ['해야 할 일', esc(todo || '-')]];
-  if (r.summary) rows.push(['AI가 한 일', esc(r.summary)]);
-  else if (sum) rows.push(['AI가 할 일', esc(j.prep || sum)]);
-  const basis = (r.basis||[]).filter(x => x && x.text).slice(0, 3);
-  if (basis.length) rows.push(['근거', `<span class="bss">${basis.map(x=>`<span class="bs">${x.src?`<b>${esc(x.src)}</b>`:''}${esc(x.text)}</span>`).join('')}</span>`]);
-  if (got || todo) res.push(sect('t-ink', 'brief', '업무 요약', kv(rows), srcBtn));
+  let todo = todoList(bf.todo);
+  if (!todo.length && bf.todo === undefined && !['info','event'].includes(j.kind)) todo = [j.label + (j.due ? ` · ${+j.due.slice(5,7)}/${+j.due.slice(8,10)}까지` : '')];
+  const ai = r.summary || (sum ? j.prep || sum : '');
+  if (got || todo.length) res.push(sect('t-ink', 'brief', '업무 요약',
+    (got ? `<p class="bf-got">${hiDate(got)}</p>` : '') +
+    (todo.length ? `<ol class="bf-todo">${todo.map(x => `<li>${hiDate(x)}</li>`).join('')}</ol>` : '<p class="bf-none">따로 할 일 없음</p>') +
+    (ai ? `<details class="bf-ai"><summary>${r.summary ? 'AI가 한 일' : 'AI가 할 일'}</summary><p>${esc(ai)}</p></details>` : ''), srcBtn));
   if (g==='ask'){
     const q = j.question || {};
     res.push(sect('t-warn hi', 'ask', 'AI가 묻습니다', `<p class="lead">${esc(q.text)}</p>${q.context?`<p class="sub">${esc(q.context)}</p>`:''}
@@ -858,12 +918,12 @@ document.addEventListener('dragstart', e => {
 });
 document.addEventListener('dragover', e => {
   if (!dragJob) return;
-  const c = e.target.closest?.('.col[data-stage]'); if (!c) { colOff(); return; }
+  const c = e.target.closest?.('.col[data-stage]:not([data-stage=sched])'); if (!c) { colOff(); return; }
   e.preventDefault(); e.dataTransfer.dropEffect = 'move';
   if (!c.classList.contains('drop')) { colOff(); c.classList.add('drop'); }
 });
 document.addEventListener('drop', async e => {
-  const c = dragJob && e.target.closest?.('.col[data-stage]'); if (!c) return;
+  const c = dragJob && e.target.closest?.('.col[data-stage]:not([data-stage=sched])'); if (!c) return;
   e.preventDefault();
   const id = dragJob, to = c.dataset.stage, j = S.jobs.find(x => x.id===id);
   if (!j || stageOf(j)===to) return;

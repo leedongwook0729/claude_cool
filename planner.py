@@ -235,7 +235,7 @@ def gather(date: dt.date | None = None) -> dict:
         if agent.enabled():
             for j in agent.list_jobs():
                 sc = j.get('scan') or {}
-                if j['kind'] != 'info' or not sc.get('need') or sc.get('done') or j['status'] == 'done':
+                if j['kind'] not in agent.QUIET or not sc.get('need') or sc.get('done') or j['status'] == 'done':
                     continue
                 todo.append({'id': 'f:' + j['id'], 'title': sc.get('title', '')[:80], 'due': sc.get('due', ''), 'src': 'scan',
                              'detail': sc.get('why', '')[:200], 'job': j['id']})
@@ -562,7 +562,7 @@ SCAN_SYSTEM = (
 def _scan_items(limit: int = 40) -> list[dict]:
     import agent
     cut = (dt.date.today() - dt.timedelta(days=SCAN_DAYS)).strftime('%Y%m%d')
-    jobs = [j for j in agent.list_jobs() if j['kind'] == 'info' and j['id'][:8] >= cut
+    jobs = [j for j in agent.list_jobs() if j['kind'] in agent.QUIET and j['id'][:8] >= cut
             and j['status'] != 'done' and 'scan' not in j]   # info 는 분류되자마자 closed 가 된다
     jobs.sort(key=lambda j: j['id'], reverse=True)
     return jobs[:limit]

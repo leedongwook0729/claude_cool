@@ -156,6 +156,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._ok(planner.view())
             except Exception as e:  # noqa: BLE001
                 return self._ok({'error': f'{type(e).__name__}: {e}'}, 500)
+        if u.path == '/api/sched':   # 자동 업무 [일정 접수] 칸: 일정 전달 쪽지가 구글에 들어갔는지
+            try:
+                return self._ok(sched_view(bool(q.get('fresh'))))
+            except Exception as e:  # noqa: BLE001
+                return self._ok({'error': f'{type(e).__name__}: {e}'}, 500)
         if u.path == '/api/plan/chat':   # 비서와 나눈 대화
             import chat
             return self._ok(chat.view())
@@ -287,6 +292,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 return self._ok({'ok': False, 'error': f'{type(e).__name__}: {e}'})
         if u.path in ('/api/bulk', '/api/event_create', '/api/done', '/api/kind', '/api/settings'):
+            SCACHE.clear()
             GCACHE.clear()     # 등록·완료가 바뀌면 다음 할일 탭에서 구글 항목을 새로 가져온다
         if u.path == '/api/open_file':   # 첨부파일 열기 / 폴더에서 보기 (그 쪽지의 첨부로 찾은 파일만)
             try:
@@ -464,6 +470,8 @@ class Handler(BaseHTTPRequestHandler):
                     res = coolmsg.bulk_register(con, kind, [str(k) for k in body.get('keys') or []])
                 finally:
                     con.close()
+                SCACHE.clear()
+                GCACHE.clear()
                 return self._send(200, json.dumps(res, ensure_ascii=False), 'application/json; charset=utf-8')
             except PermissionError as e:
                 return self._send(401, json.dumps({'error': str(e), 'need_login': 'Claude' not in str(e)}, ensure_ascii=False), 'application/json; charset=utf-8')
@@ -568,6 +576,54 @@ def move_item(b: dict) -> dict:
         import agent
         agent.move_due(key.split('|')[0], old, new)
     return {'ok': True}
+
+
+SCACHE = {}   # 일정 접수 칸 (구글 캘린더를 자주 부르지 않게 잠깐 보관)
+
+
+def sched_view(fresh=False) -> dict:
+    """일정 전달로 분류한 최근 쪽지마다, 할일 탭이 뽑은 날짜 항목이 구글 캘린더·태스크에 들어갔는지.
+    st: cal·task(들어감) / dup(구글에 이미 있던 것과 같음) / lost(넣었는데 캘린더에서 없어짐) / none(아직 안 들어감) / done / past"""
+    import datetime as _dt
+    import time
+    import agent
+    import gtasks
+    hit = SCACHE.get('v')
+    if hit and not fresh and time.time() - hit[0] < 45:
+        return hit[1]
+    today = _dt.date.today()
+    cut = (today - _dt.timedelta(days=30)).strftime('%Y%m%d')
+    jobs = [j for j in agent.list_jobs() if j['kind'] == 'event' and j['id'][:8] >= cut]
+    ids = {j['msg']['id'] for j in jobs}
+    with LOCK:
+        con = coolmsg.connect()
+    try:
+        items = [t for t in coolmsg.todos(con, lookback_days=35, upcoming_days=365, include_past=True) if t['msg_id'] in ids]
+    finally:
+        con.close()
+    g_state, cal_ids = gtasks.status().get('state'), None
+    if g_state == 'ready' and items:
+        try:
+            cal_ids = {e['id'] for e in gtasks.list_events(today.isoformat(), (today + _dt.timedelta(days=180)).isoformat(), set())}
+        except Exception:  # noqa: BLE001  구글이 응답하지 않으면 '없어짐'은 따지지 않는다
+            cal_ids = None
+    t0, out = today.isoformat(), {}
+    for j in jobs:
+        its = []
+        for t in sorted((t for t in items if t['msg_id'] == j['msg']['id'] and t['kind'] in ('event', 'task')), key=lambda t: t['due']):
+            r = t.get('reg') or {}
+            slot = 'cal' if r.get('cal') else 'task' if r.get('task') else ''
+            v = r.get(slot) if slot else None
+            st = ('done' if t['done'] else 'dup' if v == 'dup'
+                  else 'lost' if slot == 'cal' and isinstance(v, str) and v != 'new' and cal_ids is not None and t['due'] >= t0 and v not in cal_ids
+                  else slot if slot else 'past' if t['due'] < t0 else 'none')
+            its.append({'key': t['key'], 'due': t['due'], 'kind': t['kind'], 'st': st,
+                        'label': (t.get('label') or t.get('summary') or t.get('snippet') or '')[:60]})
+        if any(x['due'] >= t0 for x in its) or (not its and j['id'][:8] >= (today - _dt.timedelta(days=3)).strftime('%Y%m%d')):
+            out[j['id']] = its
+    res = {'google': g_state, 'jobs': out}
+    SCACHE['v'] = (time.time(), res)
+    return res
 
 
 GCACHE = {}   # (from, to) → (시각, 결과). 탭을 오갈 때마다 구글을 부르지 않도록 잠깐 보관
