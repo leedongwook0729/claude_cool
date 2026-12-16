@@ -163,7 +163,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._ok({'error': f'{type(e).__name__}: {e}'}, 500)
         if u.path == '/api/plan/chat':   # 비서와 나눈 대화
             import chat
-            return self._ok(chat.view())
+            return self._ok(chat.view(str(q.get('focus') or '')[:120]))
+        if u.path == '/api/plan/source':   # 비서 추천 카드의 원문 (받은 쪽지·자동 업무 요약)
+            import chat
+            import planner
+            planner.GOOGLE = google_items
+            try:
+                return self._ok(chat.source(str(q.get('id') or '')[:120]))
+            except Exception as e:  # noqa: BLE001
+                return self._ok({'error': f'{type(e).__name__}: {e}'}, 500)
         if u.path == '/api/settings' and q.get('lite'):   # 첫 화면용: 설정값만 빠르게
             return self._send(200, json.dumps({'settings': coolmsg.load_settings()}, ensure_ascii=False),
                               'application/json; charset=utf-8')
@@ -270,7 +278,8 @@ class Handler(BaseHTTPRequestHandler):
             import planner
             planner.GOOGLE = google_items
             b = self._json()
-            return self._ok(chat.clear() if b.get('clear') else chat.say(str(b.get('text') or '')))
+            fc = str(b.get('focus') or '')[:120]
+            return self._ok(chat.clear(fc) if b.get('clear') else chat.say(str(b.get('text') or ''), fc))
         if u.path == '/api/plan/scan':   # 오늘의 비서 [업무 찾기]: 놓친 할 일 다시 찾기
             import planner
             planner.GOOGLE = google_items

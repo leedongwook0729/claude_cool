@@ -28,6 +28,9 @@ MCP = 'mcp__cool__'
 SYSTEM = (
     '너는 {ME}의 비서다. 선생님이 대화창에서 하는 말에 답하고, 필요하면 비서의 오늘 일정이나 시간표를 고친다. '
     '입력 JSON: state(지금 비서가 아는 것), history(앞선 대화), say(이번에 하신 말). '
+    'focus 가 있으면 선생님이 비서 추천 카드 하나(focus.id 의 할 일)를 열고 그 일에 대해 하시는 말이다. focus.msg 는 그 일의 받은 쪽지 원문이다. '
+    '그 일을 어떻게 하면 되는지 묻거나 시키면 원문과 첨부를 확인해 구체적으로 답하고, 답장·회신 문구를 부탁하면 보낼 수 있는 초안을 reply 에 그대로 써 준다(보내기는 선생님이 한다). '
+    '「끝냈어요」「내일 할게요」처럼 그 일의 일정을 바꾸는 말이면 focus.id 로 done·skip·later 를 쓴다. '
     'state.special_days 는 시험 기간·단축수업처럼 평소 시간표 대신 쓰는 기간이다(days 는 날짜별 교시 배정, 날짜가 없으면 배정을 모른다는 뜻, {} 는 배정 없음). '
     '쪽지로 확인할 수 있는 것은 되묻지 말고 도구로 직접 찾아본다. 감독표·타종표·일과표 같은 첨부는 find_attachments 로 찾아 read_attachment 로 내용을 읽는다. '
     '찾아도 모르는 것은 모른다고 하고, 추측한 것은 추측이라고 말한다. '
@@ -82,45 +85,82 @@ def extras(date: str) -> list:
     return [x for x in _load()['extra'] if x['date'] == date]
 
 
-def view() -> dict:
+def view(focus: str = '') -> dict:
+    """focus: 추천 카드 하나(할 일 id)에 대한 대화만. 비우면 [말 걸기] 대화."""
     with _LOCK:
-        return {'log': _load()['log'], 'state': STATE['state'],
-                'sec': int(time.time() - STATE['since']) if STATE['state'] == 'running' else 0}
+        run = STATE['state'] == 'running' and STATE.get('focus', '') == focus
+        return {'log': [x for x in _load()['log'] if x.get('focus', '') == focus], 'state': 'running' if run else 'idle',
+                'busy': STATE['state'] == 'running', 'sec': int(time.time() - STATE['since']) if run else 0}
 
 
-def clear() -> dict:
+def clear(focus: str = '') -> dict:
     with _LOCK:
         d = _load()
-        d['log'] = []
+        d['log'] = [x for x in d['log'] if x.get('focus', '') != focus]
         _save(d)
     return {'ok': True}
 
 
-def _log(who: str, text: str, did=None):
+def _log(who: str, text: str, did=None, focus: str = ''):
     with _LOCK:
         d = _load()
-        d['log'].append({'who': who, 'text': text, 'at': dt.datetime.now().strftime('%Y-%m-%d %H:%M'), **({'did': did} if did else {})})
+        d['log'].append({'who': who, 'text': text, 'at': dt.datetime.now().strftime('%Y-%m-%d %H:%M'),
+                         **({'did': did} if did else {}), **({'focus': focus} if focus else {})})
         _save(d)
 
 
+def source(pid: str) -> dict:
+    """추천 카드의 할 일 id → 그 일의 원래 자리(받은 쪽지 원문, 자동 업무 요약, 구글 태스크 메모)."""
+    import planner
+    t = next((x for x in planner.gather()['todo'] if x['id'] == pid), None) or {}
+    out = {'id': pid, 'title': t.get('title', ''), 'detail': t.get('detail', ''), 'due': t.get('due', ''), 'src': t.get('src', ''),
+           'job': t.get('job', ''), 'msg': None, 'todo': []}
+    mid = 0
+    if t.get('job'):
+        try:
+            import agent
+            j = agent.load_job(t['job']) or {}
+            mid = int(j.get('msg', {}).get('id') or 0)
+            b = {**(j.get('brief') or {}), **{k: v for k, v in ((j.get('report') or {}).get('brief') or {}).items() if v}}
+            out['todo'] = b.get('todo') if isinstance(b.get('todo'), list) else [b['todo']] if b.get('todo') else []
+        except Exception:  # noqa: BLE001
+            pass
+    elif re.match(r't:\d+\|', pid):
+        mid = int(pid[2:].split('|')[0])
+    if mid:
+        con = coolmsg.connect()
+        try:
+            m = coolmsg.get_message(con, mid, 'recv')
+        finally:
+            con.close()
+        if m:
+            own = coolmsg.QUOTE_RE.split(m['text'])[0].strip() or m['text']
+            out['msg'] = {'id': mid, 'from': m.get('from', ''), 'date': m['date'][:16], 'text': own[:6000],
+                          'files': [f['name'] for f in m['files']]}
+    return out
+
+
 # ---------------------------------------------------------------- 대화
-def say(text: str) -> dict:
+def say(text: str, focus: str = '') -> dict:
     text = (text or '').strip()[:2000]
     if not text:
         return {'ok': False, 'error': '내용이 없습니다'}
     with _LOCK:
         if STATE['state'] == 'running':
-            return {'ok': False, 'error': '앞의 말에 답하는 중이에요'}
-        STATE.update(state='running', since=time.time())
-        hist = [{k: x[k] for k in ('who', 'text', 'at', 'did') if k in x} for x in _load()['log'][-12:]]
-        _log('me', text)
-    threading.Thread(target=_work, args=(text, hist), daemon=True).start()
+            return {'ok': False, 'error': '비서가 다른 말에 답하는 중이에요. 잠시 뒤에 보내 주세요'}
+        STATE.update(state='running', since=time.time(), focus=focus)
+        hist = [{k: x[k] for k in ('who', 'text', 'at', 'did') if k in x} for x in _load()['log'] if x.get('focus', '') == focus][-12:]
+        _log('me', text, focus=focus)
+    threading.Thread(target=_work, args=(text, hist, focus), daemon=True).start()
     return {'ok': True}
 
 
-def _work(text: str, hist: list):
+def _work(text: str, hist: list, focus: str = ''):
     try:
-        out = _ask({'state': _state(), 'history': hist, 'say': text})
+        data = {'state': _state(), 'history': hist, 'say': text}
+        if focus:
+            data['focus'] = source(focus)
+        out = _ask(data)
         did = []
         for a in (out.get('actions') or [])[:12]:
             try:
@@ -129,14 +169,14 @@ def _work(text: str, hist: list):
                 r = f'⚠ 처리하지 못했어요 ({type(e).__name__})'
             if r:
                 did.append(r)
-        _log('ai', str(out.get('reply') or '').strip()[:3000] or '네, 처리했어요.', did)
+        _log('ai', str(out.get('reply') or '').strip()[:3000] or '네, 처리했어요.', did, focus)
         if any(not x.startswith('⚠') for x in did):
             _replan()
     except PermissionError as e:
-        _log('ai', f'⚠ {e}')
+        _log('ai', f'⚠ {e}', focus=focus)
     except Exception as e:  # noqa: BLE001
         msg = '시간이 너무 오래 걸려 멈췄어요. 다시 말씀해 주세요.' if 'Timeout' in type(e).__name__ else f'답하지 못했어요: {str(e)[:200]}'
-        _log('ai', '⚠ ' + msg)
+        _log('ai', '⚠ ' + msg, focus=focus)
     finally:
         STATE['state'] = 'idle'
 
