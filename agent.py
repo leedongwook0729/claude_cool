@@ -1425,6 +1425,25 @@ def guide_check(template_hwpx: str, output_hwpx: str) -> list[str]:
 
 
 def stage_work(job: dict):
+    """작업 폴더는 AI 가 파일을 만들 때를 위해 먼저 만들어 두되, 끝나고 비어 있으면 지운다 (회신만 하는 일 등)."""
+    try:
+        _stage_work(job)
+    finally:
+        _drop_empty_out(job)
+
+
+def _drop_empty_out(job: dict):
+    d = job.get('output_dir')
+    try:
+        if d and os.path.isdir(d) and not os.listdir(d):
+            os.chmod(d, 0o777)          # 구글 드라이브가 읽기 전용 표시를 붙여 두면 지우지 못한다
+            os.rmdir(d)
+            job.pop('output_dir', None)
+    except OSError:
+        pass
+
+
+def _stage_work(job: dict):
     if job['kind'] not in ('form', 'task', 'reply'):
         job['status'] = 'closed'
         return
