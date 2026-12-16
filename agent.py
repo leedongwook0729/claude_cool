@@ -735,7 +735,9 @@ WORK_SYSTEM = """\
 - kind=task / reply: prep 에 적힌 준비를 한다. 필요한 자료는 쿨메신저 도구·드라이브에서 찾고, 만든 자료는 output_dir 에 둔다.
   파일은 실제로 제출·회신 첨부·인쇄할 결과물(채운 양식, 보낼 표·명단 등)만 만든다. 체크리스트·점검표·절차 정리·요약 메모(.md·.txt 등)는
   파일로 만들지 않는다 — 그 내용은 report 의 manual(선생님이 할 일을 날짜·메뉴 경로까지 한 줄씩, 짧게)·needs_check·brief 에 적으면 대시보드에 보인다.
-  만들 결과물이 없으면 output_dir 는 비워 둔다.
+  쿨메신저 첨부(attachments) 가운데 선생님이 이 일에 그대로 쓸 원본(제출·회신에 첨부할 파일, 출력할 자료, 손으로 채울 양식)은
+  cp 로 output_dir 에 복사하고 outputs 에 넣는다. 참고만 하는 공문, 이미 채운 사본을 만든 양식의 원본은 복사하지 않는다.
+  만들거나 복사할 결과물이 없으면 output_dir 는 비워 둔다.
   교실 지도·참석·결재·NEIS 입력처럼 PC로 할 수 없는 일은 하지 않고 summary 에 '직접 할 일'로 적는다.
 - 쪽지 조회(읽기 전용)는 셸에서: {COOLMSG} show <쪽지ID> / search <키워드> [--sender 이름] /
   thread <이름> / style --to <이름> (내 말투 샘플) / files <키워드>. 파이썬 출력은 이미 UTF-8 로 설정돼 있다.
@@ -1025,7 +1027,9 @@ WORK_SYSTEM_NEON = """\
 - kind=task / reply: prep 에 적힌 준비를 한다. 필요한 자료는 쿨메신저 도구·드라이브에서 찾고, 만든 자료는 output_dir 에 둔다.
   파일은 실제로 제출·회신 첨부·인쇄할 결과물(채운 양식, 보낼 표·명단 등)만 만든다. 체크리스트·점검표·절차 정리·요약 메모(.md·.txt 등)는
   파일로 만들지 않는다 — 그 내용은 report 의 manual(선생님이 할 일을 날짜·메뉴 경로까지 한 줄씩, 짧게)·needs_check·brief 에 적으면 대시보드에 보인다.
-  만들 결과물이 없으면 output_dir 는 비워 둔다.
+  쿨메신저 첨부(attachments) 가운데 선생님이 이 일에 그대로 쓸 원본(제출·회신에 첨부할 파일, 출력할 자료, 손으로 채울 양식)은
+  cp 로 output_dir 에 복사하고 outputs 에 넣는다. 참고만 하는 공문, 이미 채운 사본을 만든 양식의 원본은 복사하지 않는다.
+  만들거나 복사할 결과물이 없으면 output_dir 는 비워 둔다.
   교실 지도·참석·결재·NEIS 입력처럼 PC로 할 수 없는 일은 하지 않고 summary 에 '직접 할 일'로 적는다.
 - 쪽지 조회(읽기 전용)는 셸에서: {COOLMSG} show <쪽지ID> / search <키워드> [--sender 이름] / thread <이름> / style --to <이름> / files <키워드>.
 - 답장 문구는 report.reply_draft 에만 적는다. 회신문구·답장용 txt 같은 파일은 만들지 않는다(화면에 답장 초안 칸이 따로 있다).
@@ -2401,7 +2405,8 @@ def add_method(text: str) -> dict:
 
 def _shown_outputs(rep: dict) -> list:
     """답장 초안 칸이 있으면, 같은 내용을 담은 회신·답장 txt 파일은 화면에서 뺀다 (예전 작업 정리용)."""
-    outs = rep.get('outputs') or []
+    outs = [o for o in rep.get('outputs') or []      # 지운 파일은 보이지 않게
+            if not (isinstance(o, dict) and os.path.isabs(o.get('path', '')) and not os.path.exists(o['path']))]
     if not rep.get('reply_draft'):
         return outs
     def is_reply_txt(o):
