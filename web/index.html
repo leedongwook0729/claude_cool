@@ -152,11 +152,6 @@ select.sin{text-align:left;margin:0;background:var(--fill-2);color:var(--text);c
 .ttg input{height:30px;margin:0;box-sizing:border-box;min-width:0}
 .ttg.bell td.x button{border:0;background:none;box-shadow:none;min-width:0;height:auto}
 .ttg.bell td.p,.ttg.bell th.p{width:54px}
-.spd{background:var(--fill-2);border-radius:12px;padding:12px;margin-bottom:10px}
-.spd .sin,.spd .ttg input{background:var(--panel)}
-.spd-h{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
-.spd-h .sin{width:auto;margin:0}.spd-h [data-f=name]{flex:1 1 150px;min-width:0;text-align:left}
-.spd-t{overflow-x:auto;overflow-y:hidden}.spd-t .ttg{min-width:480px;margin:0}.spd-t th.tm{width:108px}.spd-t th.now{color:var(--accent);font-weight:600}
 /* 마감 탭: 왼쪽 일정 / 오른쪽 할 일 */
 main:has(#tab-todos:not([hidden])){max-width:1280px}
 .tcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
@@ -1764,40 +1759,6 @@ function drawTimetable(s){
     BELL_TAB = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); drawBell();
   });
 }
-// 설정 → 시간표 → 특별 시간표: 시험 기간처럼 평소 시간표 대신 쓰는 날
-function drawSpecial(list){
-  const box = $('#tt-special'); if (!box) return;
-  const sp = JSON.parse(JSON.stringify(list || [])), today = isoDay(new Date());
-  const save = async () => { await saveSetting('special_days', sp); drawSpecial(SETTINGS.special_days); };
-  const daysOf = x => { const o = [], d = new Date(x.from + 'T00:00:00'), e = new Date(x.to + 'T00:00:00');
-    for (; d <= e && o.length < 10; d.setDate(d.getDate() + 1)) if (d.getDay() % 6) o.push(isoDay(d)); return o; };
-  box.innerHTML = sp.map((x, i) => { const ds = daysOf(x), ps = [...new Set(['1', '2', '3', '4', ...x.bell.map(r => r[0])])].sort();
-    return `<div class="spd" data-i="${i}"><div class="spd-h"><input class="sin" data-f="name" value="${esc(x.name)}" maxlength="40" aria-label="이름">
-      <input class="sin" type="date" data-f="from" value="${x.from}" aria-label="시작일"><span>~</span><input class="sin" type="date" data-f="to" value="${x.to}" aria-label="끝나는 날">
-      <button class="ghost" data-spdel="1">삭제</button></div>
-      <div class="spd-t"><table class="ttg bell"><tr><th class="p"></th><th class="tm">시각</th>${ds.map(d => `<th${d === today ? ' class="now"' : ''}>${fmtDay(d)}</th>`).join('')}</tr>
-      ${ps.map(q => `<tr><td class="p">${q}교시</td><td><input data-bell="${q}" value="${esc((x.bell.find(r => r[0] === q) || [])[1] || '')}" placeholder="없음"></td>${ds.map(d =>
-        `<td><input data-day="${d}" data-q="${q}" value="${esc(x.days[d]?.[q] || '')}" maxlength="30" placeholder="${x.days[d] ? '없음' : '미정'}"></td>`).join('')}</tr>`).join('')}
-      <tr><td class="p">점심</td><td><input data-f="lunch" value="${esc(x.lunch)}" placeholder="없음"></td></tr></table></div></div>`; }).join('')
-    + '<button class="ghost" id="spd-add">기간 추가</button>';
-  $('#spd-add').onclick = () => { sp.push({name: '시험 기간', from: today, to: today, bell: [], lunch: '', days: {}, src: {}}); save(); };
-  box.querySelectorAll('.spd').forEach(el => { const x = sp[+el.dataset.i];
-    el.querySelector('[data-spdel]').onclick = async () => { if (await askConfirm('이 특별 시간표를 지울까요?', {sub: '그 기간은 평소 시간표로 돌아갑니다.', ok: '지우기'})) { sp.splice(+el.dataset.i, 1); save(); } };
-    el.querySelectorAll('input').forEach(inp => {
-      inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
-      inp.onchange = () => { const v = inp.value.trim(), k = inp.dataset;
-        if (k.bell || k.f === 'lunch') {
-          const t = v.replace(/\s+/g, '').replace('~', '-');
-          if (t && !/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(t)) { notify('시각 형식을 확인해 주세요', '예: 08:50-10:00'); return drawSpecial(SETTINGS.special_days); }
-          if (k.bell) { x.bell = x.bell.filter(r => r[0] !== k.bell); if (t) x.bell.push([k.bell, t]); x.bell.sort((a, b) => a[0] - b[0]); } else x.lunch = t;
-          x.bell_src = 0;   // 손으로 고친 시각은 새 타종표로 덮어쓰지 않는다
-        } else if (k.day) {   // 손으로 고친 날은 감독표로 덮어쓰지 않는다. 다 비우면 다시 자동
-          const o = {}; el.querySelectorAll(`[data-day="${k.day}"]`).forEach(c => { if (c.value.trim()) o[c.dataset.q] = c.value.trim(); });
-          delete x.src[k.day]; if (Object.keys(o).length) x.days[k.day] = o; else delete x.days[k.day];
-        } else { if (!v) return drawSpecial(SETTINGS.special_days); x[k.f] = v; if (x.from > x.to) { if (k.f === 'from') x.to = v; else x.from = v; } }
-        save(); };
-    }); });
-}
 async function loadSettings(){
   const p = await api('/api/settings'); SETTINGS = p.settings;
   const s = p.settings, d = p.data, tk = p.tasks.state;
@@ -1857,10 +1818,9 @@ async function loadSettings(){
     (s.agent_enabled ? sect('시간표', [
       `<div class="ttbox"><h4>내 수업 시간표 <small>칸마다 반과 과목 (예: 3-12 국어)</small></h4><div id="tt-mine"></div></div>`,
       `<div class="ttbox"><h4>학교 일과표 <small>교시별 시각</small>${segHtml('bell_tab', [['mwf','월·수·금'],['tt','화·목']], BELL_TAB)}</h4><div id="tt-bell"></div></div>`,
-      `<div class="ttbox"><h4>특별 시간표 <small>시험 기간은 받은 감독표·타종표로 자동으로 만들어집니다 · 단축수업 등은 직접 추가</small></h4><div id="tt-special"></div></div>`,
       row('다른 시각을 쓰는 반', '내 건물과 3·4교시·점심 시각이 다른 건물의 반 · 예: 1학년, 2-6', `<input class="sin" data-txt="bell_b" value="${esc(s.bell_b || '')}" placeholder="없음" maxlength="120">`),
       row('근무 시간', '비서가 일을 배치할 범위', `<input class="sin" data-txt="work_hours" value="${esc(s.work_hours || '')}" placeholder="08:30-16:30" maxlength="20">`),
-    ], '자동 업무 화면 아래의 할 일 추천이 이 시간표의 빈 시간에 할 일을 배치합니다. 비운 칸은 그 교시가 없는 것으로 봅니다.') : '') +
+    ], '자동 업무 화면 아래의 할 일 추천이 이 시간표의 빈 시간에 할 일을 배치합니다. 비운 칸은 그 교시가 없는 것으로 봅니다. 시험 기간은 받은 감독표·타종표로 자동으로 맞춰지고, 단축수업 같은 날은 비서에게 말하면 바뀝니다.') : '') +
     sect('추가 기능', [
       row('자동 업무', '새 쪽지를 분류하고 양식 채우기·답장 초안을 미리 준비합니다', swHtml('agent_enabled', !!s.agent_enabled)),
     ], '필요한 분만 켜세요. hwpx 스킬과 구글 드라이브(데스크톱)가 필요하고, 쪽지마다 Claude 사용량이 듭니다. 자세한 내용은 bot 폴더의 AGENT.md에 있습니다. 보내기는 언제나 직접 누릅니다.') +
@@ -1879,7 +1839,7 @@ async function loadSettings(){
     '</div>';
 
   const st = $('#st');
-  if ($('#tt-mine')) { drawTimetable(s); drawSpecial(s.special_days); }
+  if ($('#tt-mine')) drawTimetable(s);
   st.querySelectorAll('.seg[data-set]:not([data-set=bell_tab])').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = async () => {
     sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
     const key = sg.dataset.set, v = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v;
