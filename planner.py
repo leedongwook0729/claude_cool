@@ -213,11 +213,20 @@ def gather(date: dt.date | None = None) -> dict:
                 st, rep = j['status'], j.get('report') or {}
                 mid = str(j['msg'].get('id', ''))
                 label = j.get('label') or j['msg'].get('title', '')
+                # 선생님이 업무 창에서 체크한 단계는 빼고 남은 단계만 짠다
+                mdone = set(j.get('manual_done') or [])
+                left = [m for m in rep.get('manual') or [] if m not in mdone]
+                did = [m for m in rep.get('manual') or [] if m in mdone]
                 if st == 'manual':
+                    if rep.get('manual') and not left:
+                        continue
                     todo.append({'id': 'a:' + j['id'], 'title': label, 'due': j.get('due', ''), 'src': 'agent',
-                                 'detail': '; '.join(rep.get('manual') or [])[:300], 'job': j['id']})
-                elif st == 'ready' and rep.get('manual'):
+                                 'detail': (('남은 단계: ' if did else '') + '; '.join(left))[:300]
+                                           + (f" (이미 한 단계: {'; '.join(did)})"[:200] if did else ''), 'job': j['id']})
+                elif st == 'ready' and left:
                     for i, m in enumerate(rep['manual'][:8]):
+                        if m in mdone:
+                            continue
                         todo.append({'id': f'a:{j["id"]}:{i}', 'title': m[:80], 'due': j.get('due', ''), 'src': 'agent',
                                      'detail': label, 'job': j['id']})
                 elif st == 'needs_input':
@@ -320,7 +329,7 @@ def _busy(g: dict) -> list:
 
 
 def _sig(g: dict) -> str:
-    key = json.dumps([[t['id'], t['due']] for t in g['todo']] + [_busy(g)], ensure_ascii=False, sort_keys=True)
+    key = json.dumps([[t['id'], t['due']] + ([t.get('detail', '')] if t.get('src') == 'agent' else []) for t in g['todo']] + [_busy(g)], ensure_ascii=False, sort_keys=True)   # 업무 단계 체크도 바뀐 것으로
     return hashlib.sha1(key.encode('utf-8')).hexdigest()[:12]
 
 

@@ -2431,7 +2431,7 @@ def _gtask_state(j: dict):
 def job_view(j: dict) -> dict:
     rep = j.get('report') or {}
     return {
-        'gtask': _gtask_state(j),
+        'gtask': _gtask_state(j), 'manual_done': j.get('manual_done') or [],
         'id': j['id'], 'kind': j['kind'], 'kind_label': KIND_LABEL.get(j['kind'], j['kind']),
         'status': j['status'], 'label': j.get('label', ''), 'due': j.get('due', ''), 'why': j.get('why', ''),
         'prep': j.get('prep', ''), 'forms': j.get('forms') or [], 'brief': j.get('brief') or {},
@@ -2619,6 +2619,25 @@ def api_post(path: str, b: dict):
             job_log(job, {'manual': '직접 처리로 돌림', 'closed': '끝냄', 'done': '처리 완료 표시'}[st])
             save_job(job)
             return 200, {'ok': True}
+        if path == '/api/manual_check':    # 직접 하실 일 한 줄씩 체크 (글로 기억 — AI 가 목록을 다시 써도 같은 줄은 체크가 남는다)
+            item = str(b.get('item', '')).strip()
+            items = [str(x) for x in ((job.get('report') or {}).get('manual') or [])]
+            if item not in items:
+                return 200, {'ok': False, 'error': '항목을 찾지 못했습니다'}
+            md = [x for x in job.get('manual_done') or [] if x in items and x != item] + ([item] if b.get('done') else [])
+            job['manual_done'] = md
+            job_log(job, ('직접 할 일 체크: ' if b.get('done') else '직접 할 일 체크 풂: ') + item[:60])
+            closed = False
+            if b.get('done') and len(md) == len(items) and job['status'] not in ('closed', 'done'):   # 다 했으면 업무도 완료
+                job['prev_status'] = job['status']
+                job.pop('question', None)
+                job['status'] = 'done'
+                _todo_done(job, True)
+                clean_work(job)
+                job_log(job, '직접 할 일을 모두 체크해서 완료로')
+                closed = True
+            save_job(job)
+            return 200, {'ok': True, 'closed': closed}
         if path == '/api/stage':           # 보드에서 카드를 끌어 단계 바꾸기
             return 200, set_stage(job, str(b.get('to', '')))
         if path == '/api/kind':            # 분류 바꾸기 → 처음 단계부터 다시
