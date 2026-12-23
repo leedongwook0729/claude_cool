@@ -656,8 +656,8 @@ a.ghost{text-decoration:none;display:inline-block}
 <dialog id="add-dlg"></dialog>
 <dialog id="notice-dlg" aria-label="학급 안내"></dialog>
 <dialog id="neis-dlg" aria-label="NEIS 로그인 필요"><div class="nb"><h3>🔑 NEIS 로그인이 필요해요</h3>
-<p>아래 자동 업무가 NEIS 조회를 하려다 로그인이 안 돼 있어 멈췄습니다. 크롬에서 NEIS에 로그인한 뒤 [다시 조회]를 눌러 주세요.</p>
-<ul id="neis-list"></ul><div class="na"><button id="neis-later">나중에</button><button id="neis-open">NEIS 열기</button><button class="pri" id="neis-go">로그인했어요 · 다시 조회</button></div></div></dialog>
+<p>아래 자동 업무가 NEIS 조회를 하려다 로그인이 안 돼 있어 멈췄습니다. 크롬에서 NEIS에 로그인한 뒤 [로그인 완료]를 눌러 주세요.</p>
+<ul id="neis-list"></ul><div class="na"><button id="neis-later">나중에</button><button id="neis-open">NEIS 열기</button><button class="pri" id="neis-go">로그인 완료</button></div></div></dialog>
 <dialog id="cmp-dlg" aria-label="새 쪽지">
   <form method="dialog" novalidate>
     <div class="dlg-h"><h2>새 쪽지</h2></div>
@@ -1637,7 +1637,7 @@ async function checkNeis(){
   if (key === neisSeen || d.open) return;
   if (!document.querySelector('dialog:modal')) d.showModal();
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted')
-    new Notification('NEIS 로그인이 필요해요', {body: r.jobs.map(j => j.label).join(', ') + ' — 로그인 후 대시보드에서 [다시 조회]', tag: 'neis-login'});
+    new Notification('NEIS 로그인이 필요해요', {body: r.jobs.map(j => j.label).join(', ') + ' — 로그인 후 대시보드에서 [로그인 완료]', tag: 'neis-login'});
 }
 const neisAsk = () => { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); };
 const neisSkip = () => { neisSeen = neisJobs.map(j => j.id).sort().join(','); sessionStorage.setItem('neisSeen', neisSeen); };
