@@ -451,6 +451,8 @@ textarea.draft:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accen
   .mchk label{display:flex;gap:8px;align-items:flex-start;cursor:pointer;line-height:1.5}
   .mchk input{margin-top:4px;width:15px;height:15px;accent-color:var(--acc,#0a7cff);flex:none}
   .mchk li.on span{color:#9a9a9a;text-decoration:line-through}
+  .mchk .nx{display:block;font-size:12px;color:var(--acc,#0a7cff);margin:1px 0 0 23px}
+  .autonote{font-size:12.5px;color:#666;margin:6px 0 0;line-height:1.5}
   .mc-n{font-weight:400;color:#888;font-size:12px;margin-left:4px}
   .sch-b{margin-left:8px;border:0;border-radius:99px;background:var(--warn);color:#fff;font-size:11.5px;font-weight:600;padding:2px 9px;cursor:pointer}
   #schPop{position:fixed;top:52px;left:16px;width:min(380px,92vw);max-height:70vh;overflow:auto;background:var(--panel,#fff);border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.22);padding:12px;z-index:60;display:none}
@@ -758,8 +760,10 @@ function bubbles(j){
   const mineActs = `<div class="acts"><button class="solid" data-st="${esc(j.id)}" data-v="done">했어요</button><button class="gh" data-stage-to="await" data-id="${esc(j.id)}" title="상대 회신·자료를 받아야 다음 단계를 할 수 있으면">회신 대기로</button><button class="gh dim" data-st="${esc(j.id)}" data-v="closed" title="하지 않아도 되는 일로 치우고 완료 목록에 넣습니다">안 해도 돼요</button></div>`;
   // 직접 할 일은 맨 위에 (직접 처리하기로 한 일이면 [했어요]도 같은 칸에)
   const mdone = j.manual_done || [], canChk = g !== 'closed';
+  const autoNote = (j.resume_on ? `<p class="autonote">📅 ${esc(j.resume_on.slice(5).replace('-','/'))}이 되면 AI가 이어서: ${esc(j.resume_do||'')}</p>` : '')
+    + ((j.printed||[]).length ? `<p class="autonote">🖨 인쇄 보냄: ${(j.printed||[]).map(esc).join(', ')}</p>` : '');
   if ((r.manual||[]).length) res.unshift(sect('t-ink', 'todo', `직접 하실 일${canChk ? ` <span class="mc-n">${r.manual.filter(m=>mdone.includes(m)).length}/${r.manual.length}</span>` : ''}`,
-    `<ul class="mchk">${r.manual.map(m => `<li class="${mdone.includes(m)?'on':''}"><label><input type="checkbox" data-mchk="${esc(j.id)}" data-item="${esc(m)}" ${mdone.includes(m)?'checked':''} ${canChk?'':'disabled'}><span>${esc(m)}</span></label></li>`).join('')}</ul>` + (g==='manual' ? mineActs : '')));
+    `<ul class="mchk">${r.manual.map(m => `<li class="${mdone.includes(m)?'on':''}"><label><input type="checkbox" data-mchk="${esc(j.id)}" data-item="${esc(m)}" ${mdone.includes(m)?'checked':''} ${canChk?'':'disabled'}><span>${esc(m)}</span></label>${(()=>{const x=(j.ai_next||[]).find(a=>a.after===m);return x?`<span class="nx">↳ 체크하면 AI가 이어서: ${esc(x.do)}</span>`:''})()}</li>`).join('')}</ul>` + autoNote + (g==='manual' ? mineActs : '')));
   else if (g==='manual') res.unshift(sect('t-ink', 'todo', '직접 처리하기로 한 일', mineActs));
   if (g==='await') res.unshift(sect('t-warn', 'mail', '회신 대기', `<p class="lead">${esc(j.waiting_for || '상대 회신을 기다리는 중')}</p>`
     + (j.reply_in ? `<p class="sub rin-s">${esc(j.reply_in)}에 ${esc(j.msg.from)} 선생님에게서 새 쪽지가 왔어요. 확인해 보세요.</p>` : '')
@@ -859,6 +863,7 @@ document.addEventListener('change', async e => {   // 직접 하실 일 한 줄 
   const r = await fetch('/api/agent/manual_check', {method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({id: c.dataset.mchk, item: c.dataset.item, done: c.checked})}).then(r => r.json()).catch(() => ({ok:false}));
   if (!r.ok) { c.checked = !c.checked; c.closest('li')?.classList.toggle('on', c.checked); alert(r.error || '저장하지 못했어요'); return; }
+  if (r.resumed) toast('다음 단계를 AI가 이어서 진행합니다');
   lastSig = ''; await load();
 });
 // 일정 전달 쪽지 점검: 빠진 것이 있을 때만 위쪽에 배지, 누르면 카드 목록
