@@ -229,6 +229,9 @@ def gather(date: dt.date | None = None) -> dict:
                             continue
                         todo.append({'id': f'a:{j["id"]}:{i}', 'title': m[:80], 'due': j.get('due', ''), 'src': 'agent',
                                      'detail': label, 'job': j['id']})
+                elif st == 'awaiting':          # 회신 대기: 상대 답이 와야 할 수 있으니 오늘 일정에 넣지 않는다 (할일 탭 항목도)
+                    seen_msg.add(mid)
+                    continue
                 elif st == 'needs_input':
                     todo.append({'id': 'q:' + j['id'], 'title': f'AI 질문에 답하기 — {label}', 'due': j.get('due', ''),
                                  'src': 'agent', 'detail': str((j.get('question') or {}).get('text', ''))[:200], 'job': j['id']})

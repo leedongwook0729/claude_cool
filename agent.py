@@ -779,6 +779,7 @@ report 의 "neis" 에 필요한 조회를 적고 status="question" 으로 멈춘
  "filled": [{"field": "칸 이름", "value": "채운 내용(길면 앞부분)"}]  (양식을 채웠을 때),
  "new_rules": ["서식명: 새로 확정된 작성 규칙"]  (있을 때만),
  "new_methods": ["업무명: 처리 절차"]  (선생님이 업무 처리 방법을 알려 줬을 때만),
+ "waiting_for": "누구에게서 무엇을 받아야 다음 단계를 할 수 있는지 20자 안팎 (선생님이 할 수 있는 일은 다 했고 남은 일이 상대 회신·자료·서류를 받은 뒤에만 가능할 때만. 아니면 '')",
  "brief": {"got": "받은 일: 누가 무엇을 요청했는지 30자 안팎 한 문장", "todo": ["선생님이 해야 할 일. 항목마다 날짜와 할 일을 25자 안팎 명사형으로, 날짜순 (첨부·자료를 확인한 결과 반영)"]},
  "coach": {"past": "지난번 처리 한 문장 또는 ''", "known": "「업무 방법」대로 했으면 그 절차 또는 ''", "options": [{"label": "버튼 글", "how": "그 방식의 절차"}]},
  "basis": [{"src": "규정|지난 업무|지침|쪽지|자료", "text": "30자 안팎 근거"}]  (최대 3개),
@@ -1062,6 +1063,7 @@ report 의 "neis" 에 필요한 조회를 적고 status="question" 으로 멈춘
  "filled": [{"field": "칸 이름", "value": "채운 내용(길면 앞부분)"}]  (양식을 채웠을 때),
  "new_rules": ["서식명: 새로 확정된 작성 규칙"]  (있을 때만),
  "new_methods": ["업무명: 처리 절차"]  (선생님이 업무 처리 방법을 알려 줬을 때만),
+ "waiting_for": "누구에게서 무엇을 받아야 다음 단계를 할 수 있는지 20자 안팎 (선생님이 할 수 있는 일은 다 했고 남은 일이 상대 회신·자료·서류를 받은 뒤에만 가능할 때만. 아니면 '')",
  "brief": {"got": "받은 일: 누가 무엇을 요청했는지 30자 안팎 한 문장", "todo": ["선생님이 해야 할 일. 항목마다 날짜와 할 일을 25자 안팎 명사형으로, 날짜순 (첨부·자료를 확인한 결과 반영)"]},
  "coach": {"past": "지난번 처리 한 문장 또는 ''", "known": "「업무 방법」대로 했으면 그 절차 또는 ''", "options": [{"label": "버튼 글", "how": "그 방식의 절차"}]},
  "basis": [{"src": "규정|지난 업무|지침|쪽지|자료", "text": "30자 안팎 근거"}]  (최대 3개),
@@ -1613,7 +1615,10 @@ def _stage_work(job: dict):
         job['question']['resume_stage'] = 'matched'
         return
     # 선생님 지시·답을 받아 마친 일은 다시 '지시 대기'로 올리지 않는다 — AI 가 할 수 있는 건 이미 했으니 남은 건 선생님 몫
-    job['status'] = 'manual' if ans else 'ready'
+    # 남은 일이 상대 회신·자료를 받아야만 이어지는 것뿐이면 '회신 대기'로
+    job['status'] = ('awaiting' if str(rep.get('waiting_for') or '').strip() else 'manual') if ans else 'ready'
+    if job['status'] == 'awaiting':
+        job['await_at'] = now()
     n_out, n_chk = len(rep.get('outputs') or []), len(rep.get('needs_check') or [])
     job_log(job, f"준비 완료: 파일 {n_out}개, 확인 필요 {n_chk}곳 — {rep.get('summary', '')[:80]}" + (' → 직접 할 일로' if ans else ''))
 
@@ -1754,7 +1759,7 @@ def _chat_reply(jid: str):
     if job.pop('failed', False) or job['status'] in STAGES:   # 결과 보고서 없이 끝남
         reply = said or (f"보류됨: {job['hold']}" if job.get('hold') else
                          '이번 지시는 처리하지 못했어요. 다시 보내 주시거나 아래에서 모델을 바꿔 보세요.')
-    elif job['status'] in ('ready', 'manual', 'closed', 'done'):
+    elif job['status'] in ('ready', 'manual', 'awaiting', 'closed', 'done'):
         reply = rep.get('chat_reply') or rep.get('summary') or '반영했습니다'
     else:
         reply = said or '반영했습니다'
@@ -1942,9 +1947,12 @@ def set_stage(job: dict, to: str) -> dict:
     elif to == 'mine':
         job['status'] = 'manual'
         job.pop('hold', None)
+    elif to == 'await':
+        job['status'], job['await_at'] = 'awaiting', now()
+        job.pop('hold', None)
     else:
         return {'ok': False, 'error': 'bad stage'}
-    job_log(job, '끌어서 옮김: ' + {'new': '접수', 'wait': '지시 대기', 'mine': '직접 할 일'}[to])
+    job_log(job, '끌어서 옮김: ' + {'new': '접수', 'wait': '지시 대기', 'mine': '직접 할 일', 'await': '회신 대기'}[to])
     save_job(job)
     return {'ok': True}
 
@@ -2428,10 +2436,37 @@ def _gtask_state(j: dict):
     return 'in' if all(reg.get(k, {}).get('task') for k in keys if k not in done) else 'none'
 
 
+_RIN = {}   # job id → (시각, 결과)
+
+
+def _reply_in(j: dict) -> str:
+    """회신 대기 중인 일: 기다리기 시작한 뒤 같은 사람에게서 새 쪽지가 왔으면 그 날짜 (1분 동안 기억)."""
+    if j.get('status') != 'awaiting' or not j.get('await_at'):
+        return ''
+    hit = _RIN.get(j['id'])
+    if hit and time.time() - hit[0] < 60:
+        return hit[1]
+    res = ''
+    try:
+        con = coolmsg.connect()
+        try:
+            for m in coolmsg.query(con, 'recv', person=j['msg'].get('from'), since=j['await_at'][:10], limit=10):
+                if m['date'].replace('/', '-') > j['await_at'] and str(m['id']) != str(j['msg'].get('id')):
+                    res = m['date'][5:16]
+                    break
+        finally:
+            con.close()
+    except Exception:  # noqa: BLE001
+        pass
+    _RIN[j['id']] = (time.time(), res)
+    return res
+
+
 def job_view(j: dict) -> dict:
     rep = j.get('report') or {}
     return {
         'gtask': _gtask_state(j), 'manual_done': j.get('manual_done') or [],
+        'waiting_for': str(rep.get('waiting_for') or ''), 'reply_in': _reply_in(j),
         'id': j['id'], 'kind': j['kind'], 'kind_label': KIND_LABEL.get(j['kind'], j['kind']),
         'status': j['status'], 'label': j.get('label', ''), 'due': j.get('due', ''), 'why': j.get('why', ''),
         'prep': j.get('prep', ''), 'forms': j.get('forms') or [], 'brief': j.get('brief') or {},
@@ -2455,7 +2490,7 @@ def job_map() -> dict:
         if j['kind'] in QUIET:
             continue
         st = j['status']
-        g = ('ask' if st == 'needs_input' else 'ready' if st == 'ready' else 'manual' if st == 'manual'
+        g = ('ask' if st == 'needs_input' else 'ready' if st == 'ready' else 'manual' if st in ('manual', 'awaiting')
              else 'closed' if st in ('closed', 'done') else 'hold' if j.get('hold') else 'work')
         out[j['id'].rsplit('_recv', 1)[-1]] = {'id': j['id'], 'g': g}
     return out
