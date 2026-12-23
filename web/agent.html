@@ -763,7 +763,7 @@ function bubbles(j){
   else if (g==='manual') res.unshift(sect('t-ink', 'todo', '직접 처리하기로 한 일', mineActs));
   if (g==='await') res.unshift(sect('t-warn', 'mail', '회신 대기', `<p class="lead">${esc(j.waiting_for || '상대 회신을 기다리는 중')}</p>`
     + (j.reply_in ? `<p class="sub rin-s">${esc(j.reply_in)}에 ${esc(j.msg.from)} 선생님에게서 새 쪽지가 왔어요. 확인해 보세요.</p>` : '')
-    + `<div class="acts"><button class="solid" data-stage-to="mine" data-id="${esc(j.id)}">답 받았어요 · 직접 할 일로</button><button class="gh" data-st="${esc(j.id)}" data-v="done">다 끝났어요</button></div>`));
+    + `<div class="acts"><button class="solid" data-stage-to="mine" data-id="${esc(j.id)}" title="답을 받았으면 직접 할 일로 옮깁니다">회신 완료</button></div>`));
   const gl = (r.google||[]).filter(x => x && typeof x === 'object');
   if (gl.length) res.push(sect('t-ok', 'cal', '구글 태스크·캘린더', gl.map((x, i) => {
     const ev = x.type === 'event' || x.time || x.remind_min, ad = (j.google_added||{})[i], er = (j.google_err||{})[i];
@@ -877,7 +877,7 @@ document.addEventListener('click', e => {
   }
   if (e.target.closest('[data-schx]') || (e.target.closest('#schPop') === null && $('#schPop')?.classList.contains('on') && !e.target.closest('[data-openmsg]'))) $('#schPop')?.classList.remove('on');
   const st = e.target.closest('[data-stage-to]');      // 업무 창 안에서 회신 대기 ↔ 직접 할 일
-  if (st) { post('/api/stage', {id: st.dataset.id, to: st.dataset.stageTo}).then(r => { if (r.ok) toast(st.dataset.stageTo === 'await' ? '회신 대기로 옮겼습니다' : '직접 할 일로 옮겼습니다'); lastSig = ''; load(); }); }
+  if (st) { post('/api/stage', {id: st.dataset.id, to: st.dataset.stageTo}).then(r => { if (r.ok) toast(st.dataset.stageTo === 'await' ? '회신 대기로 옮겼습니다' : '회신 완료 · 직접 할 일로 옮겼습니다'); lastSig = ''; load(); }); }
 });
 function post2parent(){ if (EMBED==='msg') parent.postMessage({agentHeight: $('#thread').scrollHeight + 4}, '*'); }
 function fitDraft(t){ t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
