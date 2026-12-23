@@ -147,7 +147,7 @@ html.embed-msg .sec{display:none}
 #listPop::backdrop{background:rgba(0,0,0,.25)}
 .lp-h{display:flex;align-items:center;gap:8px;padding:14px 16px 8px;font-size:15px}
 .lp-h .muted{font-size:12.5px}
-.lp-x{margin-left:auto;border:0;padding:0;background:rgba(120,120,128,.14);width:28px;height:28px;border-radius:50%;cursor:pointer;color:#6e6e73;font-size:0;display:grid;place-items:center;flex:none;transition:background .15s}
+.lp-x{margin-left:auto;border:0;padding:0;background:rgba(120,120,128,.14);width:28px;height:28px;border-radius:50%;cursor:pointer;color:#6e6e73;font-size:0;line-height:0;display:flex;align-items:center;justify-content:center;flex:none;transition:background .15s}
 .lp-x::before,.x-btn::before{content:'';width:11px;height:11px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center/100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center/100% no-repeat}
 .lp-x:hover{background:rgba(120,120,128,.24);color:#1d1d1f}
 .lp-x:focus:not(:focus-visible),.x-btn:focus:not(:focus-visible){outline:none}
@@ -242,7 +242,7 @@ html.embed-msg .sec{display:none}
 .pop-bg{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.32)}
 .pop-bg.on{display:flex}
 .pop-bg .thread{flex:none;width:min(1100px,100%);height:min(90vh,1000px);background:var(--panel);border-radius:14px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25)}
-.x-btn{width:28px;height:28px;border:0;border-radius:50%;font-size:0;padding:0;display:grid;place-items:center;background:rgba(120,120,128,.14);color:#6e6e73;cursor:pointer;flex:none;transition:background .15s}
+.x-btn{width:28px;height:28px;border:0;border-radius:50%;font-size:0;line-height:0;padding:0;display:flex;align-items:center;justify-content:center;background:rgba(120,120,128,.14);color:#6e6e73;cursor:pointer;flex:none;transition:background .15s}
 .x-btn:hover{background:rgba(120,120,128,.24);color:var(--text)}
 
 .thread{flex:1;min-width:0;display:flex;flex-direction:column}

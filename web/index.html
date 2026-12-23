@@ -66,12 +66,12 @@ label.chk{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:1
 .ghost.on{background:var(--accent);color:#fff}
 .x{border:0;background:var(--fill-2);width:28px;height:28px;border-radius:50%;font-size:16px;line-height:28px;color:var(--muted);cursor:pointer;flex:none;padding:0}
 .x:hover{background:var(--fill)}
-button.x[aria-label="닫기"],#daypop #dp-x{width:28px;height:28px;padding:0;border:0;border-radius:50%;background:rgba(120,120,128,.14);color:#6e6e73;font-size:0;line-height:0;display:inline-grid;place-items:center;cursor:pointer;flex:none;transition:background .15s}
+button.x[aria-label="닫기"],#daypop #dp-x{width:28px;height:28px;padding:0;border:0;border-radius:50%;background:rgba(120,120,128,.14);color:#6e6e73;font-size:0;line-height:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:background .15s}
 button.x[aria-label="닫기"]:hover,#daypop #dp-x:hover{background:rgba(120,120,128,.24);color:var(--text)}
 button.x[aria-label="닫기"]::before,#daypop #dp-x::before,.tok button::before{content:"";width:11px;height:11px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center/100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center/100% no-repeat}
 .bulk-st button.x[aria-label="닫기"],.nt-i button.x[aria-label="닫기"]{width:22px;height:22px}
 .bulk-st button.x[aria-label="닫기"]::before,.nt-i button.x[aria-label="닫기"]::before{width:9px;height:9px}
-.tok button{font-size:0!important;line-height:0!important;display:inline-grid!important;place-items:center}
+.tok button{font-size:0!important;line-height:0!important;display:inline-flex!important;align-items:center;justify-content:center}
 .tok button::before{width:8px;height:8px}
 button.x[aria-label="닫기"]:focus:not(:focus-visible),#dp-x:focus:not(:focus-visible){outline:none}
 .ico{width:14px;height:14px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
