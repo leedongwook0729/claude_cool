@@ -181,6 +181,10 @@ dialog.ask[open]{display:block}
 /* 일정·할 일 추가 창 */
 #add-dlg{max-width:460px}
 #notice-dlg{max-width:560px}
+#neis-dlg{max-width:440px} #neis-dlg .nb{padding:22px 22px 18px} #neis-dlg h3{margin:0 0 6px;font-size:18px}
+#neis-dlg p{margin:0 0 10px;color:var(--muted,#666);line-height:1.55;font-size:14px} #neis-dlg ul{margin:0 0 14px;padding-left:18px;font-size:14px;line-height:1.6}
+#neis-dlg .na{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap} #neis-dlg button{border:0;border-radius:10px;padding:9px 14px;font-size:14px;cursor:pointer;background:var(--chip,#eee);color:inherit}
+#neis-dlg button.pri{background:var(--acc,#0a7cff);color:#fff}
 #notice-dlg .dlg-b{scrollbar-gutter:stable;padding-right:5px}   /* 스크롤바 15px + 5px = 머리글 ✕ 오른쪽 끝(20px)과 카드 끝을 맞춘다 */
 .nt-btn{margin-left:10px;display:inline-flex;align-items:center;gap:6px}
 .nt-btn b{background:var(--accent);color:#fff;border-radius:980px;font-size:11px;padding:0 6px;line-height:17px}
@@ -651,6 +655,9 @@ a.ghost{text-decoration:none;display:inline-block}
 </dialog>
 <dialog id="add-dlg"></dialog>
 <dialog id="notice-dlg" aria-label="학급 안내"></dialog>
+<dialog id="neis-dlg" aria-label="NEIS 로그인 필요"><div class="nb"><h3>🔑 NEIS 로그인이 필요해요</h3>
+<p>아래 자동 업무가 NEIS 조회를 하려다 로그인이 안 돼 있어 멈췄습니다. 크롬에서 NEIS에 로그인한 뒤 [다시 조회]를 눌러 주세요.</p>
+<ul id="neis-list"></ul><div class="na"><button id="neis-later">나중에</button><button id="neis-open">NEIS 열기</button><button class="pri" id="neis-go">로그인했어요 · 다시 조회</button></div></div></dialog>
 <dialog id="cmp-dlg" aria-label="새 쪽지">
   <form method="dialog" novalidate>
     <div class="dlg-h"><h2>새 쪽지</h2></div>
@@ -1617,6 +1624,32 @@ async function checkSync(){
   if ((v.n !== sver.n || v.boot !== sver.boot) && await pullTodos(0)) sver = {...v, build: sver.build};
 }
 checkSync(); setInterval(checkSync, 5000);
+// 자동 업무가 NEIS 로그인이 안 돼 멈추면 팝업 (같은 업무 묶음은 [나중에] 뒤로 다시 띄우지 않는다. 창이 가려져 있으면 윈도 알림도)
+let neisSeen = sessionStorage.getItem('neisSeen') || '', neisUrl = '', neisJobs = [];
+async function checkNeis(){
+  if (!SETTINGS.agent_enabled) return;
+  const r = await fetch('/api/agent/neis_login').then(x => x.json()).catch(() => null);
+  if (!r || !r.jobs) return;
+  neisJobs = r.jobs; neisUrl = r.url;
+  const d = $('#neis-dlg'), key = r.jobs.map(j => j.id).sort().join(',');
+  if (!key) { if (d.open) d.close(); return; }
+  $('#neis-list').innerHTML = r.jobs.map(j => `<li>${esc(j.label)}</li>`).join('');
+  if (key === neisSeen || d.open) return;
+  if (!document.querySelector('dialog:modal')) d.showModal();
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted')
+    new Notification('NEIS 로그인이 필요해요', {body: r.jobs.map(j => j.label).join(', ') + ' — 로그인 후 대시보드에서 [다시 조회]', tag: 'neis-login'});
+}
+const neisAsk = () => { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); };
+const neisSkip = () => { neisSeen = neisJobs.map(j => j.id).sort().join(','); sessionStorage.setItem('neisSeen', neisSeen); };
+$('#neis-later').onclick = () => { neisAsk(); neisSkip(); $('#neis-dlg').close(); };
+$('#neis-open').onclick = () => { neisAsk(); window.open(neisUrl || 'https://goe.neis.go.kr', '_blank'); };
+$('#neis-go').onclick = async () => {
+  neisAsk(); neisSkip(); $('#neis-dlg').close();
+  for (const j of neisJobs) await fetch('/api/agent/answer', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({id: j.id, text: 'NEIS 로그인했어요, 조회해 주세요'})}).catch(() => null);
+  if (typeof toast === 'function') toast('NEIS 조회를 다시 시작했어요');
+};
+checkNeis(); setInterval(checkNeis, 15000);
 $('#unread-n').onclick = e => {
   e.stopPropagation();
   document.querySelector('nav button[data-tab=search]').click();

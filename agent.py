@@ -2671,6 +2671,11 @@ def api_get(path: str, q: dict):
     """자동 업무 조회 API. (상태코드, JSON) 을 돌려준다. 쿨메신저 대시보드(server.py)도 이걸 쓴다."""
     if path == '/api/docs_info':     # 설정 화면: 지침 파일·업무 문서 폴더 위치
         return 200, docs_info()
+    if path == '/api/neis_login':    # NEIS 로그인이 안 돼서 멈춘 업무 (대시보드가 팝업으로 알린다)
+        js = [{'id': j['id'], 'label': j.get('label', '')} for j in list_jobs()
+              if j['status'] == 'needs_input' and (j.get('question') or {}).get('resume_stage') == 'neis'
+              and '로그인' in str((j.get('question') or {}).get('text', ''))]
+        return 200, {'jobs': js, 'url': neis_url()}
     if path == '/api/state':
         st = _read_json(STATE_FILE, {})
         jobs = list_jobs()
