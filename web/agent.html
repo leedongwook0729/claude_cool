@@ -1274,9 +1274,9 @@ $('#sec')?.addEventListener('click', async e => {
     m.onclick = async ev => {
       const mode = ev.target.closest('[data-mode]')?.dataset.mode; if (!mode) return; ev.stopPropagation();
       lt.closest('.up-i').classList.add('bye');
-      await fetch('/api/plan/later', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({id: lt.dataset.later, title: lt.dataset.title, start: lt.dataset.start, end: lt.dataset.end, mode})}).catch(() => {});
-      toast(mode === 'later' ? '조금 뒤로 다시 짜 볼게요' : '오늘 목록에서 뺐어요');
+      const r = await fetch('/api/plan/later', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({id: lt.dataset.later, title: lt.dataset.title, start: lt.dataset.start, end: lt.dataset.end, mode})}).then(r => r.json()).catch(() => ({}));
+      toast(mode === 'later' ? '조금 뒤로 다시 짜 볼게요' : '오늘 목록에서 뺐어요' + (r.moved ? ` · 할 일 날짜를 ${+r.moved.slice(5,7)}/${+r.moved.slice(8)}로 옮겼어요` : ''));
       pSig = ''; if (mode === 'later') P.status = {state: 'running'}; setTimeout(loadPlan, 600);
     };
     return;

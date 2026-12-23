@@ -478,6 +478,13 @@ def _act(a: dict) -> str:
         else:
             return ''
         planner._save(d)
+    if do == 'skip':                       # 오늘 안 하는 일: 마감이 오늘·지난 것이면 할 일·구글 태스크 날짜도 다음 평일로
+        try:
+            mv = planner._bump(str(a.get('id') or ''))
+            if mv:
+                res += f' (날짜 {_md(mv)}로)'
+        except Exception:  # noqa: BLE001
+            pass
     return res
 
 

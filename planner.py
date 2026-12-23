@@ -494,7 +494,71 @@ def postpone(pid: str, title: str, start_at: str, end_at: str, mode: str) -> dic
         _save(d)
     if mode != 'tomorrow':
         start(force=True)
-    return {'ok': True}
+        return {'ok': True}
+    try:
+        moved = _bump(pid) if pid else ''
+    except Exception as e:  # noqa: BLE001  날짜 옮기기는 덤 — 실패해도 오늘 목록에서는 뺀다
+        print('postpone bump:', str(e)[:200])
+        moved = ''
+    return {'ok': True, 'moved': moved}
+
+
+def _next_workday(d: dt.date) -> dt.date:
+    d += dt.timedelta(days=1)
+    while d.weekday() >= 5:
+        d += dt.timedelta(days=1)
+    return d
+
+
+def _bump(pid: str) -> str:
+    """[오늘은 안 할래요]: 마감이 오늘이거나 지난 일이면 날짜를 다음 평일로 옮긴다 (구글 태스크·할일 탭·자동 업무 마감까지).
+    마감이 앞날이면 그대로 둔다. 옮긴 날짜(YYYY-MM-DD)나 ''."""
+    import chat
+    today = dt.date.today()
+    new = _next_workday(today).isoformat()
+    t0 = today.isoformat()
+    srv = chat._srv()
+    if pid.startswith('x:'):                     # 비서에게 말로 넣은 할 일
+        with chat._LOCK:
+            d = chat._load()
+            hit = [x for x in d['extra'] if x['id'] == pid and x['date'] <= t0]
+            for x in hit:
+                x['date'] = new
+            chat._save(d)
+        return new if hit else ''
+    item = next((t for t in gather()['todo'] if t['id'] == pid), None)
+    if pid.startswith('g:'):
+        if not item or not item.get('due') or item['due'] > t0:
+            return ''
+        import gtasks
+        gtasks.set_task_due(pid[2:], new)
+        srv.GCACHE.clear()
+        return new
+    if pid.startswith('t:'):
+        if not item or not item.get('due') or item['due'] > t0:
+            return ''
+        srv.move_item({'key': pid[2:], 'from': item['due'], 'to': new})
+        return new
+    if pid.startswith('a:'):
+        import agent
+        job = agent.load_job(pid.split(':')[1])
+        if not job:
+            return ''
+        moved_any = False
+        mv = coolmsg.load_moved()
+        for k in job.get('todo_keys') or []:      # 이어진 할 일 → 구글 태스크·자동 업무 마감도 따라간다
+            cur = mv.get(k) or k.split('|', 1)[-1]
+            if cur and cur <= t0 and k not in coolmsg.load_done():
+                srv.move_item({'key': k, 'from': cur, 'to': new})
+                moved_any = True
+        job = agent.load_job(job['id'])
+        if job.get('due') and job['due'] <= t0:
+            job['due'] = new
+            agent.job_log(job, f'마감을 {new} 로 옮김 (비서에서 오늘은 안 함)')
+            agent.save_job(job)
+            moved_any = True
+        return new if moved_any else ''
+    return ''
 
 
 def answer(qid: str, a: str) -> dict:
