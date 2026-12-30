@@ -109,9 +109,6 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 .card.sel{box-shadow:0 0 0 2px var(--sel)}
 .card-t{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card-m{font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* 지시 대기: 무엇을 정해 달라는지 */
-.card-w{margin:6px -14px 0 0;font-size:12px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.card-w b{color:var(--warn);font-weight:600;margin-right:5px}
 .waitbox{padding:16px 18px 16px;box-shadow:0 0 0 1px var(--line),0 4px 16px rgba(0,0,0,.07);border-left:4px solid var(--warn)}
 .wb-k{font-size:12.5px;font-weight:600;color:var(--warn);display:flex;gap:8px;align-items:center} .wb-k span{color:var(--muted);font-weight:500}
 .wb-q{margin:4px 0 0;font-size:18px;font-weight:700;line-height:1.45;letter-spacing:-.01em;white-space:pre-wrap}
@@ -581,8 +578,8 @@ let SCH = null, schAt = 0;
 async function loadSched(fresh){
   try { const d = await (await fetch('/api/sched' + (fresh ? '?fresh=1' : ''))).json(); if (d.jobs) { SCH = d; schAt = Date.now(); renderConvs(); } } catch(e) {}
 }
-const WAIT_TAG = {ask:1, ready:1};
-// 지시 대기: 선생님의 어떤 지시를 기다리는지 (카드 한 줄 · 팝업 맨 위 칸이 같이 쓴다)
+const WAIT_TAG = {ask:'질문', ready:'검토'};
+// 지시 대기: 선생님의 어떤 지시를 기다리는지 (팝업 맨 위 칸)
 function waitInfo(j){
   const g = groupOf(j), r = j.report || {};
   if (g==='ask'){ const q = j.question || {};
@@ -590,7 +587,7 @@ function waitInfo(j){
   if (g!=='ready') return null;
   const co = r.coach || {}, opts = co.known || (j.coach_pick||{}).label ? [] : (co.options||[]).filter(x => x && x.label);
   const chk = (r.needs_check||[]).filter(c => c.field !== '자동 검사');
-  if (opts.length) return {tag:'방식 선택', t: r.decide || '어떤 방식으로 처리할까요?', c: r.decide || opts.map(o=>o.label).join(' / '), opts, by:'coach'};
+  if (opts.length) return {tag:'방식 선택', t: r.decide || '어떤 방식으로 처리할까요?', opts, by:'coach'};
   if (r.decide) return {tag:'결정', t: r.decide, opts:[]};
   if (r.reply_draft && !(r.manual||[]).length) return {tag:'답장 확인', t:'답장 초안을 이대로 보내도 될까요?', opts:[], reply:true};
   if (chk.length) return {tag:'내용 확인', t:`AI가 확신하지 못한 ${chk.length}곳을 확인해 주세요`, sub: chk.map(c=>c.field).join(' · '), opts:[]};
@@ -668,11 +665,11 @@ function renderConvs(){
   for (const k of ['run','wait','mine']) by[k].sort((a,b) => (ORDER[groupOf(a)]-ORDER[groupOf(b)]) || (b.msg.date > a.msg.date ? 1 : -1));
   by.done.sort((a,b) => (b.updated||'') > (a.updated||'') ? 1 : -1);
   const card = j => { const g = groupOf(j), rid = j.id.split('_recv').pop();
-    const q = isQueued(j), live = isWorking(j) || isPending(j) || q, w = live ? null : waitInfo(j);
+    const q = isQueued(j), live = isWorking(j) || isPending(j) || q;
     return `<div class="card ${open&&j.id===sel?'sel':''} ${q?'queued':live?'working':''}" data-conv="${esc(j.id)}"${live || g==='closed' ? '' : ' draggable="true"'}>
       <button class="odot" data-openmsg="${esc(rid)}" title="쪽지 원문 보기" aria-label="쪽지 원문 보기"></button>
       <div class="card-t" title="${esc(j.label)}">${esc(j.label)}</div>
-      <div class="card-m">${live ? `<span class="live">${liveText(j)}${q?'':'…'}${isWorking(j)?elHtml(1):''}</span> · ` : ''}${g==='await'&&j.reply_in?`<span class="tg rin" title="기다리기 시작한 뒤 ${esc(j.msg.from)}에게서 새 쪽지가 왔어요">답 왔어요</span>`:''}${esc(sender(j))}${j.due&&g!=='closed'?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div>${w ? `<div class="card-w" title="${esc(w.t)}"><b>${w.tag}</b>${esc(w.c||w.t)}</div>` : ''}</div>`; };
+      <div class="card-m">${live ? `<span class="live">${liveText(j)}${q?'':'…'}${isWorking(j)?elHtml(1):''}</span> · ` : ''}${live ? '' : WAIT_TAG[g]?`<span class="tg ${g}">${WAIT_TAG[g]}</span>`:''}${g==='await'&&j.reply_in?`<span class="tg rin" title="기다리기 시작한 뒤 ${esc(j.msg.from)}에게서 새 쪽지가 왔어요">답 왔어요</span>`:''}${esc(sender(j))}${j.due&&g!=='closed'?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div></div>`; };
   $('#doneTg').textContent = showDone ? '← 보드로' : `완료 ${by.done.length}`;
   $('#doneTg').classList.toggle('on', showDone);
   $('#convs').classList.toggle('single', showDone);
