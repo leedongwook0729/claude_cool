@@ -453,6 +453,7 @@ def _act(a: dict) -> str:
             else:
                 d[do] = sorted(set((d.get(do) or []) + [pid]))
                 if do == 'done':
+                    planner.scan_done(pid)
                     d['done_titles'] = ((d.get('done_titles') or []) + [title])[-30:]
                 res = ('완료: ' if do == 'done' else '오늘은 뺌: ') + title
         elif do == 'answer':
@@ -464,6 +465,9 @@ def _act(a: dict) -> str:
             if q['id'] == planner.OT_Q:
                 d['overtime_end'] = planner._ot_minutes(ans, planner._now_min(), planner.fixed_day(dt.date.today())['work'][1])
             d['ask'] = [x for x in d['ask'] if x is not q]
+            if planner.finished(q, ans):      # 이미 끝난 일이라는 답이면 그 할 일도 비서에서 뺀다
+                d['done'] = sorted(set((d.get('done') or []) + [q['about']]))
+                planner.scan_done(q['about'])
             res = f"질문에 답함: {q['q']} → {ans}"
         elif do == 'overtime':
             d['overtime_end'] = _hm(a.get('until'))
