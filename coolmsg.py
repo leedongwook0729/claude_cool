@@ -1182,7 +1182,7 @@ def add_manual(entries: dict) -> list[str]:
     kinds = load_kinds()
     for k in made:
         lb = str(entries[k].get('l') or '').strip()[:40]
-        kinds[k] = {**kinds.get(k, {}), 'k': 'task', 'u': 1, **({'l': lb} if lb else {})}
+        kinds[k] = {**kinds.get(k, {}), 'k': entries[k].get('k') or 'task', 'u': 1, **({'l': lb} if lb else {})}
     _save_kinds(kinds)
     return made
 

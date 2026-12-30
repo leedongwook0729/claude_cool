@@ -2060,6 +2060,60 @@ def move_due(msg_id: str, old: str, new: str):
             save_job(job)
 
 
+def event_dates(job: dict) -> list[dict]:
+    """일정 전달 쪽지에서 AI가 읽은 날짜들 [{due, time, label, st}]. st: miss(남은 일정) / past(이미 끝남).
+    시각이 적혀 있으면 오늘 일정도 시작 1시간 뒤부터 끝난 것으로 본다."""
+    n = dt.datetime.now()
+    try:
+        base = dt.datetime.strptime(job['msg']['date'][:10].replace('/', '-'), '%Y-%m-%d').date()
+    except (KeyError, ValueError):
+        base = n.date()
+    todo = (job.get('brief') or {}).get('todo') or []
+    out = []
+    for x in todo if isinstance(todo, list) else [todo]:
+        m = re.search(r'(\d{1,2})/(\d{1,2})(?:(?:\s*\([월화수목금토일]\))?\s*[~\-]\s*(?:(\d{1,2})/)?(\d{1,2})(?![\d:시]))?', str(x))
+        if not m:
+            continue
+        try:
+            d = dt.date(base.year, int(m[1]), int(m[2]))
+            if (base - d).days > 180:              # 12월에 받은 1월 일정
+                d = d.replace(year=base.year + 1)
+            end = d.replace(month=int(m[3] or d.month), day=int(m[4])) if m[4] else d
+            if end < d:
+                end = end.replace(year=d.year + 1)
+        except ValueError:
+            continue
+        rest = re.sub(r'^\s*\([월화수목금토일](?:\s*[~\-]\s*[월화수목금토일])?\)\s*', '', str(x)[m.end():]).strip() or job.get('label', '')
+        t = re.match(r'(\d{1,2})(?::(\d{2})|시(?:\s*(\d{1,2})분)?)', rest)
+        hm = f"{int(t[1]):02d}:{int(t[2] or t[3] or 0):02d}" if t and int(t[1]) < 24 else ''
+        over = end < n.date() or (end == n.date() and hm and (n - dt.timedelta(hours=1)).strftime('%H:%M') > hm)
+        out.append({'key': '', 'due': (d if over else max(d, n.date())).isoformat(), 'time': hm, 'kind': 'event', 'label': rest[:60], 'st': 'past' if over else 'miss'})
+    now_d = n.date().isoformat()                   # 오늘 시각 있는 순서가 다 끝났으면 '종료 후 정리' 같은 것도 끝난 것으로
+    timed = [x for x in out if x['due'] == now_d and x['time']]
+    if timed and all(x['st'] == 'past' for x in timed):
+        for x in out:
+            if x['due'] == now_d:
+                x['st'] = 'past'
+    if not out and job.get('due'):
+        out = [{'key': '', 'due': job['due'], 'time': '', 'kind': 'event', 'label': job.get('label', ''),
+                'st': 'past' if job['due'] < n.date().isoformat() else 'miss'}]
+    return out
+
+
+def add_events(job: dict) -> int:
+    """일정 확인 [일정에 넣기]: 남은 날짜마다 할일 탭 일정 하나로 (같은 날 여러 개면 가장 이른 시각을 붙인다)."""
+    days = {}
+    for x in event_dates(job):
+        if x['st'] == 'miss':
+            days.setdefault(x['due'], []).append(x['time'])
+    mid = str(job['msg']['id'])
+    ent = {}
+    for d, ts in days.items():
+        t = min([x for x in ts if x], default='')
+        ent[coolmsg.todo_key(int(mid), d)] = {'m': mid, 'd': d, 'k': 'event', 'l': job.get('label', '')[:32] + (f' {t}' if t else '')}
+    return len(coolmsg.add_manual(ent)) if ent else 0
+
+
 def set_stage(job: dict, to: str) -> dict:
     """보드에서 카드를 끌어 단계를 바꾼다: new 접수 / wait 지시 대기 / run 진행 중 / mine 직접 할 일."""
     if DASH.get('job') == job['id'] or any(q['job'] == job['id'] for q in list(QUEUE)):
@@ -2844,6 +2898,14 @@ def api_post(path: str, b: dict):
             job_log(job, {'manual': '직접 처리로 돌림', 'closed': '끝냄', 'done': '처리 완료 표시'}[st])
             save_job(job)
             return 200, {'ok': True}
+        if path == '/api/sched':           # 일정 확인: 할일 탭 일정에 넣기 / 확인했으니 치우기
+            made = add_events(job) if b.get('do') == 'add' else 0
+            job['sched_ok'] = True
+            job_log(job, f'일정 {made}개를 할일 탭에 넣음' if b.get('do') == 'add' else '일정 확인함 (넣지 않음)')
+            save_job(job)
+            srv = sys.modules.get('__main__')
+            getattr(srv, 'SCACHE', {}).clear()
+            return 200, {'ok': True, 'made': made}
         if path == '/api/manual_check':    # 직접 하실 일 한 줄씩 체크 (글로 기억 — AI 가 목록을 다시 써도 같은 줄은 체크가 남는다)
             item = str(b.get('item', '')).strip()
             items = [str(x) for x in ((job.get('report') or {}).get('manual') or [])]

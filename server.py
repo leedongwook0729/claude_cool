@@ -593,7 +593,7 @@ SCACHE = {}   # 일정 접수 칸 (구글 캘린더를 자주 부르지 않게 �
 def sched_view(fresh=False) -> dict:
     """일정 전달로 분류한 최근 쪽지마다, 대시보드(할일 탭)에 일정·할 일로 잡혔는지. 기준은 대시보드다 —
     일정은 할일 탭 일정 칸에 있으면 들어간 것(구글 캘린더는 따지지 않는다), 할 일은 구글 태스크까지 들어갔는지 본다.
-    st: dash(대시보드 일정에 있음) / task·dup(태스크에 들어감) / none(태스크에 아직 안 들어감) / nodate(대시보드가 날짜를 못 잡음) / done / past"""
+    st: dash(대시보드 일정에 있음) / task·dup(태스크에 들어감) / none(태스크에 아직 안 들어감) / miss(AI는 날짜를 읽었는데 할일 탭에 없음) / nodate(날짜를 못 찾음) / done / past"""
     import datetime as _dt
     import time
     import agent
@@ -622,9 +622,11 @@ def sched_view(fresh=False) -> dict:
                   else 'dup' if v == 'dup' else 'task' if v else 'none')
             its.append({'key': t['key'], 'due': t['due'], 'kind': t['kind'], 'st': st,
                         'label': (t.get('label') or t.get('summary') or t.get('snippet') or '')[:60]})
-        if not its and j['id'][:8] >= recent:     # 대시보드가 날짜를 하나도 못 잡은 최근 쪽지 → 직접 확인
-            its = [{'key': '', 'due': '', 'kind': 'event', 'st': 'nodate', 'label': '대시보드에 날짜가 안 잡힘'}]
-        if any(x['st'] == 'nodate' or (x['due'] >= t0 and x['st'] == 'none') for x in its):   # 대시보드·태스크에 빠진 것이 남은 쪽지만
+        if not its and j['id'][:8] >= recent and not j.get('sched_ok'):   # 할일 탭에 일정이 없는 최근 쪽지 → 직접 확인
+            its = agent.event_dates(j)            # AI가 읽은 날짜 (끝난 것은 past 라 보이지 않는다)
+            if not its:
+                its = [{'key': '', 'due': '', 'kind': 'event', 'st': 'nodate', 'label': '쪽지에서 날짜를 찾지 못함'}]
+        if any(x['st'] in ('nodate', 'miss') or (x['due'] >= t0 and x['st'] == 'none') for x in its):   # 대시보드·태스크에 빠진 것이 남은 쪽지만
             out[j['id']] = its
     res = {'google': g_state, 'jobs': out}
     SCACHE['v'] = (time.time(), res)

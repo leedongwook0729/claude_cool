@@ -684,17 +684,17 @@ function renderConvs(){
 }
 
 // 일정 접수 카드: 쪽지의 날짜 항목마다 구글 캘린더·태스크에 들어갔는지
-const SCH_ST = {dash: ['ok','✓ 일정'], task: ['ok','✓ 태스크'], dup: ['ok','✓ 이미 있음'], done: ['mu','완료'], past: ['mu','지난 일'],
+const SCH_ST = {miss: ['bad','일정에 없음'], dash: ['ok','✓ 일정'], task: ['ok','✓ 태스크'], dup: ['ok','✓ 이미 있음'], done: ['mu','완료'], past: ['mu','지난 일'],
   none: ['bad','태스크에 없음'], nodate: ['bad','날짜 없음']};
-const schWarn = j => ((SCH && SCH.jobs[j.id]) || []).filter(x => x.st === 'none' || x.st === 'nodate').length;
+const schWarn = j => ((SCH && SCH.jobs[j.id]) || []).filter(x => ['none','nodate','miss'].includes(x.st)).length;
 function schCard(j){
   const its = SCH.jobs[j.id] || [], rid = j.id.split('_recv').pop(), t0 = new Date().toLocaleDateString('sv');
-  const rows = its.filter(x => x.due >= t0 || x.st === 'none' || x.st === 'nodate').slice(0, 4).map(x => { const [c, l] = SCH_ST[x.st] || ['mu', x.st];
+  const rows = its.filter(x => x.st !== 'past' && (x.due >= t0 || ['none','nodate','miss'].includes(x.st))).slice(0, 4).map(x => { const [c, l] = SCH_ST[x.st] || ['mu', x.st];
     return `<div class="si"><span class="si-d">${x.due ? `${+x.due.slice(5,7)}/${+x.due.slice(8)}` : '–'}</span><span class="si-l" title="${esc(x.label)}">${esc(x.label)}</span><span class="si-s ${c}">${l}</span></div>`; }).join('');
   return `<div class="card sch ${schWarn(j) ? 'warn' : ''} ${open&&j.id===sel?'sel':''}" data-conv="${esc(j.id)}">
     <button class="odot" data-openmsg="${esc(rid)}" title="쪽지 원문 보기" aria-label="쪽지 원문 보기"></button>
     <div class="card-t" title="${esc(j.label)}">${esc(j.label)}</div><div class="card-m">${esc(sender(j))} · ${esc(relTime(j.msg.date))}</div>
-    ${rows}</div>`;
+    ${rows}${its.some(x => ['miss','nodate'].includes(x.st)) ? `<div class="acts">${its.some(x=>x.st==='miss') ? `<button class="solid sm" data-sched="${esc(j.id)}" data-do="add">일정에 넣기</button>` : ''}<button class="gh sm" data-sched="${esc(j.id)}" data-do="ok">넣지 않아도 돼요</button></div>` : ''}</div>`;
 }
 
 // ── 오른쪽: 대화 ──
@@ -932,7 +932,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('#schBadge')) {
     let d = $('#schPop');
     if (!d) { d = document.createElement('div'); d.id = 'schPop'; document.body.appendChild(d); }
-    d.innerHTML = `<div class="sp-h">일정 확인<button class="x-btn" data-schx>✕</button></div><p class="sp-s">일정 전달 쪽지 가운데 대시보드에 날짜가 안 잡혔거나 태스크에 빠진 것</p>${schJobs().map(schCard).join('') || '<div class="empty">없음</div>'}`;
+    d.innerHTML = `<div class="sp-h">일정 확인<button class="x-btn" data-schx>✕</button></div><p class="sp-s">앞으로 있을 일정인데 할일 탭에 아직 없는 것</p>${schJobs().map(schCard).join('') || '<div class="empty">없음</div>'}`;
     d.classList.add('on'); return;
   }
   if (e.target.closest('[data-schx]') || (e.target.closest('#schPop') === null && $('#schPop')?.classList.contains('on') && !e.target.closest('[data-openmsg]'))) $('#schPop')?.classList.remove('on');
@@ -1072,6 +1072,10 @@ document.addEventListener('click', async e => {
   if (e.target.closest('#doneTg')) { showDone = !showDone; renderConvs(); return; }
   const om = e.target.closest('[data-openmsg]');
   if (om){ parent.postMessage({openMsg: om.dataset.openmsg}, '*'); return; }
+  const sc = e.target.closest('[data-sched]');
+  if (sc){ sc.disabled = true; const r = await post('/api/sched', {id: sc.dataset.sched, do: sc.dataset.do});
+    toast(!r.ok ? (r.error || '처리하지 못했습니다') : sc.dataset.do==='add' ? `할일 탭 일정에 ${r.made}개 넣었습니다` : '목록에서 뺐습니다');
+    if (r.ok){ sc.closest('.card')?.remove(); if (!document.querySelector('#schPop .card')) $('#schPop')?.classList.remove('on'); await loadSched(true); } return; }
   const cv = e.target.closest('[data-conv]');
   if (cv){ open = true; sel = cv.dataset.conv; localStorage.setItem('sel', sel); editing = false; lastSig = ''; render(); return; }
   const go = e.target.closest('[data-go]');
