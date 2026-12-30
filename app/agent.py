@@ -539,6 +539,27 @@ def _locate_all(files: list[dict]) -> dict:
     return out
 
 
+def file_action(job: dict, idx: int, do: str) -> dict:
+    """팝업 [받은 첨부]: 열기 / 폴더에서 보기 / 쿨메신저에서 그 쪽지 열기(받기는 선생님이)."""
+    import localfiles
+    if do == 'get':
+        import cool_window
+        r = cool_window.open_message(job['msg']['date'], 'recv', (job['msg']['from'] or '').split('(')[0])
+        return {'ok': bool(r.get('ok')), 'error': r.get('error') or ('' if r.get('ok') else '쿨메신저에서 쪽지를 열지 못했습니다')}
+    files = job['msg'].get('files') or []
+    if not 0 <= idx < len(files):
+        return {'ok': False, 'error': '첨부파일을 찾지 못했습니다'}
+    p = _locate_all([files[idx]])[files[idx]['name']]
+    if p == 'encrypted':
+        if do != 'reveal':
+            return {'ok': False, 'error': 'Privacy-i가 암호화한 파일입니다. 폴더에서 암호를 풀어 주세요'}
+        p = os.path.join(localfiles.download_dir(coolmsg.load_settings().get('download_dir', '')), files[idx]['name'] + '.pie')
+    if not p:
+        return {'ok': False, 'error': '이 PC에서 파일을 찾지 못했습니다. 쿨메신저에서 먼저 받아 주세요'}
+    localfiles.open_path(p, reveal=do == 'reveal')
+    return {'ok': True}
+
+
 def stage_download(job: dict):
     files = needed_files(job)
     if not files:
@@ -758,9 +779,9 @@ LEARN_BLOCK = """
   문서에 이미 있는 업무면 그 ### 업무명을 그대로 쓴다.
 - [업무 코치] report.coach 를 채운다.
   past: 같은 업무를 예전에 어떻게 처리했는지. 보낸 쪽지(쪽지 조회 명령의 search·thread)와 지난 자료에서 찾아
-  "작년 12/15 김○○ 선생님께 '해당 없음'으로 회신"처럼 한 문장. 못 찾으면 "".
+  "작년 12/15 김○○ 선생님께 '해당 없음'으로 회신"처럼 30자 안팎으로 짧게. 못 찾으면 "".
   known: 「업무 방법」에 있는 절차대로 처리했으면 그 절차 한 줄, 아니면 "".
-  options: known 이 없을 때, 이 일을 처리할 수 있는 방식 2~3개 [{"label": "버튼 글 6~16자", "how": "그 방식의 절차 한두 문장"}].
+  options: known 이 없을 때, 이 일을 처리할 수 있는 방식 2~3개 [{"label": "버튼 글 4~12자, 서로 무엇이 다른지 바로 보이게", "how": "그 방식의 절차 한두 문장"}].
   past 가 있으면 그 방식을 첫째로. 이번에 실제로 준비한 방식도 그중 하나로 넣는다. 선생님이 고르면 그 방식으로 다시 처리하게 된다.
 - [근거] report.basis 에 이렇게 판단한 근거를 최대 3개, 각각 30자 안팎으로 적는다 [{"src": "규정|지난 업무|지침|쪽지|자료", "text": "..."}].
   학교 규정·지침 문서의 해당 대목, 지난 업무 기록, 쪽지 원문의 핵심 문장 등. 확인한 것만 적고 지어내지 않는다.
@@ -3009,6 +3030,11 @@ def api_get(path: str, q: dict):
             rid = str(q.get('recv', ''))
             j = next((x for x in peek_jobs() if x['id'].endswith('_recv' + rid)), None) if rid else None
         return 200, {'job': job_view(j) if j else None, 'busy': DASH['busy']}
+    if path == '/api/files':                 # 팝업 [받은 첨부]: 이 PC에 받아 두었는지
+        j = load_job(str(q.get('id', '')))
+        fs = (j or {}).get('msg', {}).get('files') or []
+        w = _locate_all(fs) if fs else {}
+        return 200, {'files': [{'name': f['name'], 'st': 'enc' if w[f['name']] == 'encrypted' else 'ok' if w[f['name']] else 'none'} for f in fs]}
     if path == '/api/events':
         return 200, events(int(q.get('n', 150)))
     return 404, {}
@@ -3074,6 +3100,8 @@ def api_post(path: str, b: dict):
             return 200, {'ok': True}
         if not job:
             return 200, {'ok': False, 'error': '작업을 찾지 못했습니다'}
+        if path == '/api/file':
+            return 200, file_action(job, int(b.get('idx', -1)), str(b.get('do', 'open')))
         if path == '/api/answer':
             text = str(b.get('text', '')).strip()
             if not text:

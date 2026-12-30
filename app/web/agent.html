@@ -367,7 +367,9 @@ textarea.draft:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accen
 .bf-ai{margin-top:10px;font-size:12.5px;color:var(--muted)}
 .bf-ai summary{cursor:pointer;width:max-content;list-style:none} .bf-ai summary::before{content:'▸ '} .bf-ai[open] summary::before{content:'▾ '}
 .bf-ai p{margin:5px 0 0;line-height:1.55}
-.cq{margin:10px 0 4px;font-size:13px;font-weight:600}.cmem{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--muted);cursor:pointer}
+.co-l{margin:0;font-size:13.5px;line-height:1.6} .co-l + .co-l{margin-top:2px} .co-l span{margin-right:10px;color:var(--muted);font-size:12.5px} .ds-r .cmem{margin:0;font-weight:400} .gh.on{background:var(--accent-soft);color:var(--accent)}
+.rf .att-row{padding:5px 0} .att-nm.off,.att-s{color:var(--muted)} .att-s{font-size:12px}
+.cmem{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--muted);cursor:pointer}
 .gi{display:flex;align-items:center;gap:10px;padding:8px 0;font-size:13px} .gi + .gi{border-top:1px solid var(--line)}
 .gtag{flex:none;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--fill);color:var(--muted)}
 .gtag.ev{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
@@ -699,6 +701,7 @@ let srcOpen = '', peek = '', lastWork = {id:'', w:false};
 function evidence(j){
   const r = j.report || {}, o = [];
   const why = [j.why, j.prep && '준비할 일: ' + j.prep].filter(Boolean);
+  if (r.coach?.known && r.coach.past) o.push(`<div class="ev-s"><div class="ev-h">지난번 처리</div><p>${esc(r.coach.past)}</p></div>`);
   if (r.summary) o.push(`<div class="ev-s"><div class="ev-h">AI가 한 일</div><p>${esc(r.summary)}</p></div>`);
   if (why.length) o.push(`<div class="ev-s"><div class="ev-h">판단 근거</div>${why.map(x=>`<p>${esc(x)}</p>`).join('')}</div>`);
   if (j.neis && (j.neis.values||[]).length) o.push(`<div class="ev-s"><div class="ev-h">NEIS에서 가져온 값</div>${kv(j.neis.values.map(v=>[esc(v.what), esc(v.value)]))}</div>`);
@@ -721,6 +724,26 @@ function todoList(t){
   return t.split(/(?<=[.다함음])\s+|,\s+(?=\d{1,2}\/\d{1,2})/).map(x => x.trim()
     .replace(/\s*(?:을|를)\s+(\S+?)해야\s*(?:함|합니다)\.?$/, ' $1').replace(/\s*해야\s*(?:함|합니다)\.?$/, '')
     .replace(/\s*(?:을|를)\s*마치고$/, ' 완료').replace(/[.,]$/, '')).filter(Boolean);
+}
+// 받은 첨부: 이 PC에 받아 두었으면 바로 열고, 없으면 쿨메신저에서 그 쪽지를 연다
+const FILES = {};   // 업무 id → {t: 확인한 때, list}
+async function loadFiles(j){
+  if (!open) return;
+  const c = FILES[j.id] ||= {t: 0, list: null};
+  if (Date.now() - c.t < (c.list?.every(f => f.st === 'ok') ? 120000 : 12000)) return;
+  c.t = Date.now();
+  const r = await fetch(apiUrl('/api/files?id=' + encodeURIComponent(j.id))).then(x => x.json()).catch(() => null);
+  if (!r?.files || JSON.stringify(r.files) === JSON.stringify(c.list)) return;
+  c.list = r.files;
+  if (open && sel === j.id) { lastSig = ''; render(); }
+}
+setInterval(() => { const j = open && EMBED !== 'msg' && S.jobs?.find(x => x.id === sel); if (j && (j.msg.files||[]).length) loadFiles(j); }, 6000);   // 쿨메신저에서 받으면 곧 [열기]로 바뀐다
+function filesBox(j){
+  const st = FILES[j.id]?.list;
+  const rows = j.msg.files.map((n, i) => { const s = st?.[i]?.st, b = (v, l) => `<button data-file="${v}" data-id="${esc(j.id)}" data-idx="${i}">${l}</button>`;
+    return `<div class="att-row"><span class="att-nm${s==='ok'?'':' off'}">${esc(n)}</span><span class="att-a">${
+      s==='ok' ? b('open','열기') + b('reveal','폴더') : s==='enc' ? '<span class="att-s">암호화됨</span>' + b('reveal','폴더') : s==='none' ? b('get','쿨메신저에서 받기') : ''}</span></div>`; }).join('');
+  return sect('t-ink', 'file', `받은 첨부 <span class="mc-n">${j.msg.files.length}</span>`, `<div class="rf">${rows}</div>`);
 }
 function waitBox(j, w){
   const id = esc(j.id), n = ((j.report||{}).manual||[]).length;
@@ -755,47 +778,46 @@ function bubbles(j){
   const busy = isWorking(j) || isPending(j) || isQueued(j);
   const srcBtn = `<button class="gh sm" data-src="${esc(j.id)}">${ico('info')}출처</button>`;
   // 1) 받은 쪽지 한 줄
-  o.push(EMBED === 'msg' ? `<div class="strip"><span class="sp"></span>${srcBtn}</div>` : `<div class="strip"><span class="from">${esc(j.msg.from)}</span><span>${esc(mdt(j.msg.date))}</span>${(j.msg.files||[]).length?`<span>첨부 ${j.msg.files.length}개</span>`:''}
+  o.push(EMBED === 'msg' ? `<div class="strip"><span class="sp"></span>${srcBtn}</div>` : `<div class="strip"><span class="from">${esc(j.msg.from)}</span><span>${esc(mdt(j.msg.date))}</span>
       <span class="sp"></span>${srcBtn}<button class="gh sm" data-openmsg="${esc(rid)}">원문</button></div>`);
-  // 2) 결과: 한눈에 → 질문 → 확인 → 직접 할 일 → 만든 파일 → 답장 초안 → 새 규칙
-  const res = [];
+  // 2) 등록된 할 일 → (정할 것·바뀐 것) → 업무 코치 → 직접 하실 일 → 회신 대기 → 받은 첨부 → 제출할 파일 → 답장 초안 → 새 규칙
+  const res = [], alert = [];
   // 등록된 할 일: 할일 탭·구글 태스크에 적힌 제목, 마감, 메모(방법·제출처)
   const tk = j.tasks || [];
   if (tk.length) res.push(sect('t-ink', 'brief', '등록된 할 일', tk.map(x => `<div class="tk${x.done?' on':''}"><div class="tk-t"><b>${esc(x.title)}</b>${x.due?`<span>${esc(dueTxt(x.due))}</span>`:''}</div>${
     x.notes?`<p>${hiDate(x.notes)}</p>`:''}</div>`).join(''),
     /^https:\/\//.test(tk[0].link||'') ? `<a class="gh sm" href="${esc(tk[0].link)}" target="_blank" rel="noopener">태스크 열기</a>` : ''));
-  const w = waitInfo(j);
+  const alertAt = res.length, w = waitInfo(j);
   const chk = (r.needs_check||[]).filter(c => c.field !== '자동 검사');   // 자동 검사 기록은 [출처]로
   const co = r.coach || {}, opts = (co.options||[]).filter(x => x && x.label), pick = j.coach_pick || {};
-  if (co.past || co.known || pick.label || (opts.length && !w)) {
-    const cr = [];
-    if (co.past) cr.push(['지난번엔', esc(co.past)]);
-    if (co.known) cr.push(['기억한 방법', esc(co.known) + ' <span class="ruleok">이대로 처리함</span>']);
-    let body = cr.length ? kv(cr) : '';
-    if (pick.label) body += `<p class="sub">✓ 고른 방식: <b>${esc(pick.label)}</b>${pick.saved ? ' · 「업무 방법」에 기억함' : ''}</p>`;
-    if (opts.length && !co.known && !busy && !w)
-      body += `<p class="cq">어떻게 할까요?</p><div class="acts">${opts.map((x,i)=>`<button class="gh" data-coach="${esc(j.id)}" data-idx="${i}" title="${esc(x.how||'')}">${esc(x.label)}</button>`).join('')}
-        <button class="gh dim" data-coachfree="1">직접 지시</button></div>
-        <label class="cmem"><input type="checkbox" id="coachMem"> 다음에도 이렇게 처리 (「업무 방법」에 기억)</label>`;
-    res.push(sect('t-ink', 'coach', '업무 코치', body));
-  }
+  // 업무 코치: 지난번 한 줄 + 고를 버튼. 이미 고른 것은 버튼에 ✓
+  const canPick = opts.length && !co.known && !busy && !w && g !== 'closed', hit = canPick && opts.some(x => x.label === pick.label);
+  const coLine = co.known ? ['기억한 방법', co.known] : co.past ? ['지난번', co.past] : null;
+  if (coLine || pick.label || canPick)
+    res.push(sect('t-ink', 'coach', '업무 코치',
+      (coLine ? `<p class="co-l"><span>${coLine[0]}</span>${esc(coLine[1])}</p>` : '') +
+      (pick.label && !hit ? `<p class="co-l"><span>고른 방식</span>${esc(pick.label)}</p>` : '') +
+      (canPick ? `<div class="acts">${opts.map((x,i)=>`<button class="gh${x.label===pick.label?' on':''}" data-coach="${esc(j.id)}" data-idx="${i}" title="${esc(x.how||'')}">${x.label===pick.label?'✓ ':''}${esc(x.label)}</button>`).join('')}<button class="gh dim" data-coachfree="1">직접 지시</button></div>` : ''),
+      canPick ? '<label class="cmem" title="고른 방식을 「업무 방법」에 적어 두고, 다음에 같은 일이 오면 그대로 처리합니다"><input type="checkbox" id="coachMem">다음에도 이렇게</label>' : ''));
   const mineActs = `<div class="acts"><button class="solid" data-st="${esc(j.id)}" data-v="done">했어요</button><button class="gh" data-stage-to="await" data-id="${esc(j.id)}" title="상대 회신·자료를 받아야 다음 단계를 할 수 있으면">회신 대기로</button><button class="gh dim" data-st="${esc(j.id)}" data-v="closed" title="하지 않아도 되는 일로 치우고 완료 목록에 넣습니다">안 해도 돼요</button></div>`;
-  // 직접 할 일은 맨 위에 (직접 처리하기로 한 일이면 [했어요]도 같은 칸에)
+  // 직접 처리하기로 한 일이면 [했어요]도 같은 칸에
   const mdone = j.manual_done || [], canChk = g !== 'closed';
   const autoNote = (j.resume_on ? `<p class="autonote">📅 ${esc(j.resume_on.slice(5).replace('-','/'))}이 되면 AI가 이어서: ${esc(j.resume_do||'')}</p>` : '')
     + ((j.printed||[]).length ? `<p class="autonote">🖨 인쇄 보냄: ${(j.printed||[]).map(esc).join(', ')}</p>` : '');
-  if ((r.manual||[]).length) res.unshift(sect('t-ink', 'todo', `직접 하실 일${canChk ? ` <span class="mc-n">${r.manual.filter(m=>mdone.includes(m)).length}/${r.manual.length}</span>` : ''}`,
+  if ((r.manual||[]).length) res.push(sect('t-ink', 'todo', `직접 하실 일${canChk ? ` <span class="mc-n">${r.manual.filter(m=>mdone.includes(m)).length}/${r.manual.length}</span>` : ''}`,
     `<ul class="mchk">${r.manual.map(m => `<li class="${mdone.includes(m)?'on':''}"><label><input type="checkbox" data-mchk="${esc(j.id)}" data-item="${esc(m)}" ${mdone.includes(m)?'checked':''} ${canChk?'':'disabled'}><span>${esc(m)}</span></label>${(()=>{const x=(j.ai_next||[]).find(a=>a.after===m);return x?`<span class="nx">↳ 체크하면 AI가 이어서: ${esc(x.do)}</span>`:''})()}</li>`).join('')}</ul>` + autoNote + (g==='manual' ? mineActs : '')));
-  else if (g==='manual') res.unshift(sect('t-ink', 'todo', '직접 처리하기로 한 일', mineActs));
-  if (g==='await') res.unshift(sect('t-warn', 'mail', '회신 대기', `<p class="lead">${esc(j.waiting_for || '상대 회신을 기다리는 중')}</p>`
+  else if (g==='manual') res.push(sect('t-ink', 'todo', '직접 처리하기로 한 일', mineActs));
+  if (g==='await') res.push(sect('t-warn', 'mail', '회신 대기', `<p class="lead">${esc(j.waiting_for || '상대 회신을 기다리는 중')}</p>`
     + (j.reply_in ? `<p class="sub rin-s">${esc(j.reply_in)}에 ${esc(j.msg.from)} 선생님에게서 새 쪽지가 왔어요. 확인해 보세요.</p>` : '')
     + `<div class="acts"><button class="solid" data-stage-to="mine" data-id="${esc(j.id)}" title="답을 받았으면 직접 할 일로 옮깁니다">회신 완료</button></div>`));
   if (j.change) { const c = j.change, d8 = `${+(c.due||'').slice(5,7)}/${+(c.due||'').slice(8,10)}`;
-    res.unshift(sect('t-warn', 'cal', c.cancel ? '취소됐다는 쪽지가 왔어요' : '바뀌었다는 쪽지가 왔어요', `<p class="lead">${esc(c.what || d8 + '로 바뀜')}</p><p class="sub">${esc(c.from)} · ${esc(mdt(c.date))}</p>
+    alert.push(sect('t-warn', 'cal', c.cancel ? '취소됐다는 쪽지가 왔어요' : '바뀌었다는 쪽지가 왔어요', `<p class="lead">${esc(c.what || d8 + '로 바뀜')}</p><p class="sub">${esc(c.from)} · ${esc(mdt(c.date))}</p>
       ${c.dup && !c.cancel ? `<label class="cmem"><input type="checkbox" id="chgMerge" checked> 이 쪽지로 새로 생긴 「${esc(c.dup)}」은 합치기</label>` : ''}
       <div class="acts">${c.cancel ? `<button class="solid" data-chg="drop" data-id="${esc(j.id)}">할 일에서 빼기</button>` : c.due ? `<button class="solid" data-chg="date" data-id="${esc(j.id)}">${d8}로 바꾸기</button>` : ''}
       <button class="${c.cancel || c.due ? 'gh' : 'solid'}" data-chg="keep" data-id="${esc(j.id)}">${c.cancel || c.due ? '그대로 두기' : '확인했어요'}</button><button class="gh" data-openmsg="${esc(c.msg)}">쪽지</button></div>`)); }
-  if (w && !busy) res.unshift(waitBox(j, w));   // 지시 대기면 무엇을 정해 달라는지가 맨 위
+  if (w && !busy) alert.unshift(waitBox(j, w));   // 지시 대기면 무엇을 정해 달라는지
+  res.splice(alertAt, 0, ...alert);
+  if (EMBED !== 'msg' && (j.msg.files||[]).length) res.push(filesBox(j));   // 쪽지 안에서는 쪽지에 이미 보인다
   const gl = (r.google||[]).filter(x => x && typeof x === 'object');
   if (gl.length) res.push(sect('t-ok', 'cal', '구글 태스크·캘린더', gl.map((x, i) => {
     const ev = x.type === 'event' || x.time || x.remind_min, ad = (j.google_added||{})[i], er = (j.google_err||{})[i];
@@ -850,6 +872,7 @@ function renderThread(){
     lastSig = ''; return post2parent();
   }
   const [dc, sl] = stLabel(j), g = groupOf(j), working = isWorking(j) || isPending(j), busyView = working || isQueued(j);
+  if (EMBED !== 'msg' && (j.msg.files||[]).length) loadFiles(j);
   const sig = j.id + '|' + j.updated + '|' + j.status + '|' + working + '|' + queuePos(j) + '|' + (j.chat||[]).length + '|' + !!S.busy + '|' + (srcOpen===j.id) + '|' + (peek===j.id) + '|' + j.gtask + '|' + JSON.stringify([j.change||0, j.tasks||0]) + '|' + (j.submit?.items||[]).map(f=>f.path?1:0).join('');
   if (sig === lastSig) return;   // 바뀐 게 없으면 다시 그리지 않는다 (스크롤·입력 유지)
   const box = el.querySelector('.msgs'), atBottom = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
@@ -1069,6 +1092,8 @@ document.addEventListener('click', async e => {
   if (t.id==='gearBtn'){ $('#pop').classList.toggle('on'); return; }
   if (t.id==='sendBtn'){ send(); return; }
   if (d.openmsg){ parent.postMessage({openMsg: d.openmsg}, '*'); return; }
+  if (d.file){ t.disabled = true; const r = await post('/api/file', {id: d.id, idx: +d.idx, do: d.file}); t.disabled = false;
+    if (d.file==='get' && r.ok) toast('쿨메신저에서 받으면 여기서 바로 열 수 있어요'); if (FILES[d.id]) FILES[d.id].t = 0; return; }
   if (d.open || d.reveal){ await post('/api/open', {path: d.open || d.reveal, reveal: !!d.reveal}); return; }
   if (d.gadd){ t.disabled = true; t.textContent = '넣는 중…'; const r = await post('/api/google', {id: d.gadd, idx: +d.idx});
     toast(r.ok ? `구글 ${r.kind||''}에 넣었습니다` : (r.error || '넣지 못했습니다')); lastSig=''; load(); return; }
