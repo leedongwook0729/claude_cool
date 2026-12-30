@@ -14,9 +14,10 @@ import tempfile
 import threading
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+APP = os.path.dirname(os.path.abspath(__file__))      # 프로그램 폴더
+HERE = os.path.dirname(APP)   # bot 폴더: 설정·기록이 쌓이는 곳
+if APP not in sys.path:
+    sys.path.insert(0, APP)
 import coolmsg  # noqa: E402
 
 CHAT_FILE = os.path.join(HERE, 'chat.json')
@@ -218,7 +219,7 @@ def _board() -> list:
     """자동 업무 보드의 열린 일 (비서가 단계를 옮기거나 체크할 수 있게)."""
     import agent
     out = []
-    for j in agent.list_jobs():
+    for j in agent.peek_jobs():
         if j['kind'] in agent.QUIET or j['status'] in ('done', 'closed'):
             continue
         rep, md = j.get('report') or {}, set(j.get('manual_done') or [])

@@ -21,7 +21,7 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-BASE = os.path.dirname(os.path.abspath(__file__))
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # bot 폴더
 CLIENT_FILE = os.path.join(BASE, 'google_client.json')
 TOKEN_FILE = os.path.join(BASE, 'google_token.json')
 CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'
@@ -251,7 +251,7 @@ def _api(method, path, body=None, retry=True):
                 continue
             raw = e.read().decode(errors='replace')
             if e.code == 403 and 'calendar' in path and ('SERVICE_DISABLED' in raw or 'has not been used' in raw):
-                raise RuntimeError('구글 클라우드 프로젝트에서 Google Calendar API를 켜 주세요 (TASKS_SETUP.md 참고)')
+                raise RuntimeError('구글 클라우드 프로젝트에서 Google Calendar API를 켜 주세요 (guide 폴더의 TASKS_SETUP.md 참고)')
             raise RuntimeError(f'구글 오류 {e.code}: {raw[:200]}')
         except Exception as e:  # noqa: BLE001
             if not _is_net_error(e):

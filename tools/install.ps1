@@ -3,7 +3,7 @@
 # 하는 일: 쿨메신저 확인 → 파이썬 확인(없으면 설치 여부 묻기) → 프로그램 복사 → 바탕화면 바로가기 → Claude 커넥터·스킬 등록 → 대시보드 열기
 param([string]$Target = '', [switch]$Test)   # -Target·-Test 는 시험용 (다른 폴더에 복사, 바로가기·실행 생략)
 $ErrorActionPreference = 'Stop'
-$Src = $PSScriptRoot
+$Src = Split-Path $PSScriptRoot      # tools 의 윗폴더
 $Dst = if ($Target) { $Target } else { Join-Path $env:LOCALAPPDATA 'CoolMessenger\bot' }
 $Memo = Join-Path $env:LOCALAPPDATA 'CoolMessenger\Memo'
 
@@ -60,20 +60,39 @@ Say "  사용할 파이썬: $py" Green
 # ── 3. 프로그램 복사 ─────────────────────────
 Step 3 "프로그램 복사 → $Dst"
 # 이미 켜져 있는 대시보드는 먼저 끈다 (업데이트할 때)
-Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" |
-    Where-Object { $_.CommandLine -like '*CoolMessenger\bot\server.py*' } |
-    ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+if (-not $Test) {
+    Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" |
+        Where-Object { $_.CommandLine -match 'CoolMessenger\\bot\\(.*\\)?server\.py' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+}
 if ((Resolve-Path $Src).Path.TrimEnd('\') -ieq $Dst.TrimEnd('\')) {
     Say "  이미 설치 위치에서 실행 중이라 복사는 건너뜁니다." Gray
 } else {
     New-Item -ItemType Directory -Force $Dst | Out-Null
     # 코드만 복사한다. 설정·요약·로그인 정보 같은 이 PC의 데이터는 덮어쓰지 않는다.
-    $items = @('*.py', '*.bat', '*.ps1', '*.md', '.gitignore')
-    foreach ($pat in $items) { Copy-Item (Join-Path $Src $pat) $Dst -Force -ErrorAction SilentlyContinue }
-    foreach ($dir in @('web', 'chat-skill', 'code-skill', 'agy_skills')) {
+    foreach ($f in @('README.md', 'install.bat', '.gitignore')) { Copy-Item (Join-Path $Src $f) $Dst -Force -ErrorAction SilentlyContinue }
+    foreach ($dir in @('app', 'skills', 'guide', 'tools')) {
         if (Test-Path (Join-Path $Src $dir)) { Copy-Item (Join-Path $Src $dir) $Dst -Recurse -Force }
     }
     Say "  복사했습니다." Green
+}
+# 예전 버전(파일이 한 폴더에 모여 있던 때)의 프로그램 파일을 치운다. 이름이 정해진 프로그램 파일만 지우고 설정·기록은 그대로 둔다.
+if (Test-Path (Join-Path $Dst 'app\server.py')) {
+    $old = @('agent', 'chat', 'cool_window', 'coolmsg', 'gtasks', 'history', 'localfiles', 'matcher', 'mcp_server', 'newmarks',
+             'notices', 'planner', 'server', 'setup_claude', 'special', 'tasksync' | ForEach-Object { "$_.py" }) +
+           @('AGENT.md', 'AGENT_PLAN.md', 'INSTALL.md', 'TASKS_SETUP.md', 'install.ps1', 'make_zip.bat', 'start_dashboard.bat',
+             'stop_dashboard.bat', 'web\index.html', 'web\agent.html', 'chat-skill', 'code-skill', 'agy_skills\hwpx',
+             'agy_skills\humanizer', '__pycache__')
+    foreach ($f in $old) { Remove-Item (Join-Path $Dst $f) -Recurse -Force -ErrorAction SilentlyContinue }
+    $own = Join-Path $Dst 'agy_skills'          # 직접 넣어 둔 스킬은 새 자리로 옮긴다
+    if (Test-Path $own) {
+        Get-ChildItem $own | Where-Object { -not (Test-Path (Join-Path $Dst "skills\agy\$($_.Name)")) } |
+            ForEach-Object { Move-Item $_.FullName (Join-Path $Dst 'skills\agy') }
+    }
+    foreach ($d in @('agy_skills', 'web')) {    # 비었을 때만
+        $p = Join-Path $Dst $d
+        if ((Test-Path $p) -and -not (Get-ChildItem $p -Force)) { Remove-Item $p -Force }
+    }
 }
 Get-ChildItem $Dst -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
 
@@ -86,10 +105,18 @@ foreach ($lnkPath in @((Join-Path $desk '쿨메신저 대시보드.lnk'),
                        (Join-Path ([Environment]::GetFolderPath('Programs')) '쿨메신저 대시보드.lnk'))) {
     $s = $sh.CreateShortcut($lnkPath)
     $s.TargetPath = $pyw
-    $s.Arguments = '-I "' + (Join-Path $Dst 'server.py') + '"'
+    $s.Arguments = '-I "' + (Join-Path $Dst 'app\server.py') + '"'
     $s.WorkingDirectory = $Dst
     $s.Description = '쿨메신저 대시보드 (http://127.0.0.1:8765)'
     $s.IconLocation = "$env:SystemRoot\System32\imageres.dll,15"
+    $s.Save()
+}
+$auto = Join-Path ([Environment]::GetFolderPath('Startup')) '쿨메신저 대시보드.lnk'   # 자동 실행을 켜 둔 경우 새 위치로
+if (Test-Path $auto) {
+    $s = $sh.CreateShortcut($auto)
+    $s.TargetPath = $pyw
+    $s.Arguments = '-I "' + (Join-Path $Dst 'app\server.py') + '" --no-browser'
+    $s.WorkingDirectory = $Dst
     $s.Save()
 }
 Say "  바탕화면과 시작 메뉴에 '쿨메신저 대시보드'를 만들었습니다." Green
@@ -98,9 +125,9 @@ Say "  바탕화면과 시작 메뉴에 '쿨메신저 대시보드'를 만들었
 # Claude 데스크톱 앱 설정에 커넥터 한 줄을 더하고(백업 남김), Claude Code 스킬을 설치한다. 실패해도 대시보드 설치는 계속한다.
 Step 5 'Claude에 커넥터와 스킬 등록'
 $claudeOk = $false
-try { & $py -I (Join-Path $Dst 'setup_claude.py'); $claudeOk = ($LASTEXITCODE -eq 0) } catch { Say "  $_" Yellow }
+try { & $py -I (Join-Path $Dst 'app\setup_claude.py'); $claudeOk = ($LASTEXITCODE -eq 0) } catch { Say "  $_" Yellow }
 if ($claudeOk) { Say "  Claude 앱을 완전히 종료(작업 표시줄 오른쪽 트레이 아이콘 → 종료)했다가 다시 열면 적용됩니다." Green }
-else { Say "  일부를 등록하지 못했습니다. 대시보드는 그대로 쓸 수 있습니다 (INSTALL.md 참고)." Yellow }
+else { Say "  일부를 등록하지 못했습니다. 대시보드는 그대로 쓸 수 있습니다 (guide\INSTALL.md 참고)." Yellow }
 
 # ── 6. Claude 확인 후 실행 ───────────────────
 Step 6 'Claude 확인'
@@ -114,7 +141,7 @@ if ($claude) {
     Say "  https://claude.ai/download 에서 Claude 데스크톱 앱을 설치하고, 로그인 후 'Code' 탭을 한 번 열어 주세요." Yellow
 }
 
-Start-Process -FilePath $pyw -ArgumentList '-I', ('"' + (Join-Path $Dst 'server.py') + '"') -WorkingDirectory $Dst
+Start-Process -FilePath $pyw -ArgumentList '-I', ('"' + (Join-Path $Dst 'app\server.py') + '"') -WorkingDirectory $Dst
 Say ""
 Say "설치가 끝났습니다. 브라우저에 대시보드가 열리면 [설정] 탭에서 이름·학교·계정을 입력해 주세요." White
 Say "다음부터는 바탕화면의 '쿨메신저 대시보드'를 더블클릭하면 됩니다." White

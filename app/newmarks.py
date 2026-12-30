@@ -11,7 +11,7 @@ import json
 import os
 import threading
 
-FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'newmarks.json')
+FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'newmarks.json')
 _LOCK = threading.RLock()
 
 

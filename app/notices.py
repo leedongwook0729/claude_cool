@@ -73,7 +73,7 @@ def candidates() -> list[dict]:
         cut = (dt.date.today() - dt.timedelta(days=21)).strftime('%Y%m%d')
         today = _today()
         out, seen = [], set()
-        for j in sorted(agent.list_jobs(), key=lambda x: x['id'], reverse=True):   # 새 쪽지 먼저 (재발송은 새 것만)
+        for j in sorted(agent.peek_jobs(), key=lambda x: x['id'], reverse=True):   # 새 쪽지 먼저 (재발송은 새 것만)
             if not j.get('notice') or j.get('notice_state') == 'skipped' or j['id'][:8] < cut:
                 continue
             if j.get('notice_due') and j['notice_due'] < today:   # 전할 날이 지난 안내

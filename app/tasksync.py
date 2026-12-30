@@ -11,7 +11,7 @@ import time
 
 import coolmsg
 
-FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tasksync.json')
+FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tasksync.json')
 _LOCK = threading.Lock()
 _TOUCHED = {}        # 항목 key → 앱에서 방금 체크한 때 (그 전에 받아 온 구글 목록으로 되돌리지 않도록)
 _LAST_START = 0.0

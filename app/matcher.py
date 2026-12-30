@@ -16,7 +16,8 @@ import re
 import tempfile
 import zipfile
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+APP = os.path.dirname(os.path.abspath(__file__))      # 프로그램 폴더
+HERE = os.path.dirname(APP)   # bot 폴더: 설정·기록이 쌓이는 곳
 CACHE_DIR = os.path.join(HERE, 'agent_cache', 'text')
 AGENT_SETTINGS = os.path.join(HERE, 'agent_settings.json')
 
@@ -221,7 +222,7 @@ def candidates(template_path: str, msg_date: str, markers: list[str], sent: dict
 
 if __name__ == '__main__':
     import sys
-    sys.path.insert(0, HERE)
+    sys.path.insert(0, APP)
     sys.stdout.reconfigure(encoding='utf-8')
     import coolmsg
     import history

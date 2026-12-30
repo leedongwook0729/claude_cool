@@ -16,7 +16,7 @@ import time
 import coolmsg
 import special
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # bot 폴더
 PLAN_FILE = os.path.join(HERE, 'plan.json')
 DAYS = '월화수목금토일'
 GOOGLE = None          # server.py 가 넣어 준다: google_items(d_from, d_to) -> dict
@@ -209,7 +209,7 @@ def gather(date: dt.date | None = None) -> dict:
     if s.get('agent_enabled'):
         try:
             import agent
-            for j in agent.list_jobs():
+            for j in agent.peek_jobs():
                 st, rep = j['status'], j.get('report') or {}
                 mid = str(j['msg'].get('id', ''))
                 label = j.get('label') or j['msg'].get('title', '')
@@ -245,7 +245,7 @@ def gather(date: dt.date | None = None) -> dict:
     try:
         import agent
         if agent.enabled():
-            for j in agent.list_jobs():
+            for j in agent.peek_jobs():
                 sc = j.get('scan') or {}
                 if j['kind'] not in agent.QUIET or not sc.get('need') or sc.get('done') or j['status'] == 'done':
                     continue

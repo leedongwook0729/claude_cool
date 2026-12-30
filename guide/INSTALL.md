@@ -86,7 +86,7 @@
 
 1. 설정 → 시스템 → 자동 실행 끄기, `stop_dashboard.bat` 실행
 2. Claude에서 커넥터·스킬 지우기 — 시작 메뉴에서 PowerShell을 열고
-   `python -I "$env:LOCALAPPDATA\CoolMessenger\bot\setup_claude.py" --remove` 실행
+   `python -I "$env:LOCALAPPDATA\CoolMessenger\bot\app\setup_claude.py" --remove` 실행
    (채팅용 스킬을 올렸다면 Claude 설정에서 직접 삭제)
 3. `%LOCALAPPDATA%\CoolMessenger\bot` 폴더와 바탕화면 바로가기 삭제
    (쿨메신저 프로그램과 쪽지는 건드리지 않습니다)

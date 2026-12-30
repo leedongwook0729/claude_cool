@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """쿨메신저 검색 대시보드 (로컬 전용, http://127.0.0.1:8765)
 
-실행:  python server.py   (또는 start_dashboard.bat 더블클릭)
+실행:  python server.py   (또는 tools\\start_dashboard.bat 더블클릭)
 """
 import json
 import os
@@ -99,8 +99,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(data)))
         self.send_header('Cache-Control', 'no-store')
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.end_headers()
+            self.wfile.write(data)
+        except ConnectionError:      # 화면을 닫거나 새로고침해 받을 곳이 없어진 것
+            self.close_connection = True
 
     def _same_origin(self) -> bool:
         """다른 웹사이트가 이 PC의 대시보드로 요청을 보내는 것(CSRF)을 막는다."""
@@ -229,13 +232,6 @@ class Handler(BaseHTTPRequestHandler):
                                            for s in ('cal', 'task')}
             elif u.path == '/api/contacts':   # 새 쪽지 받는 사람 자동완성
                 res = coolmsg.contacts(con)
-            elif u.path == '/api/files':
-                res = coolmsg.find_files(con, q.get('q'), q.get('person'), q.get('since'),
-                                         _int(q.get('limit'), 200))
-                ov = _dl_override()
-                for f in res:
-                    f['local'] = bool(localfiles.locate({'name': f['file'], 'size': f['size'],
-                                                         'origin_dir': f['origin_dir']}, f['box'], ov, verify=False))
             elif u.path == '/api/todos':
                 import datetime as _dt
                 td, old = _dt.date.today().isoformat(), (_dt.date.today() - _dt.timedelta(days=60)).isoformat()
@@ -244,8 +240,6 @@ class Handler(BaseHTTPRequestHandler):
                                                         q.get('past') == '1', _int(q.get('past_days'), 3))
                                           if not (t['kind_by'] == 'rule' and not t['reg'] and not t.get('moved') and t['due'] >= td
                                                   and t['received'][:10].replace('/', '-') < old))
-            elif u.path == '/api/stats':
-                res = coolmsg.stats(con)
             elif u.path == '/api/summary_status':
                 res = dict(coolmsg.SUMMARY_STATUS)
             elif u.path == '/api/tasks_status':
@@ -603,7 +597,7 @@ def sched_view(fresh=False) -> dict:
         return hit[1]
     today = _dt.date.today()
     cut = (today - _dt.timedelta(days=30)).strftime('%Y%m%d')
-    jobs = [j for j in agent.list_jobs() if j['kind'] == 'event' and j['id'][:8] >= cut]
+    jobs = [j for j in agent.peek_jobs() if j['kind'] == 'event' and j['id'][:8] >= cut]
     ids = {j['msg']['id'] for j in jobs}
     with LOCK:
         con = coolmsg.connect()
@@ -819,11 +813,28 @@ def start_watcher(interval=15):
     threading.Thread(target=run, daemon=True).start()
 
 
+LOG_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'server.log')
+
+
+def _trim_log(limit=500_000, keep=100_000):
+    """켤 때 한 번: 기록이 커졌으면 최근 것만 남긴다."""
+    try:
+        if os.path.getsize(LOG_FILE) > limit:
+            with open(LOG_FILE, 'rb') as f:
+                f.seek(-keep, 2)
+                tail = f.read().split(b'\n', 1)[-1]
+            with open(LOG_FILE, 'wb') as f:
+                f.write(tail)
+    except OSError:
+        pass
+
+
 def main():
     url = f'http://{HOST}:{PORT}/'
     # pythonw(창 없음)로 실행되면 출력이 없으므로 로그 파일로 보낸다
     if sys.stdout is None or sys.stderr is None:
-        log = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'server.log'), 'a', encoding='utf-8', buffering=1)
+        _trim_log()
+        log = open(LOG_FILE, 'a', encoding='utf-8', buffering=1)
         sys.stdout = sys.stderr = log
     def already_running():
         import urllib.request

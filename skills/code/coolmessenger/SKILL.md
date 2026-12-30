@@ -9,7 +9,7 @@ description: 쿨메신저(CoolMessenger) 받은·보낸 쪽지를 조회해 질�
 coolmessenger 커넥터 도구(`mcp__coolmessenger__*`)가 있으면 그것을 쓴다. 없으면 아래 명령을 PowerShell에서 실행한다(출력은 UTF-8).
 **쿨메신저 원본 DB(`Memo\*.udb`)는 절대 직접 열거나 수정하지 않는다.** 도구가 임시 사본을 떠서 읽는다.
 
-`& "{PY}" -I "{BOT}\coolmsg.py" <명령> [옵션]` (기계적으로 다룰 땐 `--json` 을 명령 앞에 붙인다)
+`& "{PY}" -I "{BOT}\app\coolmsg.py" <명령> [옵션]` (기계적으로 다룰 땐 `--json` 을 명령 앞에 붙인다)
 
 | 명령 | 용도 |
 |---|---|

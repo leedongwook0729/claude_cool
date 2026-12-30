@@ -16,7 +16,7 @@ import time
 import coolmsg
 import localfiles
 
-STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'special_state.json')   # 스스로 만든 날 (지운 뒤 다시 만들지 않게)
+STATE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'special_state.json')   # 스스로 만든 날 (지운 뒤 다시 만들지 않게)
 _TRIED = {}      # 날짜 → 마지막으로 쪽지를 찾아본 때
 _PARSED = {}
 NOTE = {}        # 날짜 → 화면에 덧붙일 말 (첨부를 받아 달라 등)

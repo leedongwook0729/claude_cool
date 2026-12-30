@@ -15,9 +15,11 @@ import shutil
 import sys
 import zipfile
 
-BOT = os.path.dirname(os.path.abspath(__file__))
+APP = os.path.dirname(os.path.abspath(__file__))
+BOT = os.path.dirname(APP)
 NAME = 'coolmessenger'
-SERVER = os.path.join(BOT, 'mcp_server.py')
+SERVER = os.path.join(APP, 'mcp_server.py')
+OLD_SERVER = os.path.join(BOT, 'mcp_server.py')   # 폴더 정리 전 위치
 MARK = '<!-- coolmessenger-dashboard 설치 프로그램이 만든 파일 (다시 설치하면 새로 고쳐집니다) -->'
 
 
@@ -44,7 +46,7 @@ def _write(path: str, text: str):
 
 def _ours(entry) -> bool:
     return isinstance(entry, dict) and any(
-        os.path.normcase(str(a)) == os.path.normcase(SERVER) for a in entry.get('args') or [])
+        os.path.normcase(str(a)) in (os.path.normcase(SERVER), os.path.normcase(OLD_SERVER)) for a in entry.get('args') or [])
 
 
 def connector(path: str, remove=False) -> str:
@@ -90,7 +92,7 @@ def skill(remove=False) -> str:
         except OSError:
             pass
         return '스킬을 지웠습니다'
-    with open(os.path.join(BOT, 'code-skill', NAME, 'SKILL.md'), encoding='utf-8') as f:
+    with open(os.path.join(BOT, 'skills', 'code', NAME, 'SKILL.md'), encoding='utf-8') as f:
         text = f.read()
     text = text.replace('{MARK}', MARK).replace('{PY}', sys.executable).replace('{BOT}', BOT)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -101,7 +103,7 @@ def skill(remove=False) -> str:
 def chat_zip() -> str:
     out = os.path.join(BOT, 'coolmessenger-skill.zip')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.write(os.path.join(BOT, 'chat-skill', NAME, 'SKILL.md'), NAME + '/SKILL.md')
+        z.write(os.path.join(BOT, 'skills', 'chat', NAME, 'SKILL.md'), NAME + '/SKILL.md')
     return '채팅용 스킬 파일: ' + out
 
 

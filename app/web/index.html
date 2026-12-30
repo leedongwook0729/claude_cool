@@ -52,7 +52,6 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 input:focus,select:focus,textarea:focus{outline:none;background:var(--panel);border-color:var(--accent);box-shadow:0 0 0 4px var(--ring)}
 input[type=search]{flex:1;min-width:200px}
 input[type=checkbox]{accent-color:var(--accent)}
-label.chk{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px}
 
 /* 버튼: 알약 */
 .btn{font:inherit;font-size:13px;border:0;border-radius:980px;padding:8px 18px;background:var(--accent);color:#fff;cursor:pointer;font-weight:500;transition:filter .15s,transform .1s}
@@ -68,9 +67,7 @@ label.chk{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:1
 .x:hover{background:var(--fill)}
 button.x[aria-label="닫기"],#daypop #dp-x{width:28px;height:28px;padding:0;border:0;border-radius:50%;background:rgba(120,120,128,.14);color:#6e6e73;font-size:0;line-height:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:background .15s}
 button.x[aria-label="닫기"]:hover,#daypop #dp-x:hover{background:rgba(120,120,128,.24);color:var(--text)}
-button.x[aria-label="닫기"]::before,#daypop #dp-x::before,.tok button::before{content:"";width:11px;height:11px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center/100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center/100% no-repeat}
-.bulk-st button.x[aria-label="닫기"],.nt-i button.x[aria-label="닫기"]{width:22px;height:22px}
-.bulk-st button.x[aria-label="닫기"]::before,.nt-i button.x[aria-label="닫기"]::before{width:9px;height:9px}
+button.x[aria-label="닫기"]::before,#daypop #dp-x::before,.tok button::before{content:"";width:11px;height:11px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center/100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 2l8 8M10 2l-8 8' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center/100% no-repeat}.bulk-st button.x[aria-label="닫기"]{width:22px;height:22px}.bulk-st button.x[aria-label="닫기"]::before{width:9px;height:9px}
 .tok button{font-size:0!important;line-height:0!important;display:inline-flex!important;align-items:center;justify-content:center}
 .tok button::before{width:8px;height:8px}
 button.x[aria-label="닫기"]:focus:not(:focus-visible),#dp-x:focus:not(:focus-visible){outline:none}
@@ -202,15 +199,6 @@ dialog.ask[open]{display:block}
 .nt-add .row .pl{width:auto}
 .nt-add input.nt-in{flex:1 1 auto;font:inherit;font-size:14px;border:0;border-radius:10px;padding:9px 12px;background:var(--panel)}
 .nt-h{font-size:12px;font-weight:600;color:var(--muted);margin:14px 2px 6px}
-.nt-i{display:flex;align-items:flex-start;gap:10px;padding:8px 4px;border-top:1px solid var(--line)}
-.nt-i:first-of-type{border-top:0}
-.nt-i input[type=checkbox]{margin-top:3px;flex:none;width:16px;height:16px}
-.nt-i .t{flex:1 1 auto;min-width:0;font-size:14px;line-height:1.5;word-break:break-word}
-.nt-i.done .t{color:var(--muted);text-decoration:line-through}
-.nt-i .d{flex:none;font-size:12px;color:var(--muted);margin-top:2px}
-.nt-i .d.late{color:var(--danger,#ff3b30)}
-.nt-i .x{width:22px;height:22px;line-height:22px;font-size:13px}
-.nt-slot{display:inline-block;font-size:11px;font-weight:600;border-radius:6px;padding:0 6px;margin-right:6px;background:var(--fill-2);color:var(--accent)}
 .nt-c{background:color-mix(in srgb,#ffcc00 13%,var(--panel));transition:background .25s;border-radius:12px;padding:8px 12px;margin-bottom:6px}
 .nt-c.in{background:color-mix(in srgb,var(--accent) 14%,var(--panel))}
 .nt-c .btn:disabled{opacity:1;cursor:default;filter:none}
@@ -400,9 +388,6 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--panel-2)}
 
 /* 개요 */
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px}
-.stat{background:var(--panel);border-radius:var(--r);padding:18px 20px;box-shadow:var(--shadow)}
-.stat b{display:block;font-size:28px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.stat span{color:var(--muted);font-size:12px}
 
 /* 쪽지 창 */
 dialog{border:0;border-radius:20px;background:var(--panel);color:var(--text);max-width:760px;width:calc(100% - 32px);padding:0;box-shadow:var(--shadow-lg)}
@@ -448,8 +433,7 @@ body.splitmode .card .snip{-webkit-line-clamp:1}
 .mf+.mf{border-top:1px solid var(--line)}
 .mf-n{flex:1;min-width:0;font-size:13.5px;display:flex;align-items:baseline;gap:6px}
 .mf-n span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.mf-n small{flex:none;color:var(--muted);font-size:12px}
-.mf-a,.fact{display:flex;gap:6px;flex:none;align-items:center}
+.mf-n small{flex:none;color:var(--muted);font-size:12px}.mf-a{display:flex;gap:6px;flex:none;align-items:center}
 .ghost.sm{font-size:12px;padding:4px 11px}
 .ghost.dim{color:var(--muted)}
 .fnone{font-size:12px;color:var(--muted);white-space:nowrap}
@@ -1836,7 +1820,7 @@ async function loadSettings(){
       row('OAuth 클라이언트', '구글 클라우드에서 만든 ‘데스크톱 앱’ 클라이언트(JSON)',
         `${tk === 'no_client' ? '' : '<span class="ok">등록됨</span>'}<input type="file" id="gc-file" accept=".json,application/json" hidden><button class="ghost" id="gc-up">${tk === 'no_client' ? '파일 올리기' : '바꾸기'}</button>`),
       row('구글 계정', '할 일을 넣을 구글 계정', taskCtl),
-    ], '만드는 방법은 bot 폴더의 TASKS_SETUP.md에 있습니다. 클라이언트를 바꾸면 다시 로그인해야 합니다.') +
+    ], '만드는 방법은 bot\\guide 폴더의 TASKS_SETUP.md에 있습니다. 클라이언트를 바꾸면 다시 로그인해야 합니다.') +
     (tk === 'ready' ? '<div id="gcal-sect"></div>' : '') +
     sect('화면', [
       row('시작 화면', '대시보드를 열면 처음 보이는 탭', segHtml('start_tab', [['search','메시지'],['todos','할일'],...(s.agent_enabled ? [['agent','자동 업무']] : []),['settings','설정']], s.start_tab)),
@@ -1864,7 +1848,7 @@ async function loadSettings(){
     ], '자동 업무 화면 아래의 할 일 추천이 이 시간표의 빈 시간에 할 일을 배치합니다. 비운 칸은 그 교시가 없는 것으로 봅니다. 시험 기간은 받은 감독표·타종표로 자동으로 맞춰지고, 단축수업 같은 날은 비서에게 말하면 바뀝니다.') : '') +
     sect('추가 기능', [
       row('자동 업무', '새 쪽지를 분류하고 양식 채우기·답장 초안을 미리 준비합니다', swHtml('agent_enabled', !!s.agent_enabled)),
-    ], '필요한 분만 켜세요. hwpx 스킬과 구글 드라이브(데스크톱)가 필요하고, 쪽지마다 Claude 사용량이 듭니다. 자세한 내용은 bot 폴더의 AGENT.md에 있습니다. 보내기는 언제나 직접 누릅니다.') +
+    ], '필요한 분만 켜세요. hwpx 스킬과 구글 드라이브(데스크톱)가 필요하고, 쪽지마다 Claude 사용량이 듭니다. 자세한 내용은 bot\\guide 폴더의 AGENT.md에 있습니다. 보내기는 언제나 직접 누릅니다.') +
     (s.agent_enabled ? sect('자동 업무 문서', ['<div id="agdocs"><div class="srow"><div class="sl"><small>확인 중…</small></div></div></div>'],
       '자동 업무가 일할 때 읽는 지침과, 팝업의 [넣기] 버튼으로 쌓이는 「업무 방법」「서식별 작성 규칙」이 있는 곳입니다. 기본은 bot 폴더 안이고, 구글 드라이브 폴더를 고르면 다른 PC에서도 같이 씁니다.') : '') +
     sect('시스템', [
@@ -2220,7 +2204,7 @@ async function openMsg(id, box, inPane = false){
     const b = $('#c-add'); b.disabled = true;
     try {
       const st = await api('/api/tasks_status');
-      if (st.state === 'no_client') { cst.textContent = '⚠ 태스크 연결 설정이 필요합니다 (bot\\TASKS_SETUP.md)'; b.disabled = false; return; }
+      if (st.state === 'no_client') { cst.textContent = '⚠ 태스크 연결 설정이 필요합니다 (bot\\guide\\TASKS_SETUP.md)'; b.disabled = false; return; }
       if (st.state === 'waiting') { cst.textContent = '브라우저에서 구글 로그인을 마친 뒤 다시 눌러 주세요'; b.disabled = false; return; }
       if (st.state === 'need_login') {
         await fetch('/api/tasks_auth', {method: 'POST'});

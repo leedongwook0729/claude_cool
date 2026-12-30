@@ -292,7 +292,6 @@ def open_message(date: str, box: str = 'recv', person: str = '', reply: bool = F
 
 ID_SEARCH = 1708            # 메인 창: 조직도 검색칸
 ID_ORG = 3013               # 메인 창: 조직도 트리
-ID_RECIP = 8009             # 쪽지 작성 창: 받는사람 입력칸
 TVM_GETNEXTITEM, TVM_GETITEMRECT, TVM_GETITEMW, TVM_ENSUREVISIBLE = 0x110A, 0x1104, 0x113E, 0x1114
 
 

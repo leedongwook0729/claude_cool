@@ -20,7 +20,7 @@ server.log
 *.part
 
 # ── 백업·빌드 산출물 ──
-web/index.before-apple.html
+app/web/*.before-apple.html
 *.zip
 __pycache__/
 *.pyc
@@ -34,7 +34,7 @@ agent_cache/
 agent_settings.json
 agent_guide.md
 # 개인 구글 드라이브 폴더 ID 가 든 위키 스킬 (선생님 PC 전용)
-agy_skills/work-wiki-drive-v2/
+skills/agy/work-wiki-drive-v2/
 plan.json
 special_state.json
 chat.json

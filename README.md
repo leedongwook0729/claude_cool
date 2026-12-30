@@ -6,7 +6,7 @@
 
 > 쿨메신저 원본 DB는 절대 수정하지 않습니다. 매번 임시 폴더에 복사본을 만들어 읽습니다.
 
-**다른 PC에 설치하려면 → [INSTALL.md](INSTALL.md)** (`install.bat` 더블클릭 후 설정 탭에서 계정 연결)
+**다른 PC에 설치하려면 → [설치 안내](guide/INSTALL.md)** (`install.bat` 더블클릭 후 설정 탭에서 계정 연결)
 
 ## 주요 기능
 
@@ -19,9 +19,9 @@
   (쿨메신저의 파일 받는 폴더를 레지스트리에서 자동으로 찾음, 설정에서 바꿀 수 있음)
 - **구글 태스크 동기화** — 쪽지에서 나온 할 일을 구글 태스크에 자동으로 넣고, 완료 표시를 양쪽에서 맞춤
 - **설정** — 내 정보(이름·학교·맡은 일), 시작 화면·할일 기본 보기, 쪽지 DB 선택, Claude 로그인, 구글 캘린더 커넥터·태스크 연결
-- **MCP 커넥터 / 스킬** — Claude 앱에서 쪽지를 조회하는 도구 (`mcp_server.py`, `chat-skill/`, `code-skill/`). `install.bat` 이 자동 등록 (`setup_claude.py`)
+- **MCP 커넥터 / 스킬** — Claude 앱에서 쪽지를 조회하는 도구 (`app/mcp_server.py`, `skills/`). `install.bat` 이 자동 등록 (`app/setup_claude.py`)
 
-- **자동 업무 (추가 기능, 기본 꺼짐)** — 새 쪽지를 분류하고 첨부 양식 채우기·답장 초안을 미리 준비. 설정 → 추가 기능에서 켭니다 → [AGENT.md](AGENT.md)
+- **자동 업무 (추가 기능, 기본 꺼짐)** — 새 쪽지를 분류하고 첨부 양식 채우기·답장 초안을 미리 준비. 설정 → 추가 기능에서 켭니다 → [자동 업무 안내](guide/AGENT.md)
   - **할 일 추천** — 자동 업무 화면 아래. 내 수업 시간표·학교 일과표·오늘 일정·할 일을 모아 빈 시간에 할 일을 배치 (완료·미루기, 궁금한 건 '!'로 물어봄).
     시간표는 설정 → 시간표에서 입력
 
@@ -34,27 +34,33 @@
 | 구글 캘린더 | claude.ai 계정의 Google Calendar 커넥터 |
 | 구글 태스크 | `google_client.json` (OAuth 클라이언트) + `google_token.json` (로그인) |
 
-## 파일
+## 폴더
+
+| 폴더 | 내용 |
+|---|---|
+| `install.bat` | 설치·업데이트 (더블클릭) |
+| `app/` | 프로그램. `server.py` 가 대시보드 서버(http://127.0.0.1:8765, 이 PC에서만 접속), `web/` 이 화면 |
+| `guide/` | 설명서 — [설치](guide/INSTALL.md) · [구글 태스크 연결](guide/TASKS_SETUP.md) · [자동 업무](guide/AGENT.md) · [자동 업무 설계](guide/AGENT_PLAN.md) |
+| `skills/` | AI가 쓰는 스킬 — `chat`(Claude 채팅) · `code`(Claude Code) · `agy`(한글 문서·글 다듬기) |
+| `tools/` | 서버 켜기·끄기, 나눠 줄 zip 만들기, 설치 스크립트 |
+
+설정과 기록(`settings.json`, `done.json` 등)은 설치한 PC의 `bot` 폴더 바로 아래에 쌓이고 깃허브에는 올라가지 않습니다.
+
+<details>
+<summary>app 안의 파일 (고칠 때 참고)</summary>
 
 | 파일 | 내용 |
 |---|---|
-| `install.bat` / `install.ps1` | 설치 (파이썬 확인·복사·바로가기·실행) |
-| `make_zip.bat` | 동료에게 줄 zip 만들기 (커밋된 프로그램 파일만) |
-| `server.py` | 대시보드 웹 서버 (http://127.0.0.1:8765, 이 PC에서만 접속) |
-| `web/index.html` | 대시보드 화면 (한 파일) |
-| `coolmsg.py` | DB 읽기·검색·마감 추출·요약·분류·초안·캘린더 등록, CLI(`python coolmsg.py -h`) |
-| `cool_window.py` | 쿨메신저 창 조작 (메시지관리함에서 쪽지 선택·회신·붙여넣기) |
-| `localfiles.py` | 첨부파일을 이 PC에서 찾아 열기 (받는 폴더 자동 인식) |
-| `gtasks.py` | 구글 태스크 API (표준 라이브러리 OAuth) — 설정 방법은 `TASKS_SETUP.md` |
-| `mcp_server.py` | Claude용 읽기 전용 MCP 서버 |
-| `start_dashboard.bat` / `stop_dashboard.bat` | 서버 켜기/끄기 |
-| `tasksync.py` | 할 일 ↔ 구글 태스크 완료 표시 맞추기 |
-| `notices.py` | 학급 안내(조회·종례 때 전할 말) — 구글 태스크 '학급 안내' 목록 |
-| `newmarks.py` | 할일 탭의 '새로 올라온 항목' 표시 |
-| `agent.py`, `matcher.py`, `history.py`, `web/agent.html` | 추가 기능 *자동 업무* ([AGENT.md](AGENT.md)) |
-| `chat.py` | 비서에게 말 걸기 (Opus가 쪽지·첨부를 읽고 답하며 비서 일정·특별 시간표를 고침) |
-| `special.py` | 시험 기간 시간표 (감독표·타종표·캘린더에서 자동) |
-| `planner.py` | 자동 업무 아래 *할 일 추천* (시간표·일과표·할 일로 오늘 배치) |
+| `server.py`, `web/index.html` | 대시보드 서버와 화면 |
+| `coolmsg.py` | DB 읽기·검색·마감 추출·요약·분류·초안, CLI(`python app/coolmsg.py -h`) |
+| `cool_window.py`, `localfiles.py` | 쿨메신저 창 조작, 받은 첨부 찾기 |
+| `gtasks.py`, `tasksync.py` | 구글 태스크·캘린더 연결, 완료·날짜 맞추기 |
+| `notices.py`, `newmarks.py` | 학급 안내, 새 항목 표시 |
+| `agent.py`, `matcher.py`, `history.py`, `web/agent.html` | 추가 기능 *자동 업무* |
+| `planner.py`, `chat.py`, `special.py` | 오늘의 비서, 비서와 대화, 시험 기간 시간표 |
+| `mcp_server.py`, `setup_claude.py` | Claude 커넥터와 등록 |
+
+</details>
 
 파이썬 표준 라이브러리만 씁니다(설치할 패키지 없음, Python 3.10 이상). 추가 기능 *자동 업무*만 `pyhwpxlib` 가 필요합니다.
 

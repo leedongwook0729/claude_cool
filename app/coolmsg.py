@@ -31,7 +31,8 @@ import tempfile
 import threading
 import zlib
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+APP = os.path.dirname(os.path.abspath(__file__))      # 프로그램 폴더
+HERE = os.path.dirname(APP)   # bot 폴더: 설정·기록이 쌓이는 곳
 MEMO_DIR = os.path.normpath(os.path.join(HERE, '..', 'Memo'))
 SNAP_DIR = os.path.join(tempfile.gettempdir(), 'coolmsg_snapshot')
 
@@ -1130,8 +1131,8 @@ def create_calendar_event(ev: dict) -> dict:
 
 # ---------------------------------------------------------------- 할 일 탭 일괄 등록 (구글 캘린더 / 태스크)
 # 이미 등록한 항목은 registered.json 에 기록하고, 구글 쪽에 이미 있는 것은 Sonnet이 비교해 건너뛴다.
-if HERE not in sys.path:   # python -I 로 직접 실행해도 찾도록
-    sys.path.insert(0, HERE)
+if APP not in sys.path:   # python -I 로 직접 실행해도 찾도록
+    sys.path.insert(0, APP)
 import newmarks  # noqa: E402  (새로 올라온 항목 초록 점)
 REG_FILE = os.path.join(HERE, 'registered.json')
 
@@ -1483,7 +1484,6 @@ KIND_SYSTEM = (
     'label 은 그 항목을 한국어 12~28자로 적는다. event 는 무엇(+시각·장소가 있으면 괄호), task 는 무엇을 하는지 명사형. 날짜는 넣지 않는다. 학생 이름은 넣지 않는다. '
     '출력은 {"<id>": {"kind": "event|task|none", "label": "..."}, ...} JSON 객체 하나만, 다른 말 없이.'
 )
-_TASK_RE = re.compile(r'까지|제출|신청|회신|마감|기한|작성|입력|업로드|등록|보고|결재|완료')
 _EVENT_RE = re.compile(r'일시|참석|회의|협의회|연수|행사|설명회|시험|감독|모임|방문|장소|오전|오후|\d{1,2}\s*시|\d{1,2}:\d\d|교시')
 
 
