@@ -643,7 +643,7 @@ function renderConvs(){
     return `<div class="card ${open&&j.id===sel?'sel':''} ${q?'queued':live?'working':''}" data-conv="${esc(j.id)}"${live || g==='closed' ? '' : ' draggable="true"'}>
       <button class="odot" data-openmsg="${esc(rid)}" title="쪽지 원문 보기" aria-label="쪽지 원문 보기"></button>
       <div class="card-t" title="${esc(j.label)}">${esc(j.label)}</div>
-      <div class="card-m">${live ? `<span class="live">${liveText(j)}${q?'':'…'}${isWorking(j)?elHtml(1):''}</span> · ` : ''}${live ? '' : WAIT_TAG[g]?`<span class="tg ${g}">${WAIT_TAG[g]}</span>`:''}${g==='await'&&j.reply_in?`<span class="tg rin" title="기다리기 시작한 뒤 ${esc(j.msg.from)}에게서 새 쪽지가 왔어요">답 왔어요</span>`:''}${j.change?`<span class="tg chg" title="${esc(j.change.what || '')}">변경됨</span>`:''}${esc(sender(j))}${j.due&&g!=='closed'?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div></div>`; };
+      <div class="card-m">${live ? `<span class="live">${liveText(j)}${q?'':'…'}${isWorking(j)?elHtml(1):''}</span> · ` : ''}${live ? '' : WAIT_TAG[g]?`<span class="tg ${g}">${WAIT_TAG[g]}</span>`:''}${g==='await'&&j.reply_in?`<span class="tg rin" title="${esc(j.reply_from)}에게서 기다리던 답이 왔어요">답 왔어요</span>`:''}${j.change?`<span class="tg chg" title="${esc(j.change.what || '')}">변경됨</span>`:''}${esc(sender(j))}${j.due&&g!=='closed'?` · <span class="due">${esc(dueTxt(j.due))}</span>`:''}</div></div>`; };
   $('#doneTg').textContent = showDone ? '← 보드로' : `완료 ${by.done.length}`;
   $('#doneTg').classList.toggle('on', showDone);
   $('#convs').classList.toggle('single', showDone);
@@ -808,8 +808,8 @@ function bubbles(j){
     `<ul class="mchk">${r.manual.map(m => `<li class="${mdone.includes(m)?'on':''}"><label><input type="checkbox" data-mchk="${esc(j.id)}" data-item="${esc(m)}" ${mdone.includes(m)?'checked':''} ${canChk?'':'disabled'}><span>${esc(m)}</span></label>${(()=>{const x=(j.ai_next||[]).find(a=>a.after===m);return x?`<span class="nx">↳ 체크하면 AI가 이어서: ${esc(x.do)}</span>`:''})()}</li>`).join('')}</ul>` + autoNote + (g==='manual' ? mineActs : '')));
   else if (g==='manual') res.push(sect('t-ink', 'todo', '직접 처리하기로 한 일', mineActs));
   if (g==='await') res.push(sect('t-warn', 'mail', '회신 대기', `<p class="lead">${esc(j.waiting_for || '상대 회신을 기다리는 중')}</p>`
-    + (j.reply_in ? `<p class="sub rin-s">${esc(j.reply_in)}에 ${esc(j.msg.from)} 선생님에게서 새 쪽지가 왔어요. 확인해 보세요.</p>` : '')
-    + `<div class="acts"><button class="solid" data-stage-to="mine" data-id="${esc(j.id)}" title="답을 받았으면 직접 할 일로 옮깁니다">회신 완료</button></div>`));
+    + (j.reply_in ? `<p class="sub rin-s">${esc(j.reply_in)}에 ${esc(j.reply_from)} 선생님에게서 답이 왔어요.</p>` : '')
+    + `<div class="acts"><button class="solid" data-stage-to="mine" data-id="${esc(j.id)}" title="답을 받았으면 직접 할 일로 옮깁니다">회신 완료</button>${j.reply_in ? `<button class="gh" data-openmsg="${esc(j.reply_msg)}">답 보기</button>` : ''}</div>`));
   if (j.change) { const c = j.change, d8 = `${+(c.due||'').slice(5,7)}/${+(c.due||'').slice(8,10)}`;
     alert.push(sect('t-warn', 'cal', c.cancel ? '취소됐다는 쪽지가 왔어요' : '바뀌었다는 쪽지가 왔어요', `<p class="lead">${esc(c.what || d8 + '로 바뀜')}</p><p class="sub">${esc(c.from)} · ${esc(mdt(c.date))}</p>
       ${c.dup && !c.cancel ? `<label class="cmem"><input type="checkbox" id="chgMerge" checked> 이 쪽지로 새로 생긴 「${esc(c.dup)}」은 합치기</label>` : ''}
@@ -873,7 +873,7 @@ function renderThread(){
   }
   const [dc, sl] = stLabel(j), g = groupOf(j), working = isWorking(j) || isPending(j), busyView = working || isQueued(j);
   if (EMBED !== 'msg' && (j.msg.files||[]).length) loadFiles(j);
-  const sig = j.id + '|' + j.updated + '|' + j.status + '|' + working + '|' + queuePos(j) + '|' + (j.chat||[]).length + '|' + !!S.busy + '|' + (srcOpen===j.id) + '|' + (peek===j.id) + '|' + j.gtask + '|' + JSON.stringify([j.change||0, j.tasks||0]) + '|' + (j.submit?.items||[]).map(f=>f.path?1:0).join('');
+  const sig = j.id + '|' + j.updated + '|' + j.status + '|' + working + '|' + queuePos(j) + '|' + (j.chat||[]).length + '|' + !!S.busy + '|' + (srcOpen===j.id) + '|' + (peek===j.id) + '|' + j.gtask + '|' + JSON.stringify([j.change||0, j.tasks||0, j.reply_in||0]) + '|' + (j.submit?.items||[]).map(f=>f.path?1:0).join('');
   if (sig === lastSig) return;   // 바뀐 게 없으면 다시 그리지 않는다 (스크롤·입력 유지)
   const box = el.querySelector('.msgs'), atBottom = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   const keepText = el.querySelector('#cmp')?.value || '';

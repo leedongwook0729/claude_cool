@@ -78,8 +78,11 @@ CLASSIFY_SYSTEM = (
     '날짜·시간·장소·방법이 바뀌었거나 취소되었다고 알리면 {"ref": 그 일의 ref(먼저 온 쪽지면 그 id), '
     '"what": 무엇이 어떻게 바뀌었는지 40자 안팎(예: "제출일 12/18(금) → 12/22(화)", "장소 3층 회의실 → 시청각실"), '
     '"old": 바뀌기 전 날짜 YYYY-MM-DD(모르면 ""), "due": 바뀐 새 날짜 YYYY-MM-DD(날짜가 그대로면 ""), "cancel": 그 일이 취소됐으면 true}. '
-    '문서·생기부·입력 내용을 고치라는 요청, 재촉이나 같은 내용의 재안내, 비슷하지만 다른 일이면 null. 같은 일이 확실할 때만 적는다)<</C>>.\n'
-    '출력은 {"<id>": {"kind": "...", "label": "...", "due": "...", "forms": [...], "why": "...", "prep": "...", "got": "...", "todo": ["..."]<<N>>, "notice": "...", "notice_due": "..."<</N>><<C>>, "change": null<</C>>}, ...} '
+    '문서·생기부·입력 내용을 고치라는 요청, 재촉이나 같은 내용의 재안내, 비슷하지만 다른 일이면 null. 같은 일이 확실할 때만 적는다)<</C>>'
+    '<<R>>, reply_to(항목에 waiting_jobs 가 있을 때만. waiting_jobs 는 이 교사가 상대의 회신·자료를 기다리는 일이고 waiting 이 기다리는 것이다. '
+    '이 쪽지가 바로 그 회신·자료·결과를 주거나, 기다리던 것이 준비됐다·안 된다고 알리면 그 일의 ref. '
+    '같은 사람이 보냈다는 이유만으로는 안 된다. 다른 용건, 전체 공지, 같은 일의 재안내·재촉·추가 요청, 단순 인사면 null. 확실할 때만 적는다)<</R>>.\n'
+    '출력은 {"<id>": {"kind": "...", "label": "...", "due": "...", "forms": [...], "why": "...", "prep": "...", "got": "...", "todo": ["..."]<<N>>, "notice": "...", "notice_due": "..."<</N>><<C>>, "change": null<</C>><<R>>, "reply_to": null<</R>>}, ...} '
     'JSON 객체 하나만, 다른 말 없이.'
 )
 
@@ -311,6 +314,33 @@ def _link_change(m: dict, c: dict, job: dict, ids: dict):
     save_job(old)
 
 
+def _wait_refs(m: dict) -> list[dict]:
+    """이 쪽지보다 먼저 회신을 기다리기 시작한 업무들 (그 답인지는 AI 가 내용으로 가린다)."""
+    at = m['date'].replace('/', '-')
+    return [{'ref': j['id'], 'label': j.get('label', ''), 'waiting': str((j.get('report') or {}).get('waiting_for') or ''),
+             'from': j['msg']['from'], 'got': (j.get('brief') or {}).get('got', '')}
+            for j in peek_jobs() if j['status'] == 'awaiting' and (j.get('await_at') or '9') < at
+            and str(j['msg']['id']) != str(m['id'])][-12:]
+
+
+def _maybe_reply(m: dict) -> bool:
+    """기다리던 답일 수 있어 규칙으로 닫지 말고 AI 가 봐야 하는 쪽지: 부탁한 사람이거나 기다리는 것에 이름이 있는 사람이 보냄."""
+    who = m['from'].split('(')[0].strip()
+    return bool(who) and any(who == r['from'].split('(')[0].strip() or who in r['waiting'] for r in m.get('_waits') or [])
+
+
+def _link_reply(m: dict, c: dict):
+    """AI 가 '기다리던 그 답'이라고 한 쪽지를 회신 대기 업무에 적어 둔다."""
+    ref = str(c.get('reply_to') or '')
+    if ref not in {r['ref'] for r in m.get('_waits') or []}:
+        return
+    old = load_job(ref)
+    if old and old['status'] == 'awaiting':
+        old['reply'] = {'msg': m['id'], 'from': m['from'], 'date': m['date']}
+        job_log(old, f"기다리던 답이 옴: {m['from']}")
+        save_job(old)
+
+
 def _change_view(j: dict) -> dict | None:
     c = j.get('change') or {}
     if c.get('state') != 'new' or not (_alive(j) or j['kind'] == 'event' and (c.get('due') or '') >= dt.date.today().isoformat()):
@@ -398,10 +428,13 @@ def classify(msgs: list[dict], batch: int = 15) -> dict:
     for i in range(0, len(msgs), batch):
         chunk = [{'id': str(m['id']), 'from': m['from'], 'date': m['date'][:16], 'summary': m.get('summary', ''),
                   'files': [f['name'] for f in m['files']], 'text': _own_text(m['text']),
-                  **({'open_jobs': m['_refs']} if m.get('_refs') else {})}
+                  **({'open_jobs': m['_refs']} if m.get('_refs') else {}),
+                  **({'waiting_jobs': m['_waits']} if m.get('_waits') else {})}
                  for m in msgs[i:i + batch]]
-        system = CLASSIFY_SYSTEM.replace('<<C>>', '').replace('<</C>>', '') if any('open_jobs' in c for c in chunk) \
-            else re.sub(r'<<C>>.*?<</C>>', '', CLASSIFY_SYSTEM, flags=re.S)     # 변경 안내 같은 쪽지가 있을 때만 길어진다
+        system = CLASSIFY_SYSTEM
+        for tag, key in (('C', 'open_jobs'), ('R', 'waiting_jobs')):     # 변경 안내·기다리던 답일 수 있는 쪽지가 있을 때만 길어진다
+            system = system.replace(f'<<{tag}>>', '').replace(f'<</{tag}>>', '') if any(key in c for c in chunk) \
+                else re.sub(f'<<{tag}>>.*?<</{tag}>>', '', system, flags=re.S)
         res = _run_llm(_with_notice(system), json.dumps(chunk, ensure_ascii=False), model, timeout=300)
         mt = re.search(r'\{.*\}', res, re.S)
         if not mt:
@@ -2442,8 +2475,8 @@ def run(since: str | None = None, dry_run: bool = False, process: bool = True) -
 def classify_new(msgs: list[dict], dry_run: bool) -> list[dict]:
     cls = {}
     for m in msgs:                  # 뻔한 안내는 AI 분류 없이 닫는다 (크레딧 절약)
-        m['_refs'] = _change_refs(m)
-        why = '' if m['_refs'] else rule_info(m)      # 바뀐 안내일 수 있으면 AI 가 본다
+        m['_refs'], m['_waits'] = _change_refs(m), _wait_refs(m)
+        why = '' if m['_refs'] or _maybe_reply(m) else rule_info(m)      # 바뀐 안내나 기다리던 답일 수 있으면 AI 가 본다
         if why:
             cls[str(m['id'])] = {'kind': 'info', 'label': m.get('summary') or _own_text(m['text'])[:40] or m['title'],
                                  'why': f'규칙: {why} (AI 분류 안 함)', 'rule': True}
@@ -2459,6 +2492,7 @@ def classify_new(msgs: list[dict], dry_run: bool) -> list[dict]:
         jobs.append(job)
         if not dry_run:
             _link_change(m, c, job, {str(x['id']): job_id(x) for x in msgs})
+            _link_reply(m, c)
             job_log(job, f"{KIND_LABEL[job['kind']]}로 분류{' (규칙, AI 안 씀)' if c.get('rule') else ''}: {job['label']}")
             save_job(job)
     if not dry_run:
@@ -2862,30 +2896,11 @@ def _task_view(j: dict, marks=None) -> list[dict]:
     return out
 
 
-_RIN = {}   # job id → (시각, 결과)
-
-
 def _reply_in(j: dict) -> str:
-    """회신 대기 중인 일: 기다리기 시작한 뒤 같은 사람에게서 새 쪽지가 왔으면 그 날짜 (1분 동안 기억)."""
-    if j.get('status') != 'awaiting' or not j.get('await_at'):
-        return ''
-    hit = _RIN.get(j['id'])
-    if hit and time.time() - hit[0] < 60:
-        return hit[1]
-    res = ''
-    try:
-        con = coolmsg.connect()
-        try:
-            for m in coolmsg.query(con, 'recv', person=j['msg'].get('from'), since=j['await_at'][:10], limit=10):
-                if m['date'].replace('/', '-') > j['await_at'] and str(m['id']) != str(j['msg'].get('id')):
-                    res = m['date'][5:16]
-                    break
-        finally:
-            con.close()
-    except Exception:  # noqa: BLE001
-        pass
-    _RIN[j['id']] = (time.time(), res)
-    return res
+    """회신 대기 중인 일: 기다리던 답이 온 때 (_link_reply 가 적어 둔 것, 다시 기다리기 시작하면 무시)."""
+    r = j.get('reply') or {}
+    d = str(r.get('date') or '')
+    return d[5:16] if j.get('status') == 'awaiting' and d.replace('/', '-') > (j.get('await_at') or '9') else ''
 
 
 _PEEK = {}   # 작업 폴더 → (파일 시각·크기, 내용)
@@ -2923,7 +2938,7 @@ def job_view(j: dict, marks=None) -> dict:
     return {
         'change': _change_view(j) if j.get('change') else None, 'change_of': j.get('change_of'),
         'gtask': _gtask_state(j, marks), 'tasks': _task_view(j, marks), 'manual_done': j.get('manual_done') or [],
-        'waiting_for': str(rep.get('waiting_for') or ''), 'reply_in': _reply_in(j), 'submit': _submit_view(j),
+        'waiting_for': str(rep.get('waiting_for') or ''), 'reply_in': _reply_in(j), 'reply_msg': (j.get('reply') or {}).get('msg', ''), 'reply_from': (j.get('reply') or {}).get('from', ''), 'submit': _submit_view(j),
         'ai_next': [x for x in j.get('ai_next') or [] if x.get('after') not in (j.get('ai_next_fired') or [])],
         'resume_on': j.get('resume_on', '') if j.get('resumed_on') != j.get('resume_on') else '', 'resume_do': j.get('resume_do', ''),
         'printed': [os.path.basename(p) for p in (j.get('printed') or {})],
