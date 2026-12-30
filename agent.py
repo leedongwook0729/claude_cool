@@ -2661,12 +2661,12 @@ def _shown_outputs(rep: dict) -> list:
     return [o for o in outs if not is_reply_txt(o)]
 
 
-def _gtask_state(j: dict):
+def _gtask_state(j: dict, marks=None):
     """이어진 할일 탭 할 일이 구글 태스크에 들어갔는지: in(들어감) / done(끝냄) / none(아직) / None(이어진 할 일 없음)."""
     keys = j.get('todo_keys') or []
     if not keys:
         return None
-    reg, done = coolmsg.load_registered(), coolmsg.load_done()
+    reg, done = marks or (coolmsg.load_registered(), coolmsg.load_done())
     if all(k in done for k in keys):
         return 'done'
     return 'in' if all(reg.get(k, {}).get('task') for k in keys if k not in done) else 'none'
@@ -2698,10 +2698,40 @@ def _reply_in(j: dict) -> str:
     return res
 
 
-def job_view(j: dict) -> dict:
+_PEEK = {}   # 작업 폴더 → (파일 시각·크기, 내용)
+
+
+def peek_jobs() -> list[dict]:
+    """list_jobs 와 같지만 바뀐 파일만 다시 읽는다. 보기 전용 — 돌려준 것을 고치거나 저장하지 않는다."""
+    out = []
+    try:
+        names = os.listdir(JOBS_DIR)
+    except OSError:
+        return out
+    for d in names:
+        try:
+            st = os.stat(job_path(d))
+        except OSError:
+            _PEEK.pop(d, None)
+            continue
+        sig, hit = (st.st_mtime_ns, st.st_size), _PEEK.get(d)
+        if not hit or hit[0] != sig:
+            j = load_job(d)
+            if not j:
+                continue
+            hit = _PEEK[d] = (sig, j)
+        out.append(hit[1])
+    for d in set(_PEEK) - set(names):
+        _PEEK.pop(d, None)
+    out.sort(key=lambda j: j['msg']['date'], reverse=True)
+    return out
+
+
+def job_view(j: dict, marks=None) -> dict:
+    """marks: 미리 읽어 둔 (등록, 완료) 기록. 여러 건을 볼 때 건마다 파일을 다시 읽지 않게."""
     rep = j.get('report') or {}
     return {
-        'gtask': _gtask_state(j), 'manual_done': j.get('manual_done') or [],
+        'gtask': _gtask_state(j, marks), 'manual_done': j.get('manual_done') or [],
         'waiting_for': str(rep.get('waiting_for') or ''), 'reply_in': _reply_in(j), 'submit': _submit_view(j),
         'ai_next': [x for x in j.get('ai_next') or [] if x.get('after') not in (j.get('ai_next_fired') or [])],
         'resume_on': j.get('resume_on', '') if j.get('resumed_on') != j.get('resume_on') else '', 'resume_do': j.get('resume_do', ''),
@@ -2772,13 +2802,14 @@ def api_get(path: str, q: dict):
     if path == '/api/docs_info':     # 설정 화면: 지침 파일·업무 문서 폴더 위치
         return 200, docs_info()
     if path == '/api/neis_login':    # NEIS 로그인이 안 돼서 멈춘 업무 (대시보드가 팝업으로 알린다)
-        js = [{'id': j['id'], 'label': j.get('label', '')} for j in list_jobs()
+        js = [{'id': j['id'], 'label': j.get('label', '')} for j in peek_jobs()
               if j['status'] == 'needs_input' and (j.get('question') or {}).get('resume_stage') == 'neis'
               and '로그인' in str((j.get('question') or {}).get('text', ''))]
         return 200, {'jobs': js, 'url': neis_url()}
     if path == '/api/state':
         st = _read_json(STATE_FILE, {})
-        jobs = list_jobs()
+        jobs = peek_jobs()
+        marks = (coolmsg.load_registered(), coolmsg.load_done())
         show = [j for j in jobs if q.get('all') or j['kind'] not in QUIET]
         res = {'busy': DASH['busy'], 'busy_job': DASH.get('job', ''), 'busy_since': DASH['since'], 'job_since': DASH.get('job_since', ''), 'queue': [{'label': q['label'], 'job': q['job'], 't': q['t']} for q in list(QUEUE)], 'error': DASH['last_error'],
                      'last_check': DASH['last_check'], 'last_run': st.get('last_run', ''),
@@ -2793,7 +2824,7 @@ def api_get(path: str, q: dict):
                      'daily_budget': _settings().get('daily_budget', 5),
                      'spent_today': spent_today(),
                      'info_count': sum(j['kind'] == 'info' for j in jobs),
-                     'jobs': [job_view(j) for j in show]}
+                     'jobs': [job_view(j, marks) for j in show]}
         # 화면은 5초마다 묻는다 → 바뀐 게 없으면 짧게 '같음'만 (자동 업무 70여 건을 매번 다시 보내지 않게)
         import hashlib
         v = hashlib.md5(json.dumps(res, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()[:12]

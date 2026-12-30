@@ -138,6 +138,8 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 @media (max-width:860px){.board{grid-template-columns:repeat(2,minmax(0,1fr));overflow:auto}}
 .done-btn{font-size:12.5px;padding:4px 12px;border-radius:99px;background:var(--fill);flex:none}
 .done-btn:hover{background:var(--ok);color:#fff}
+.done-btn,.acts button{transition:transform .08s,background .12s} .done-btn:active,.acts button:active{transform:scale(.94)}
+button.did,button.did:hover{background:var(--ok);color:#fff}
 /* ── 오늘의 비서: 위 3/4 업무 보드, 아래 1/4 ── */
 #v-work .side{flex:3}
 .sec{flex:1;min-height:176px;max-height:300px;margin:0 16px 16px;background:var(--panel);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.06);display:flex;flex-direction:column;overflow:hidden}
@@ -553,8 +555,8 @@ let sel = localStorage.getItem('sel') || '', cfilter = 'open', lastSig = '', ope
 const pick = {};   // 대화별로 고른 모델 (새로 그려도 유지)
 
 function toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove('on'),2600); }
-async function post(url, body){
-  const r = await fetch(apiUrl(url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+async function post(url, body, opt){
+  const r = await fetch(apiUrl(url),{...opt, method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
   const j = await r.json().catch(()=>({ok:false,error:'응답 오류'}));
   if (j.ok === false && j.error) toast(j.error);
   return j;
@@ -592,6 +594,25 @@ function waitInfo(j){
   if (r.reply_draft && !(r.manual||[]).length) return {tag:'답장 확인', t:'답장 초안을 이대로 보내도 될까요?', opts:[], reply:true};
   if (chk.length) return {tag:'내용 확인', t:`AI가 확신하지 못한 ${chk.length}곳을 확인해 주세요`, sub: chk.map(c=>c.field).join(' · '), opts:[]};
   return {tag:'결과 확인', t:'준비한 결과가 괜찮은지 확인해 주세요', opts:[]};
+}
+// 완료·단계 옮기기는 누르는 즉시 화면에 반영하고 저장은 뒤에서 한다. 저장하지 못하면 원래대로 되돌린다
+const moving = {};   // 저장 중인 작업 {id: {to, done(끝나면 풀리는 약속)}}
+async function moveNow(id, to, url, body, msg, close){
+  const find = () => S.jobs.find(x => x.id === id), j = find();
+  if (!j || moving[id]) return;
+  const prev = j.status, m = moving[id] = {to};
+  let end; m.done = new Promise(r => end = r);
+  const req = post(url, body, {keepalive: true}).catch(() => ({ok: false}));
+  toast(msg);
+  if (close) await new Promise(r => setTimeout(r, 180));   // 버튼의 ✓ 가 보일 만큼만
+  const cur = find(); if (cur) cur.status = to;
+  if (sel === id || EMBED === 'msg') { editing = false; lastSig = ''; if (close && EMBED !== 'msg') { open = false; srcOpen = ''; $('#menu')?.classList.remove('on'); } }
+  render();
+  const r = await req;
+  if (r.ok) await load();
+  else { const c = find(); if (c) c.status = prev; toast((r.error ? r.error + ' · ' : '') + '저장하지 못해 되돌렸어요'); }
+  delete moving[id]; end();
+  if (!r.ok) { lastSig = ''; render(); }
 }
 let pendingJob = null;   // 방금 지시를 보냈는데 서버가 아직 작업을 시작하지 않은 작업 {id, t}
 const isWorking = j => S.busy_job===j.id;
@@ -937,7 +958,8 @@ document.addEventListener('click', e => {
   }
   if (e.target.closest('[data-schx]') || (e.target.closest('#schPop') === null && $('#schPop')?.classList.contains('on') && !e.target.closest('[data-openmsg]'))) $('#schPop')?.classList.remove('on');
   const st = e.target.closest('[data-stage-to]');      // 업무 창 안에서 회신 대기 ↔ 직접 할 일
-  if (st) { post('/api/stage', {id: st.dataset.id, to: st.dataset.stageTo}).then(r => { if (r.ok) toast(st.dataset.toast || (st.dataset.stageTo === 'await' ? '회신 대기로 옮겼습니다' : '회신 완료 · 직접 할 일로 옮겼습니다')); lastSig = ''; load(); }); }
+  if (st) { const to = st.dataset.stageTo;
+    moveNow(st.dataset.id, to === 'await' ? 'awaiting' : 'manual', '/api/stage', {id: st.dataset.id, to}, st.dataset.toast || (to === 'await' ? '회신 대기로 옮겼습니다' : '회신 완료 · 직접 할 일로 옮겼습니다')); }
 });
 function post2parent(){ if (EMBED==='msg') parent.postMessage({agentHeight: $('#thread').scrollHeight + 4}, '*'); }
 function fitDraft(t){ t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
@@ -1011,13 +1033,17 @@ if (location.protocol === 'file:') location.replace('http://127.0.0.1:8765/');
 // 예전 단독 주소(/)로 열리면 합친 대시보드로
 else if (location.pathname !== '/agent') location.replace('/');
 let fails = 0;
+let loadNo = 0, loadGot = 0;
 async function load(){
+  const no = ++loadNo;
   try {
     const r = await fetch(apiUrl('/api/state?all=1' + (S?.v ? '&v=' + S.v : '')));
     const d = await r.json();
+    if (no < loadGot) return;      // 늦게 온 옛 응답
     if (r.ok && d.same) { fails = 0; return; }     // 바뀐 게 없으면 다시 그리지 않는다
     if (!r.ok || !d.jobs) throw new Error(d.error || r.status);
-    S = d; fails = 0;
+    S = d; fails = 0; loadGot = no;
+    for (const j of S.jobs) if (moving[j.id]) j.status = moving[j.id].to;
   } catch(e) {
     if (++fails >= 3 && EMBED!=='msg') $('#statusText').textContent = '서버 연결 안 됨';
     return;
@@ -1103,9 +1129,11 @@ document.addEventListener('click', async e => {
   if (d.rule){ t.disabled = true; const r = await post('/api/rule', {id: d.rule, idx: +d.idx}); if (r.ok) toast(r.already ? '이미 문서에 있는 규칙입니다' : `「서식별 작성 규칙」 ${r.where} 항목에 넣었습니다`); lastSig=''; load(); return; }
   if (d.ans){ t.disabled = true; const r = await post('/api/answer', {id: d.ans, text: d.text}); if (r.ok) toast('답을 반영해 이어서 준비합니다'); editing=false; lastSig=''; load(); return; }
   if (d.start){ const r = await post('/api/start', {id: d.start}); toast(r.ok ? '준비를 시작합니다' : '다른 작업 중입니다. 잠시 뒤 다시'); lastSig=''; load(); return; }
-  if (d.st){ await post('/api/status', {id: d.st, status: d.v}); editing=false; lastSig='';
-    if (['done','closed'].includes(d.v) && EMBED!=='msg') { open = false; srcOpen = ''; $('#menu')?.classList.remove('on'); toast(d.v==='done' ? '완료했습니다' : '하지 않기로 했습니다'); }   // 끝낸 일은 팝업을 닫는다
-    if (['closed','done','reopen'].includes(d.v)) { cfilter = d.v==='reopen' ? 'open' : cfilter; syncCf(); } load(); return; }
+  if (['done','closed','manual'].includes(d.v) && d.st){
+    if (d.v==='done') { t.classList.add('did'); t.textContent = '✓ 완료'; }
+    moveNow(d.st, d.v, '/api/status', {id: d.st, status: d.v}, {done:'완료했습니다', closed:'하지 않기로 했습니다', manual:'직접 할 일로 옮겼습니다'}[d.v], d.v!=='manual'); return; }
+  if (d.st){ t.disabled = true; await moving[d.st]?.done; await post('/api/status', {id: d.st, status: d.v}); editing=false; lastSig='';
+    if (d.v==='reopen') { cfilter = 'open'; syncCf(); } load(); return; }
   if (d.retry){ if (!confirm('지금 결과를 버리고 처음부터 다시 준비할까요?\n(고칠 점만 있으면 아래 입력창에 지시하는 게 더 빠릅니다)')) return;
     const r = await post('/api/retry', {id: d.retry}); toast(r.ok ? '다시 준비합니다' : '다른 작업 중입니다. 잠시 뒤 다시'); lastSig=''; load(); return; }
   if (d.reply){
