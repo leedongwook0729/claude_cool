@@ -117,10 +117,11 @@ class Handler(BaseHTTPRequestHandler):
     def _agent(self, method, path, arg):
         """자동 업무 API (/api/agent/...) — agent.py 의 대시보드 연결 함수를 쓴다."""
         import agent as agent_server
+        agent_server.MOVE = move_item
         sub = '/api/' + path[len('/api/agent/'):]
         if not agent_server.enabled():   # 추가 기능을 켜지 않았으면 아무것도 하지 않는다
-            return self._ok({} if sub == '/api/map' else {'ok': False, 'error': '자동 업무가 꺼져 있습니다 (설정 → 추가 기능)'},
-                            200 if sub == '/api/map' else 404)
+            return self._ok({} if sub in ('/api/map', '/api/changes') else {'ok': False, 'error': '자동 업무가 꺼져 있습니다 (설정 → 자동 업무)'},
+                            200 if sub in ('/api/map', '/api/changes') else 404)
         try:
             if sub == '/api/map':     # 쪽지 목록에 붙일 상태 표시: 받은 쪽지 번호 → 상태
                 code, res = 200, agent_server.job_map()
@@ -321,7 +322,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == '/api/open_download_dir':   # 헤더 [받은 파일]: 첨부파일 받는 폴더를 탐색기로 연다
             d = localfiles.download_dir(_dl_override())
             if not d:
-                return self._ok({'ok': False, 'error': '첨부파일 폴더를 찾지 못했습니다. 설정 → 쿨메신저 → 첨부파일 폴더에서 지정해 주세요'})
+                return self._ok({'ok': False, 'error': '첨부파일 폴더를 찾지 못했습니다. 설정 → 쪽지·답장 → 첨부파일 폴더에서 지정해 주세요'})
             os.startfile(d)  # noqa: S606
             return self._ok({'ok': True})
         if u.path == '/api/pick_download_dir':   # 폴더 고르기 창 → 설정에 저장 (auto=true 면 자동으로 되돌림)

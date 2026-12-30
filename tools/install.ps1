@@ -74,6 +74,12 @@ if ((Resolve-Path $Src).Path.TrimEnd('\') -ieq $Dst.TrimEnd('\')) {
     foreach ($dir in @('app', 'skills', 'guide', 'tools')) {
         if (Test-Path (Join-Path $Src $dir)) { Copy-Item (Join-Path $Src $dir) $Dst -Recurse -Force }
     }
+    # 같이 받은 구글 연결 파일: 이 PC에 아직 없을 때만 넣는다 (이미 쓰던 것은 그대로)
+    $key = Join-Path $Src 'google_client.json'
+    if ((Test-Path $key) -and -not (Test-Path (Join-Path $Dst 'google_client.json'))) {
+        Copy-Item $key $Dst
+        Say "  구글 연결 파일을 넣었습니다. 설정 → 계정 연결 → 구글 태스크에서 [로그인]만 누르면 됩니다." Green
+    }
     Say "  복사했습니다." Green
 }
 # 예전 버전(파일이 한 폴더에 모여 있던 때)의 프로그램 파일을 치운다. 이름이 정해진 프로그램 파일만 지우고 설정·기록은 그대로 둔다.

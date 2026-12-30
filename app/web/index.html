@@ -208,6 +208,15 @@ dialog.ask[open]{display:block}
 .nt-c .t{font-size:14px;line-height:1.5}
 .nt-c .m{font-size:12px;color:var(--muted);margin:2px 0 6px}
 .nt-c .acts{display:flex;gap:6px}
+.lt{display:flex;align-items:center;gap:12px;padding:9px 2px;cursor:pointer}
+.lt+.lt{border-top:1px solid var(--line)}
+.lt .tc{flex:none}
+.lt-b{flex:1;min-width:0}.lt-t{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lt-b small{color:var(--muted);font-size:12px}
+.lt-f{flex:none;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 20px 16px;border-top:1px solid var(--line)}
+.lt-f .muted{margin-right:auto}
+.lt-d{position:relative}.lt-d.disabled{opacity:.45;pointer-events:none}.lt-d input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.lt-d input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.cg-m{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);margin:0 0 8px}
 .nt-ch span{font-weight:400;margin-left:6px}
 .nt-e{font-size:13px;color:var(--faint,var(--muted));padding:8px 4px}
 /* 새 쪽지 */
@@ -504,15 +513,20 @@ button.chip{border:0;font:inherit}
 .tcount{display:inline-block;min-width:18px;height:18px;line-height:18px;margin-left:6px;padding:0 5px;border-radius:9px;background:#ff3b30;color:#fff;font-size:11px;font-weight:600;text-align:center;vertical-align:1px}
 
 /* 설정 탭 */
-.settings{max-width:680px;margin:0 auto}
-.settings .grp:first-child{margin-top:0}
+.stwrap{display:grid;grid-template-columns:168px minmax(0,680px);gap:32px;justify-content:center;align-items:start}
+.stnav{position:sticky;top:76px;display:flex;flex-direction:column;gap:2px}
+.stnav button{font:inherit;font-size:14px;text-align:left;border:0;background:none;color:var(--text);padding:9px 14px;border-radius:10px;cursor:pointer;white-space:nowrap}
+.stnav button:hover{background:var(--fill-2)}
+.stnav button.on{background:var(--accent);color:#fff;font-weight:500}
+@media (max-width:860px){.stwrap{grid-template-columns:minmax(0,1fr);gap:18px}.stnav{position:static;flex-direction:row;flex-wrap:wrap;gap:6px}.stnav button{padding:6px 13px;background:var(--fill-2);border-radius:980px;font-size:13px}}
 .srow{display:flex;align-items:center;gap:16px;padding:12px 18px;min-height:52px;position:relative}
 .srow+.srow::before{content:"";position:absolute;top:0;left:18px;right:0;border-top:1px solid var(--line)}
 .sl{flex:1;min-width:0;font-size:14px}
 .sl small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
 .sc{flex:none;display:flex;gap:8px;align-items:center}
 .sfoot{color:var(--muted);font-size:12px;margin:8px 18px 0}
-.settings .grp,.settings #gcal-sect > .grp:first-child{margin-top:40px}   /* 설정 칸 사이는 넉넉히 (설명 글과 다음 제목이 붙어 보이지 않게) */
+.settings .grp,.settings #gcal-sect > .grp:first-child{margin-top:36px}
+.settings .stcat > .grp:first-child{margin-top:0}   /* 설정 칸 사이는 넉넉히 (설명 글과 다음 제목이 붙어 보이지 않게) */
 .ok{color:var(--ok);font-size:13px;font-weight:500}
 .muted{color:var(--muted);font-size:13px}
 .num{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
@@ -600,6 +614,8 @@ a.ghost{text-decoration:none;display:inline-block}
       </div>
       <span class="calleg" id="t-leg" hidden></span>
       <span class="count" id="t-count"></span>
+      <button class="ghost nt-btn" id="t-chg" title="이미 있는 일의 날짜·장소가 바뀌었다는 쪽지" hidden>변경<b></b></button>
+      <button class="ghost nt-btn" id="t-late" title="기한이 지났는데 완료하지 않은 할 일을 한 번에 정리" hidden>밀린 일<b></b></button>
       <button class="ghost nt-btn" id="t-notice" title="조회·종례 때 학생들에게 전할 것 (구글 태스크 '학급 안내' 목록)">학급 안내<b id="t-notice-n" hidden></b></button>
     </div>
     <div id="t-list"></div>
@@ -647,6 +663,8 @@ a.ghost{text-decoration:none;display:inline-block}
 </dialog>
 <dialog id="add-dlg"></dialog>
 <dialog id="notice-dlg" aria-label="학급 안내"></dialog>
+<dialog id="late-dlg" aria-label="밀린 일 정리"></dialog>
+<dialog id="chg-dlg" aria-label="변경 안내"></dialog>
 <dialog id="neis-dlg" aria-label="NEIS 로그인 필요"><div class="nb"><h3>🔑 NEIS 로그인이 필요해요</h3>
 <p>아래 자동 업무가 NEIS 조회를 하려다 로그인이 안 돼 있어 멈췄습니다. 크롬에서 NEIS에 로그인한 뒤 [로그인 완료]를 눌러 주세요.</p>
 <ul id="neis-list"></ul><div class="na"><button id="neis-later">나중에</button><button id="neis-open">NEIS 열기</button><button class="pri" id="neis-go">로그인 완료</button></div></div></dialog>
@@ -1159,7 +1177,7 @@ function ntDraw(){
   let html = '';
   if (!NT) html = '<div class="nt-e">불러오는 중…</div>';
   else if (NT.error) html = `<div class="nt-e">${esc(NT.error)}</div>`;
-  else if (NT.state !== 'ready') html = '<div class="nt-e">구글 태스크에 로그인하면 쓸 수 있습니다 (설정 → 구글 계정)</div>';
+  else if (NT.state !== 'ready') html = '<div class="nt-e">구글 태스크에 로그인하면 쓸 수 있습니다 (설정 → 계정 연결)</div>';
   else {
     const it = NT.items || [], open = it.filter(x => !x.done), done = it.filter(x => x.done);
     const cs = (NT.candidates || []).filter(c => !c.added);   // 넣은 제안은 위 '안내 사항'에 들어가 있다
@@ -1196,8 +1214,107 @@ $('#notice-dlg').addEventListener('click', async e => {
 $('#notice-dlg').addEventListener('keydown', e => { if (e.target.id === 'nt-in' && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('#notice-dlg [data-ntadd]').click(); } });
 $('#t-notice').onclick = openNotices;
 
+// ── 밀린 일 한 번에 정리: 최근 60일 할 일 중 기한이 지났는데 완료하지 않은 것 ──
+let LATE = [], lateSel = new Set(), lateBusy = false;
+const lateBtn = () => { const b = $('#t-late'); b.hidden = !LATE.length; b.querySelector('b').textContent = LATE.length; };
+async function lateLoad(){
+  const t0 = isoDay(new Date()), from = isoDay(addDays(new Date(), -60));
+  const [cool, g] = await Promise.all([api('/api/todos', {lookback: 60, days: 0, past: 1}).catch(() => null),
+    api('/api/google_items', {from, to: t0}).catch(() => null)]);
+  if (!Array.isArray(cool) || lateBusy) return;
+  LATE = joinGoogle(cool, g).filter(t => t.kind === 'task' && !t.done && t.due && t.due < t0 && t.due >= from).sort((a, b) => b.due.localeCompare(a.due));
+  const keys = new Set(LATE.map(t => t.key)); lateSel = new Set([...lateSel].filter(k => keys.has(k)));
+  lateBtn(); if ($('#late-dlg').open) lateDraw();
+}
+function lateDraw(){
+  const d = $('#late-dlg'), t0 = new Date(isoDay(new Date()) + 'T00:00:00'), n = lateSel.size, off = !n || lateBusy ? 'disabled' : '';
+  const top = d.querySelector('.dlg-b')?.scrollTop || 0, toast = d.querySelector('#mvt');
+  d.innerHTML = `<div class="dlg-h"><div style="flex:1"><h2>밀린 일 ${LATE.length}</h2></div>
+      ${LATE.length ? `<button class="ghost sm" data-lt="all">${n === LATE.length ? '모두 풀기' : '모두 고르기'}</button>` : ''}<button class="x" data-lt="close" aria-label="닫기">✕</button></div>
+    <div class="dlg-b">${LATE.map(t => `<label class="lt"><input type="checkbox" class="tc" data-ltk="${esc(t.key)}" ${lateSel.has(t.key) ? 'checked' : ''} ${lateBusy ? 'disabled' : ''}>
+      <span class="lt-b"><span class="lt-t">${esc(t.label || t.summary || t.snippet)}</span><small>${t.from ? esc(t.from) + ' · ' : ''}${fmtDay(t.due)} · ${Math.round((t0 - new Date(t.due + 'T00:00:00')) / 864e5)}일 지남</small></span>
+      ${t.msg_id ? `<button class="ghost sm" data-ltm="${esc(t.msg_id)}">쪽지</button>` : ''}</label>`).join('') || '<div class="nt-e">밀린 일이 없습니다</div>'}</div>
+    ${LATE.length ? `<div class="lt-f"><span class="muted" id="lt-st">${n ? `${n}건 고름` : '정리할 일을 고르세요'}</span><button class="btn" data-lt="done" ${off}>완료</button>
+      <button class="ghost" data-lt="0" ${off}>오늘로</button><button class="ghost" data-lt="1" ${off}>내일로</button>
+      <label class="ghost lt-d ${off}">날짜 고르기<input type="date" id="lt-date" min="${isoDay(new Date())}" ${off}></label></div>` : ''}`;
+  if (d.querySelector('.dlg-b')) d.querySelector('.dlg-b').scrollTop = top;
+  if (toast) d.append(toast);
+}
+const postJson = (url, body) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+  .then(async r => { const j = await r.json().catch(() => ({})); return {...j, ok: r.ok && j.ok !== false}; }).catch(() => ({ok: false, error: '연결 실패'}));
+const setDone = (t, done) => postJson(t.g === 'task' ? '/api/gtask_done' : '/api/done', t.g === 'task' ? {id: t.gid, done} : {key: t.key, done});
+const setDue = (t, from, to) => postJson('/api/move', {key: t.key, g: t.g || '', gid: t.gid || '', cid: t.cid || '', from, to});
+async function lateRun(items, f, text, undo){   // 하나씩 차례로 (구글에 한꺼번에 몰리지 않게). 안 된 것은 목록에 남는다
+  if (lateBusy || !items.length) return;
+  lateBusy = true; lateDraw();
+  const ok = []; let err = '';
+  for (const t of items) {
+    if ($('#lt-st')) $('#lt-st').textContent = `저장 중… ${ok.length + 1}/${items.length}`;
+    const r = await f(t); if (r.ok) ok.push(t); else err = r.error || '저장하지 못했습니다';
+  }
+  lateBusy = false; for (const t of ok) lateSel.delete(t.key);
+  GLAST = null; await lateLoad(); lateDraw(); loadTodos();
+  if (err) notify(`${items.length - ok.length}건은 바꾸지 못했습니다`, err);
+  else mvToast(`${ok.length}건 ${text}`, undo && (() => lateRun(ok, undo, '되돌렸습니다')));
+}
+$('#late-dlg').addEventListener('click', e => {
+  const d = $('#late-dlg'), m = e.target.closest('[data-ltm]'), t = e.target.closest('[data-lt]');
+  if (e.target === d) return d.close();
+  if (m) { e.preventDefault(); d.close(); return openMsg(+m.dataset.ltm, 'recv'); }
+  if (!t || t.disabled) return;
+  const v = t.dataset.lt, items = LATE.filter(x => lateSel.has(x.key));
+  if (v === 'close') return d.close();
+  if (v === 'all') { lateSel = lateSel.size === LATE.length ? new Set() : new Set(LATE.map(x => x.key)); return lateDraw(); }
+  if (v === 'done') return lateRun(items, x => setDone(x, true), '완료했습니다', x => setDone(x, false));
+  lateTo(items, isoDay(addDays(new Date(), +v)));
+});
+const lateTo = (items, to) => { const old = new Map(items.map(x => [x.key, x.due]));
+  return lateRun(items, x => setDue(x, old.get(x.key), to), `${fmtDay(to)}로 옮겼습니다`, x => setDue(x, to, old.get(x.key))); };
+$('#late-dlg').addEventListener('change', e => {
+  const k = e.target.dataset.ltk;
+  if (k) { e.target.checked ? lateSel.add(k) : lateSel.delete(k); return lateDraw(); }
+  if (e.target.id === 'lt-date' && e.target.value) lateTo(LATE.filter(x => lateSel.has(x.key)), e.target.value);
+});
+$('#late-dlg').addEventListener('close', () => { const x = $('#late-dlg #mvt'); if (x) document.body.append(x); });
+$('#t-late').onclick = () => { lateSel = new Set(); lateDraw(); $('#late-dlg').showModal(); lateLoad(); };
+
+// ── 변경 안내: 이미 있는 일의 날짜·장소가 바뀌었다는 쪽지. 누르기 전에는 아무것도 바꾸지 않는다 ──
+let CHG = [], chgBusy = false;
+async function chgLoad(){
+  if (!SETTINGS.agent_enabled) { $('#t-chg').hidden = true; return; }
+  const r = await api('/api/agent/changes').catch(() => null); if (!r) return;
+  CHG = r.items || []; $('#t-chg').hidden = !CHG.length; $('#t-chg b').textContent = CHG.length;
+  if ($('#chg-dlg').open) chgDraw();
+}
+function chgDraw(){
+  $('#chg-dlg').innerHTML = `<div class="dlg-h"><div style="flex:1"><h2>변경 안내 ${CHG.length}</h2></div><button class="x" data-cg="close" aria-label="닫기">✕</button></div>
+    <div class="dlg-b">${CHG.map(x => { const c = x.change, dis = chgBusy ? 'disabled' : '';
+      return `<div class="nt-c in" data-cgid="${esc(x.id)}"><div class="t"><b>${esc(x.label)}</b>${x.due ? ` <span class="muted">${fmtDay(x.due)}</span>` : ''}</div>
+        <div class="t">${c.cancel ? '취소: ' : ''}${esc(c.what || (c.due ? fmtDay(c.due) + '로 바뀜' : ''))}</div>
+        <div class="m">${esc(c.from)} · ${esc(c.date.slice(5, 10).replace('-', '/'))}</div>
+        ${c.dup && c.due && !c.cancel ? `<label class="cg-m"><input type="checkbox" checked> 이 쪽지로 새로 생긴 「${esc(c.dup)}」은 합치기</label>` : ''}
+        <div class="acts">${c.cancel ? `<button class="btn" data-cg="drop" ${dis}>할 일에서 빼기</button>` : c.due ? `<button class="btn" data-cg="date" ${dis}>${fmtDay(c.due)}로 바꾸기</button>` : ''}
+          <button class="${c.cancel || c.due ? 'ghost' : 'btn'}" data-cg="keep" ${dis}>${c.cancel || c.due ? '그대로 두기' : '확인했어요'}</button><button class="ghost" data-cg="msg" data-m="${esc(c.msg)}">쪽지</button></div></div>`; }).join('')
+      || '<div class="nt-e">확인할 변경 안내가 없습니다</div>'}</div>`;
+}
+$('#chg-dlg').addEventListener('click', async e => {
+  const d = $('#chg-dlg'), b = e.target.closest('[data-cg]');
+  if (e.target === d) return d.close();
+  if (!b || b.disabled) return;
+  const v = b.dataset.cg, box = b.closest('[data-cgid]');
+  if (v === 'close') return d.close();
+  if (v === 'msg') { d.close(); return openMsg(+b.dataset.m, 'recv'); }
+  const merge = !!box.querySelector('.cg-m input')?.checked;
+  chgBusy = true; d.querySelectorAll('.acts button').forEach(x => x.disabled = true); b.textContent = '저장 중…';
+  const r = await postJson('/api/agent/change', {id: box.dataset.cgid, do: v, merge});
+  chgBusy = false; if (!r.ok) notify('바꾸지 못했습니다', r.error || '');
+  await chgLoad(); chgDraw(); if (r.ok && !CHG.length) d.close();
+  if (r.ok) { GLAST = null; loadTodos(); }
+});
+$('#t-chg').onclick = () => { chgDraw(); $('#chg-dlg').showModal(); };
+
 async function loadTodos(){
-  ntLoad();
+  ntLoad(); lateLoad(); chgLoad();
   const fresh = pullFresh; pullFresh = false;
   terms = [];
   const my = ++todoSeq;
@@ -1271,7 +1388,7 @@ function mvToast(text, undo){
   document.getElementById('mvt')?.remove(); clearTimeout(mvTimer);
   const el = document.createElement('div'); el.id = 'mvt'; el.setAttribute('role', 'status');
   el.innerHTML = `<span>${esc(text)}</span>${undo ? '<button>되돌리기</button>' : ''}`;
-  document.body.append(el);
+  ($('#late-dlg').open ? $('#late-dlg') : document.body).append(el);   // 창이 열려 있으면 그 안에 (뒤에 깔리면 못 누른다)
   if (undo) el.querySelector('button').onclick = () => { el.remove(); undo(); };
   mvTimer = setTimeout(() => el.remove(), undo ? 8000 : 2500);
 }
@@ -1411,14 +1528,17 @@ function calTitle(){
   if (tCal.view === 'week') return `${md(s)} – ${s.getMonth() === e.getMonth() ? e.getDate() + '일' : md(e)}`;
   return `${md(s)} (${WD[s.getDay()]})`;
 }
-function renderTodos(cool, g){
-  // 날짜순, 같은 날은 종일 → 시각순 → 시각 없는 쪽지 항목
-  const order = t => (t.due || '9999') + (t.time ? (t.time === '종일' ? '0' : '1' + t.time) : '2');
-  // 구글 태스크와 이어진 할 일은 날짜·제목을 구글 것으로 (구글에서 고치면 그대로 따라간다)
+// 구글 태스크와 이어진 할 일은 날짜·제목을 구글 것으로 (구글에서 고치면 그대로 따라간다)
+function joinGoogle(cool, g){
   const lk = (g && g.linked) || {};
   cool = cool.map(t => { const x = t.kind === 'task' && lk[(t.reg || {}).task];
     return x ? {...t, due: x.due, weekday: x.due ? WD[new Date(x.due + 'T00:00:00').getDay()] : '', label: x.title} : t; });
-  const res = mergeRows(cool, googleRows(g, cool)).sort((a, b) => order(a).localeCompare(order(b)));
+  return mergeRows(cool, googleRows(g, cool));
+}
+function renderTodos(cool, g){
+  // 날짜순, 같은 날은 종일 → 시각순 → 시각 없는 쪽지 항목
+  const order = t => (t.due || '9999') + (t.time ? (t.time === '종일' ? '0' : '1' + t.time) : '2');
+  const res = joinGoogle(cool, g).sort((a, b) => order(a).localeCompare(order(b)));
   const today = new Date(); today.setHours(0,0,0,0);
   CALKEY = new Map(res.map(t => [t.key, t]));
   const only = tCal.view === 'day' ? isoDay(calRange()[0]) : '';
@@ -1649,7 +1769,7 @@ $('#unread-n').onclick = e => {
 };
 $('#open-dl').onclick = async () => {
   const j = await fetch('/api/open_download_dir', {method: 'POST'}).then(r => r.json()).catch(() => ({}));
-  if (!j.ok) notify('폴더를 열지 못했습니다', j.error || '설정 → 쿨메신저 → 첨부파일 폴더를 확인해 주세요');
+  if (!j.ok) notify('폴더를 열지 못했습니다', j.error || '설정 → 쪽지·답장 → 첨부파일 폴더를 확인해 주세요');
 };
 async function refreshMeta(){ await refreshUnread(); }   // 안 읽음 수 + 최근 수신 시각 (가벼운 조회 하나)
 const reloadTab = () => ({search: () => search(true), todos: loadTodos, settings: loadSettings, agent: () => {}})[document.querySelector('nav button.on').dataset.tab]();
@@ -1784,6 +1904,7 @@ function drawTimetable(s){
     BELL_TAB = b.dataset.v; b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); drawBell();
   });
 }
+let ST_CAT = 'me';   // 설정에서 보고 있는 분류
 async function loadSettings(){
   const p = await api('/api/settings'); SETTINGS = p.settings;
   const s = p.settings, d = p.data, tk = p.tasks.state;
@@ -1797,41 +1918,37 @@ async function loadSettings(){
   const mb = n => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + 'MB';
   const dbSel = `<select id="db-sel" class="sin"><option value="">자동 (가장 큰 파일)</option>${p.db_candidates.map(c =>
     `<option value="${esc(c.path)}" ${c.path === s.db_path ? 'selected' : ''}>${esc(c.name)} · ${mb(c.size)}</option>`).join('')}</select>`;
-  $('#st').innerHTML = '<div class="settings">' +
+  // 분류: 왼쪽에서 고른 묶음만 보인다. 모두 한 번에 그려 두고 가리기만 한다 (아래 연결 코드는 그대로 쓴다)
+  const CATS = [
+    ['me', '내 정보', 
     sect('내 정보', [
       row('이름', '', txt('my_name', '홍길동')),
       row('학교', '', txt('my_school', '○○고')),
       row('맡은 일', '담임 학반·업무 등', txt('my_role', '3-12 담임')),
-    ], `요약·답장 초안·일정 추출 때 Claude에게 <b id="me-desc">${esc(p.me)}</b>으로 소개됩니다. 답장 말투는 내가 보낸 쪽지에서 배웁니다.`) +
+    ], `요약·답장 초안·일정 추출 때 Claude에게 <b id="me-desc">${esc(p.me)}</b>으로 소개됩니다. 답장 말투는 내가 보낸 쪽지에서 배웁니다.`)],
+    ['link', '계정 연결', 
+    sect('Claude', [
+      row('계정', '<span id="cl-sub">확인 중…</span>', '<span class="sc" id="cl-ctl"></span>'),
+      row('구글 캘린더', '<span id="cal-sub">Claude 계정에 연결한 캘린더로 일정을 등록합니다</span>', '<span class="sc" id="cal-ctl"><span class="muted">확인 중…</span></span>'),
+    ], '요약·답장 초안·분류에 이 PC의 Claude 계정(Pro 이상)을 씁니다. 구글 캘린더는 claude.ai 설정 → 커넥터에서 연결합니다.') +
+    sect('구글 태스크', [
+      row('OAuth 클라이언트', '구글 클라우드에서 만든 ‘데스크톱 앱’ 클라이언트(JSON)',
+        `${tk === 'no_client' ? '' : '<span class="ok">등록됨</span>'}<input type="file" id="gc-file" accept=".json,application/json" hidden><button class="ghost" id="gc-up">${tk === 'no_client' ? '파일 올리기' : '바꾸기'}</button>`),
+      row('구글 계정', '할 일을 넣을 구글 계정', taskCtl),
+    ], '만드는 방법은 bot\\guide 폴더의 TASKS_SETUP.md에 있습니다. 클라이언트를 바꾸면 다시 로그인해야 합니다.') +
+    (s.agent_enabled ? sect('Antigravity (Gemini 4)', [
+      row('계정 · CLI', '<span id="agy-sub">확인 중…</span>', '<span class="sc" id="agy-ctl"></span>'),
+    ], '자동 업무에서 한글(hwpx) 양식 편집 등에 Gemini 4 Neon · Hydrogen 모델을 쓸 때 사용합니다. Claude만 쓰실 분은 설치하지 않아도 됩니다.') : '')],
+    ['msg', '쪽지·답장', 
     sect('쿨메신저', [
       rowc('쪽지 DB', p.db_error ? `<span class="warn-t">${esc(p.db_error)}</span>` : `<span title="${esc(d?.db || '')}">${esc(d?.db || '')}</span>`, dbSel),
       rowc('첨부파일 폴더', p.download.dir ? `<span title="${esc(p.download.dir)}">${esc(p.download.dir)}</span>`
           : '<span class="warn-t">찾지 못했습니다 — [폴더 고르기]로 지정하세요</span>',
         `${s.download_dir ? '<button class="ghost" id="dl-auto" title="쿨메신저 설정의 폴더로 되돌립니다">자동</button>' : '<span class="muted">자동</span>'}<button class="ghost" id="dl-pick">폴더 고르기</button>`),
     ], `쪽지 DB는 읽기만 하고 고치지 않습니다. 첨부파일 폴더는 쿨메신저에 설정된 파일 받는 폴더를 자동으로 찾아 씁니다${p.download.dir ? ` · 파일 ${p.download.files.toLocaleString()}개` : ''}.`) +
-    sect('Claude', [
-      row('계정', '<span id="cl-sub">확인 중…</span>', '<span class="sc" id="cl-ctl"></span>'),
-      row('구글 캘린더', '<span id="cal-sub">Claude 계정에 연결한 캘린더로 일정을 등록합니다</span>', '<span class="sc" id="cal-ctl"><span class="muted">확인 중…</span></span>'),
-    ], '요약·답장 초안·분류에 이 PC의 Claude 계정(Pro 이상)을 씁니다. 구글 캘린더는 claude.ai 설정 → 커넥터에서 연결합니다.') +
-    (s.agent_enabled ? sect('Antigravity (Gemini 4)', [
-      row('계정 · CLI', '<span id="agy-sub">확인 중…</span>', '<span class="sc" id="agy-ctl"></span>'),
-    ], '자동 업무에서 한글(hwpx) 양식 편집 등에 Gemini 4 Neon · Hydrogen 모델을 쓸 때 사용합니다. Claude만 쓰실 분은 설치하지 않아도 됩니다.') : '') +
-    sect('구글 태스크', [
-      row('OAuth 클라이언트', '구글 클라우드에서 만든 ‘데스크톱 앱’ 클라이언트(JSON)',
-        `${tk === 'no_client' ? '' : '<span class="ok">등록됨</span>'}<input type="file" id="gc-file" accept=".json,application/json" hidden><button class="ghost" id="gc-up">${tk === 'no_client' ? '파일 올리기' : '바꾸기'}</button>`),
-      row('구글 계정', '할 일을 넣을 구글 계정', taskCtl),
-    ], '만드는 방법은 bot\\guide 폴더의 TASKS_SETUP.md에 있습니다. 클라이언트를 바꾸면 다시 로그인해야 합니다.') +
-    (tk === 'ready' ? '<div id="gcal-sect"></div>' : '') +
-    sect('화면', [
-      row('시작 화면', '대시보드를 열면 처음 보이는 탭', segHtml('start_tab', [['search','메시지'],['todos','할일'],...(s.agent_enabled ? [['agent','자동 업무']] : []),['settings','설정']], s.start_tab)),
+    sect('메시지 보기', [
       row('메시지 기본 기간', '메시지 탭을 열 때 기본으로 보는 기간', segHtml('msg_days', [[7,'1주'],[30,'1개월'],[90,'3개월'],[0,'전체']], s.msg_days)),
       row('보낸 사람 서식 보기', '쪽지를 열 때 글자 색·굵기·크기·글꼴을 보낸 그대로 보여 줍니다', swHtml('rich_body', s.rich_body !== false)),
-    ]) +
-    sect('할일 탭', [
-      row('기본 보기', '할일 탭을 열면 처음 보이는 화면', segHtml('todo_view', [['list','목록'],['day','일'],['week','주'],['month','월']], s.todo_view)),
-      row('기본 기간', '앞으로 몇 일까지의 마감을 볼지', segHtml('todo_days', [[7,'1주'],[14,'2주'],[30,'1개월'],[60,'2개월']], s.todo_days)),
-      row('밀린 일 표시', '지난 마감을 며칠 전까지 보여줄지', segHtml('past_days', [[1,'1일'],[3,'3일'],[5,'5일'],[7,'7일']], s.past_days)),
-      row('완료 항목 숨기기', '', swHtml('hide_done', s.hide_done)),
     ]) +
     sect('답장', [
       row('초안 자동 붙여넣기', '[답장하기] 때 쿨메신저 회신 창에 초안을 바로 붙여 넣습니다', swHtml('auto_paste', s.auto_paste)),
@@ -1839,19 +1956,31 @@ async function loadSettings(){
     sect('AI 요약', [
       row('새 쪽지 요약 모델', 'Haiku는 빠르고 가볍지만 요약 품질이 낮습니다', segHtml('summary_model', [['sonnet','Sonnet'],['haiku','Haiku']], s.summary_model)),
       row('요약 상태', `${sumState} · 요약된 쪽지 ${(d?.summaries || 0).toLocaleString()}개`, `<button class="ghost" id="sum-now">새 쪽지 요약</button>`),
-    ], '이미 만든 요약은 모델을 바꿔도 다시 만들지 않습니다.') +
+    ], '이미 만든 요약은 모델을 바꿔도 다시 만들지 않습니다.')],
+    ['todo', '할일·캘린더', 
+    sect('할일 탭', [
+      row('기본 보기', '할일 탭을 열면 처음 보이는 화면', segHtml('todo_view', [['list','목록'],['day','일'],['week','주'],['month','월']], s.todo_view)),
+      row('기본 기간', '앞으로 몇 일까지의 마감을 볼지', segHtml('todo_days', [[7,'1주'],[14,'2주'],[30,'1개월'],[60,'2개월']], s.todo_days)),
+      row('밀린 일 표시', '지난 마감을 며칠 전까지 보여줄지', segHtml('past_days', [[1,'1일'],[3,'3일'],[5,'5일'],[7,'7일']], s.past_days)),
+      row('완료 항목 숨기기', '', swHtml('hide_done', s.hide_done)),
+    ]) +
+    (tk === 'ready' ? '<div id="gcal-sect"></div>' : '')],
+    ['agent', '자동 업무', 
+    sect('자동 업무', [
+      row('자동 업무', '새 쪽지를 분류하고 양식 채우기·답장 초안을 미리 준비합니다', swHtml('agent_enabled', !!s.agent_enabled)),
+    ], '필요한 분만 켜세요. hwpx 스킬과 구글 드라이브(데스크톱)가 필요하고, 쪽지마다 Claude 사용량이 듭니다. 자세한 내용은 bot\\guide 폴더의 AGENT.md에 있습니다. 보내기는 언제나 직접 누릅니다.') +
+    (s.agent_enabled ? sect('자동 업무 문서', ['<div id="agdocs"><div class="srow"><div class="sl"><small>확인 중…</small></div></div></div>'],
+      '자동 업무가 일할 때 읽는 지침과, 팝업의 [넣기] 버튼으로 쌓이는 「업무 방법」「서식별 작성 규칙」이 있는 곳입니다. 기본은 bot 폴더 안이고, 구글 드라이브 폴더를 고르면 다른 PC에서도 같이 씁니다.') : '')],
+    ['tt', '시간표', 
     (s.agent_enabled ? sect('시간표', [
       `<div class="ttbox"><h4>내 수업 시간표 <small>칸마다 반과 과목 (예: 3-12 국어)</small></h4><div id="tt-mine"></div></div>`,
       `<div class="ttbox"><h4>학교 일과표 <small>교시별 시각</small>${segHtml('bell_tab', [['mwf','월·수·금'],['tt','화·목']], BELL_TAB)}</h4><div id="tt-bell"></div></div>`,
       row('다른 시각을 쓰는 반', '내 건물과 3·4교시·점심 시각이 다른 건물의 반 · 예: 1학년, 2-6', `<input class="sin" data-txt="bell_b" value="${esc(s.bell_b || '')}" placeholder="없음" maxlength="120">`),
       row('근무 시간', '비서가 일을 배치할 범위', `<input class="sin" data-txt="work_hours" value="${esc(s.work_hours || '')}" placeholder="08:30-16:30" maxlength="20">`),
-    ], '자동 업무 화면 아래의 할 일 추천이 이 시간표의 빈 시간에 할 일을 배치합니다. 비운 칸은 그 교시가 없는 것으로 봅니다. 시험 기간은 받은 감독표·타종표로 자동으로 맞춰지고, 단축수업 같은 날은 비서에게 말하면 바뀝니다.') : '') +
-    sect('추가 기능', [
-      row('자동 업무', '새 쪽지를 분류하고 양식 채우기·답장 초안을 미리 준비합니다', swHtml('agent_enabled', !!s.agent_enabled)),
-    ], '필요한 분만 켜세요. hwpx 스킬과 구글 드라이브(데스크톱)가 필요하고, 쪽지마다 Claude 사용량이 듭니다. 자세한 내용은 bot\\guide 폴더의 AGENT.md에 있습니다. 보내기는 언제나 직접 누릅니다.') +
-    (s.agent_enabled ? sect('자동 업무 문서', ['<div id="agdocs"><div class="srow"><div class="sl"><small>확인 중…</small></div></div></div>'],
-      '자동 업무가 일할 때 읽는 지침과, 팝업의 [넣기] 버튼으로 쌓이는 「업무 방법」「서식별 작성 규칙」이 있는 곳입니다. 기본은 bot 폴더 안이고, 구글 드라이브 폴더를 고르면 다른 PC에서도 같이 씁니다.') : '') +
-    sect('시스템', [
+    ], '자동 업무 화면 아래의 할 일 추천이 이 시간표의 빈 시간에 할 일을 배치합니다. 비운 칸은 그 교시가 없는 것으로 봅니다. 시험 기간은 받은 감독표·타종표로 자동으로 맞춰지고, 단축수업 같은 날은 비서에게 말하면 바뀝니다.') : '')],
+    ['sys', '시스템', 
+    sect('시작과 실행', [
+      row('시작 화면', '대시보드를 열면 처음 보이는 탭', segHtml('start_tab', [['search','메시지'],['todos','할일'],...(s.agent_enabled ? [['agent','자동 업무']] : []),['settings','설정']], s.start_tab)),
       row('PC 시작 시 자동 실행', '켜 두면 부팅 후 바로 이 주소로 열 수 있습니다', swHtml('autostart', p.autostart)),
       row('대시보드 주소', esc(p.url), `<button class="ghost" id="copy-url">복사</button>`),
     ]) +
@@ -1860,8 +1989,16 @@ async function loadSettings(){
       row('보낸 쪽지', '', `<span class="num">${d.sent.toLocaleString()}</span>`),
       row('마지막 수신', '', `<span class="num">${esc(d.last_recv?.slice(0,16))}</span>`),
       row('완료 체크한 마감', '', `<span class="num">${d.done.toLocaleString()}</span>`),
-    ], '완료 체크·요약·설정은 bot 폴더에 따로 저장됩니다.') : '') +
-    '</div>';
+    ], '완료 체크·요약·설정은 bot 폴더에 따로 저장됩니다.') : '')],
+  ].filter(c => c[0] !== 'tt' || s.agent_enabled);
+  if (!CATS.some(c => c[0] === ST_CAT)) ST_CAT = 'me';
+  $('#st').innerHTML = `<div class="stwrap"><div class="stnav" role="tablist">${CATS.map(([k, l]) => `<button role="tab" data-cat="${k}">${l}</button>`).join('')}</div>
+    <div class="settings">${CATS.map(([k, , h]) => `<div class="stcat" data-pane="${k}">${h}</div>`).join('')}</div></div>`;
+  const showCat = k => { ST_CAT = k;
+    $('#st').querySelectorAll('[data-cat]').forEach(b => { b.classList.toggle('on', b.dataset.cat === k); b.ariaSelected = b.dataset.cat === k; });
+    $('#st').querySelectorAll('[data-pane]').forEach(x => x.hidden = x.dataset.pane !== k); };
+  $('#st').querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { showCat(b.dataset.cat); scrollTo(0, 0); });
+  showCat(ST_CAT);
 
   const st = $('#st');
   if ($('#tt-mine')) drawTimetable(s);
@@ -1877,6 +2014,7 @@ async function loadSettings(){
       const j = await r.json(); if (!r.ok) { notify('바꾸지 못했습니다', j.error || ''); } cb.checked = !!j.autostart;
     } else {
       await saveSetting(cb.dataset.set, cb.checked);
+      if (cb.dataset.set === 'agent_enabled') loadSettings();   // 시간표·문서 칸이 바로 나타나거나 사라지게
     }
   });
   // 내 정보: 입력을 마치면(포커스가 빠지면) 저장

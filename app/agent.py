@@ -73,8 +73,13 @@ CLASSIFY_SYSTEM = (
     '<<N>>, notice(담임인 이 교사가 조회·종례 때 자기 반 학생들에게 전해야 할 내용이 쪽지에 있으면, 학생에게 말하듯 짧게 한 문장. '
     '날짜·준비물·장소처럼 학생이 알아야 할 것만. 예: "12/11(금) 체육복 지참", "내일까지 가정통신문 회신서 제출". '
     '특정 학생 한 명에게만 해당하거나 교사끼리의 일이면 ""), '
-    'notice_due(그 안내를 학생들에게 전할 날 YYYY-MM-DD. 행사 전날·마감 며칠 전 등, 모르면 "")<</N>>.\n'
-    '출력은 {"<id>": {"kind": "...", "label": "...", "due": "...", "forms": [...], "why": "...", "prep": "...", "got": "...", "todo": ["..."]<<N>>, "notice": "...", "notice_due": "..."<</N>>}, ...} '
+    'notice_due(그 안내를 학생들에게 전할 날 YYYY-MM-DD. 행사 전날·마감 며칠 전 등, 모르면 "")<</N>>'
+    '<<C>>, change(항목에 open_jobs 가 있을 때만. 이 쪽지가 open_jobs 에 있는 일, 또는 같은 입력에 먼저 온 쪽지의 일에 대해 '
+    '날짜·시간·장소·방법이 바뀌었거나 취소되었다고 알리면 {"ref": 그 일의 ref(먼저 온 쪽지면 그 id), '
+    '"what": 무엇이 어떻게 바뀌었는지 40자 안팎(예: "제출일 12/18(금) → 12/22(화)", "장소 3층 회의실 → 시청각실"), '
+    '"old": 바뀌기 전 날짜 YYYY-MM-DD(모르면 ""), "due": 바뀐 새 날짜 YYYY-MM-DD(날짜가 그대로면 ""), "cancel": 그 일이 취소됐으면 true}. '
+    '문서·생기부·입력 내용을 고치라는 요청, 재촉이나 같은 내용의 재안내, 비슷하지만 다른 일이면 null. 같은 일이 확실할 때만 적는다)<</C>>.\n'
+    '출력은 {"<id>": {"kind": "...", "label": "...", "due": "...", "forms": [...], "why": "...", "prep": "...", "got": "...", "todo": ["..."]<<N>>, "notice": "...", "notice_due": "..."<</N>><<C>>, "change": null<</C>>}, ...} '
     'JSON 객체 하나만, 다른 말 없이.'
 )
 
@@ -253,15 +258,151 @@ def rule_info(m: dict) -> str:
     return ''
 
 
+# ---------------------------------------------------------------- 2-1. 변경 안내: 이미 있는 일의 날짜·장소가 바뀌었다는 쪽지
+_CHANGE = re.compile(r'변경|정정|연기|취소|조정|연장|앞당|당겨|늦춰|늦추|미뤄|미루|옮겨|옮기|바뀌|바뀐|바뀝|'
+                     r'(?:일정|일시|날짜|시간|장소|기한|마감|제출일)[^\n]{0,15}수정')
+
+
+def _alive(j: dict) -> bool:
+    """아직 챙겨야 하는 일인지. 일정 전달은 분류되자마자 closed 라서 날짜로 본다."""
+    if j['kind'] == 'event':
+        return (j.get('due') or '') >= dt.date.today().isoformat()
+    return j['kind'] not in QUIET and j['status'] not in ('done', 'closed')
+
+
+def _change_refs(m: dict, limit: int = 12) -> list[dict]:
+    """변경 안내로 보이는 쪽지면, 바뀐 일일 수 있는 열린 업무 목록(같은 사람·겹치는 낱말 먼저). 아니면 []."""
+    text = _own_text(m.get('text') or '')
+    if not _CHANGE.search(text):
+        return []
+    who, out = m['from'].split('(')[0].strip(), []
+    for j in peek_jobs():
+        if not _alive(j) or str(j['msg']['id']) == str(m['id']) or j['msg']['date'] >= m['date']:
+            continue
+        words = {w for w in re.findall(r'[가-힣A-Za-z0-9]{2,}', f"{j.get('label', '')} {j['msg'].get('summary', '')}")}
+        out.append(((j['msg']['from'].split('(')[0].strip() == who) * 3 + sum(w in text for w in words), j['msg']['date'], j))
+    out.sort(key=lambda x: x[:2], reverse=True)
+    return [{'ref': j['id'], 'label': j.get('label', ''), 'due': j.get('due', ''), 'from': j['msg']['from'],
+             'date': j['msg']['date'][:10], 'got': (j.get('brief') or {}).get('got', '')} for _, _, j in out[:limit]]
+
+
+def _link_change(m: dict, c: dict, job: dict, ids: dict):
+    """AI 가 '이 일이 바뀌었다'고 한 것을 원래 업무에 적어 둔다. 날짜는 선생님이 눌러야 바뀐다."""
+    ch = c.get('change')
+    if not isinstance(ch, dict):
+        return
+    ref = str(ch.get('ref') or '')
+    if ref not in {r['ref'] for r in m.get('_refs') or []}:      # 보여 준 목록이나 같이 온 앞 쪽지만
+        ref = ids.get(ref, '')
+    old = load_job(ref) if ref and ref != job['id'] else None
+    if not old or not _alive(old) or old['msg']['date'] >= job['msg']['date']:
+        return
+    day = lambda k: str(ch.get(k) or '') if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(ch.get(k) or '')) else ''
+    new = day('due')
+    if new == (old.get('due') or '') or new < dt.date.today().isoformat():
+        new = ''
+    what = str(ch.get('what') or '').strip()[:80]
+    if not (what or new):
+        return
+    old['change'] = {'job': job['id'], 'msg': job['msg']['id'], 'from': job['msg']['from'], 'date': job['msg']['date'], 'what': what,
+                     'old': day('old'), 'due': new, 'cancel': ch.get('cancel') is True, 'state': 'new'}
+    job['change_of'] = {'id': old['id'], 'label': old.get('label', '')}
+    job_log(old, f"변경 안내가 옴: {what or new}")
+    save_job(old)
+
+
+def _change_view(j: dict) -> dict | None:
+    c = j.get('change') or {}
+    if c.get('state') != 'new' or not (_alive(j) or j['kind'] == 'event' and (c.get('due') or '') >= dt.date.today().isoformat()):
+        return None
+    n = load_job(c['job']) if c.get('job') else None
+    return {**c, 'dup': (n or {}).get('label', '') if n and c.get('due') and n.get('due') == c['due'] and _alive(n) else ''}
+
+
+def changes() -> list[dict]:
+    """할일 탭 [변경] 창: 아직 확인하지 않은 변경 안내."""
+    out = [{'id': j['id'], 'label': j.get('label', ''), 'due': j.get('due', ''), 'msg': j['msg']['id'], 'change': v}
+           for j in peek_jobs() if j.get('change') for v in [_change_view(j)] if v]
+    return sorted(out, key=lambda x: x['change']['date'], reverse=True)
+
+
+MOVE = None      # server.move_item (구글 태스크·캘린더까지 함께 옮긴다). server 가 넣어 준다
+
+
+def _close(job: dict, text: str):
+    job['prev_status'] = job['status']
+    job['status'] = 'closed'
+    _todo_done(job, True)
+    clean_work(job)
+    job_log(job, text)
+
+
+def apply_change(jid: str, do: str, merge: bool = False) -> dict:
+    """변경 안내에 대한 선생님의 선택. date: 새 날짜로 / drop: 취소된 일이라 정리 / keep: 그대로 (확인만)."""
+    if DASH.get('job') == jid:
+        return {'ok': False, 'error': 'AI가 작업 중입니다. 끝난 뒤 다시 눌러 주세요'}
+    job = load_job(jid)
+    c = (job or {}).get('change') or {}
+    if c.get('state') != 'new':
+        return {'ok': False, 'error': '이미 처리한 변경 안내입니다'}
+
+    def items(mid):
+        con = coolmsg.connect()
+        try:
+            return [t for t in coolmsg.todos(con, lookback_days=120, upcoming_days=365, include_past=True)
+                    if str(t['msg_id']) == str(mid) and not t['done']]
+        finally:
+            con.close()
+    if do == 'date':
+        new, cur = c.get('due'), job.get('due') or ''
+        if not new:
+            return {'ok': False, 'error': '새 날짜가 없는 안내입니다'}
+        mine = items(job['msg']['id'])
+        hit = [t for t in mine if t['due'] and t['due'] in (c.get('old') or cur, cur)] or (mine if len(mine) == 1 else [])
+        if not hit and job['kind'] == 'event':
+            return {'ok': False, 'error': '할일 탭에서 이 일정을 찾지 못했습니다. 원래 쪽지를 열어 확인해 주세요'}
+        for t in hit[:1]:
+            if t['due'] != new:
+                MOVE({'key': t['key'], 'from': t['due'], 'to': new})
+        job = load_job(jid)                    # MOVE 가 마감을 고쳤을 수 있다
+        job['due'] = new
+        dup = load_job(c.get('job') or '') if merge else None
+        if dup and dup.get('due') == new:      # 바뀌었다는 쪽지로 똑같은 할 일이 또 생긴 것: 다른 날짜의 할 일이 없을 때만 닫는다
+            import tasksync
+            rest = items(dup['msg']['id'])
+            same = [t for t in rest if t['due'] == new]
+            if len(same) == len(rest) and dup['kind'] not in QUIET and dup['status'] not in ('done', 'closed') and DASH.get('job') != dup['id']:
+                _close(dup, f"원래 업무 「{job.get('label', '')}」에 합침")
+                save_job(dup)
+            else:
+                for t in same:
+                    tasksync.touch(t['key'])
+                    coolmsg.set_done(t['key'], True)
+    elif do == 'drop':
+        if job['kind'] in QUIET:
+            _todo_done(job, True)
+        else:
+            _close(job, '취소된 일이라 정리함')
+    elif do != 'keep':
+        return {'ok': False, 'error': 'bad change'}
+    job['change'] = {**c, 'state': do}
+    job_log(job, {'date': f"변경 안내대로 마감을 {c.get('due')} 로", 'drop': '취소 안내 확인', 'keep': '변경 안내 확인 (그대로 둠)'}[do])
+    save_job(job)
+    return {'ok': True}
+
+
 # ---------------------------------------------------------------- 2. 분류
 def classify(msgs: list[dict], batch: int = 15) -> dict:
     out = {}
     model = _model_for('classify_model', CLASSIFY_MODEL)
     for i in range(0, len(msgs), batch):
         chunk = [{'id': str(m['id']), 'from': m['from'], 'date': m['date'][:16], 'summary': m.get('summary', ''),
-                  'files': [f['name'] for f in m['files']], 'text': _own_text(m['text'])}
+                  'files': [f['name'] for f in m['files']], 'text': _own_text(m['text']),
+                  **({'open_jobs': m['_refs']} if m.get('_refs') else {})}
                  for m in msgs[i:i + batch]]
-        res = _run_llm(_with_notice(CLASSIFY_SYSTEM), json.dumps(chunk, ensure_ascii=False), model, timeout=300)
+        system = CLASSIFY_SYSTEM.replace('<<C>>', '').replace('<</C>>', '') if any('open_jobs' in c for c in chunk) \
+            else re.sub(r'<<C>>.*?<</C>>', '', CLASSIFY_SYSTEM, flags=re.S)     # 변경 안내 같은 쪽지가 있을 때만 길어진다
+        res = _run_llm(_with_notice(system), json.dumps(chunk, ensure_ascii=False), model, timeout=300)
         mt = re.search(r'\{.*\}', res, re.S)
         if not mt:
             raise RuntimeError('분류 응답에서 JSON을 찾지 못했습니다')
@@ -559,7 +700,7 @@ DEFAULT_DOCS = os.path.join(HERE, 'docs')   # 업무 문서(「업무 방법」�
 
 
 def guide_file() -> str:
-    """업무 지침 파일 (설정 → 자동 업무 문서에서 고른다). 기본: 봇 폴더의 agent_guide.md"""
+    """업무 지침 파일 (설정 → 자동 업무에서 고른다). 기본: 봇 폴더의 agent_guide.md"""
     return _settings().get('guide_file') or DEFAULT_GUIDE
 
 
@@ -2280,7 +2421,8 @@ def run(since: str | None = None, dry_run: bool = False, process: bool = True) -
 def classify_new(msgs: list[dict], dry_run: bool) -> list[dict]:
     cls = {}
     for m in msgs:                  # 뻔한 안내는 AI 분류 없이 닫는다 (크레딧 절약)
-        why = rule_info(m)
+        m['_refs'] = _change_refs(m)
+        why = '' if m['_refs'] else rule_info(m)      # 바뀐 안내일 수 있으면 AI 가 본다
         if why:
             cls[str(m['id'])] = {'kind': 'info', 'label': m.get('summary') or _own_text(m['text'])[:40] or m['title'],
                                  'why': f'규칙: {why} (AI 분류 안 함)', 'rule': True}
@@ -2295,6 +2437,7 @@ def classify_new(msgs: list[dict], dry_run: bool) -> list[dict]:
         job = new_job(m, c)
         jobs.append(job)
         if not dry_run:
+            _link_change(m, c, job, {str(x['id']): job_id(x) for x in msgs})
             job_log(job, f"{KIND_LABEL[job['kind']]}로 분류{' (규칙, AI 안 씀)' if c.get('rule') else ''}: {job['label']}")
             save_job(job)
     if not dry_run:
@@ -2510,7 +2653,7 @@ def add_rule(rule: str) -> dict:
     """'서식명: 규칙' 한 줄을 문서의 해당 서식 항목 끝에 날짜와 함께 붙인다. 항목이 없으면 맞는 ## 칸 끝에 새로 만든다."""
     p = rules_doc(create=True)
     if not p:
-        return {'ok': False, 'error': '업무 문서 폴더를 찾지 못했습니다 (설정 → 자동 업무 문서에서 확인).'}
+        return {'ok': False, 'error': '업무 문서 폴더를 찾지 못했습니다 (설정 → 자동 업무에서 확인).'}
     form, _, body = rule.partition(':')
     form, body = form.strip(), body.strip()
     if not body:
@@ -2588,7 +2731,7 @@ def add_method(text: str) -> dict:
     """'업무명: 절차' 한 줄을 「업무 방법」의 ### 업무명 아래에 날짜와 함께 붙인다 (없으면 끝에 새 항목)."""
     p = methods_doc(create=True)
     if not p:
-        return {'ok': False, 'error': '업무 문서 폴더를 찾지 못했습니다 (설정 → 자동 업무 문서에서 확인).'}
+        return {'ok': False, 'error': '업무 문서 폴더를 찾지 못했습니다 (설정 → 자동 업무에서 확인).'}
     name, _, body = text.partition(':')
     name, body = name.strip(), body.strip()
     if not body:
@@ -2741,6 +2884,7 @@ def job_view(j: dict, marks=None) -> dict:
     """marks: 미리 읽어 둔 (등록, 완료) 기록. 여러 건을 볼 때 건마다 파일을 다시 읽지 않게."""
     rep = j.get('report') or {}
     return {
+        'change': _change_view(j) if j.get('change') else None, 'change_of': j.get('change_of'),
         'gtask': _gtask_state(j, marks), 'manual_done': j.get('manual_done') or [],
         'waiting_for': str(rep.get('waiting_for') or ''), 'reply_in': _reply_in(j), 'submit': _submit_view(j),
         'ai_next': [x for x in j.get('ai_next') or [] if x.get('after') not in (j.get('ai_next_fired') or [])],
@@ -2811,6 +2955,8 @@ def api_get(path: str, q: dict):
     """자동 업무 조회 API. (상태코드, JSON) 을 돌려준다. 쿨메신저 대시보드(server.py)도 이걸 쓴다."""
     if path == '/api/docs_info':     # 설정 화면: 지침 파일·업무 문서 폴더 위치
         return 200, docs_info()
+    if path == '/api/changes':       # 할일 탭 [변경]
+        return 200, {'items': changes()}
     if path == '/api/neis_login':    # NEIS 로그인이 안 돼서 멈춘 업무 (대시보드가 팝업으로 알린다)
         js = [{'id': j['id'], 'label': j.get('label', '')} for j in peek_jobs()
               if j['status'] == 'needs_input' and (j.get('question') or {}).get('resume_stage') == 'neis'
@@ -2976,6 +3122,8 @@ def api_post(path: str, b: dict):
                 background('자동 이어가기', instruct, job['id'],
                            f'[자동 이어가기] 선생님이 「{item}」 단계를 마쳤다. 이어서: {go["do"]}')
             return 200, {'ok': True, 'closed': closed, 'resumed': bool(go)}
+        if path == '/api/change':          # 변경 안내: 새 날짜로 / 정리 / 그대로
+            return 200, apply_change(jid, str(b.get('do', '')), bool(b.get('merge')))
         if path == '/api/stage':           # 보드에서 카드를 끌어 단계 바꾸기
             return 200, set_stage(job, str(b.get('to', '')))
         if path == '/api/kind':            # 분류 바꾸기 → 처음 단계부터 다시
