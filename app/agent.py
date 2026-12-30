@@ -66,7 +66,7 @@ CLASSIFY_SYSTEM = (
     '필드: kind, label(할 일을 한국어 6~16자 명사형, 핵심 낱말만, 학생 이름 금지. 예: "도담도담 출결 회신", "생기부 점검표 제출"), due(마감 YYYY-MM-DD, 없으면 ""), '
     'forms(form 일 때 작성할 첨부 파일명 배열, 아니면 []), why(판단 근거 한 문장), '
     'prep(PC에서 미리 만들어 줄 수 있는 제출·회신용 자료를 한 문장으로. 예: "작년 명단을 찾아 회신용 표 작성", "확인 답장 초안". '
-    '점검표·체크리스트·절차 정리·요약 메모는 prep 이 아니다(그런 내용은 대시보드 업무 요약에 나온다). '
+    '점검표·체크리스트·절차 정리·요약 메모는 prep 이 아니다(그런 내용은 대시보드에 따로 나온다). '
     '교실에서 직접 하는 일·참석·결재·NEIS 입력처럼 미리 준비할 것이 없으면 ""), '
     'got(받은 일: 누가 무엇을 요청·안내했는지 30자 안팎 한 문장. 예: "교무부 이○○ 선생님 · NCS 시수 확인 자료 요청"), '
     'todo(이 교사가 해야 할 일 목록, 배열. 항목마다 날짜와 할 일을 25자 안팎의 짧은 명사형으로, 날짜순. 예: ["12/18(금)까지 나이스 성적 마감", "12/22(화) OMR 카드 봉인"]. 할 일이 없으면 [])'
@@ -2825,6 +2825,22 @@ def _gtask_state(j: dict, marks=None):
     return 'in' if all(reg.get(k, {}).get('task') for k in keys if k not in done) else 'none'
 
 
+def _task_view(j: dict, marks=None) -> list[dict]:
+    """이어진 할 일이 구글 태스크에 어떻게 등록돼 있는지 (제목·마감·메모). 아직 읽지 못했으면 빈 목록."""
+    import gtasks
+    reg, out, had = (marks[0] if marks else coolmsg.load_registered()), [], set()
+    for k in j.get('todo_keys') or []:
+        v = reg.get(k, {})
+        gid = v.get('dup_of') if v.get('task') == 'dup' else v.get('task')
+        t = gtasks.SEEN.get(gid) if isinstance(gid, str) else None
+        if not t or gid in had:
+            continue
+        had.add(gid)
+        out.append({'title': t['title'], 'due': t['due'], 'done': t['done'], 'link': t['link'],
+                    'notes': re.sub(r'\s*쿨메신저 쪽지 · [^\n]*\s*$', '', t['notes']).strip()})
+    return out
+
+
 _RIN = {}   # job id → (시각, 결과)
 
 
@@ -2885,7 +2901,7 @@ def job_view(j: dict, marks=None) -> dict:
     rep = j.get('report') or {}
     return {
         'change': _change_view(j) if j.get('change') else None, 'change_of': j.get('change_of'),
-        'gtask': _gtask_state(j, marks), 'manual_done': j.get('manual_done') or [],
+        'gtask': _gtask_state(j, marks), 'tasks': _task_view(j, marks), 'manual_done': j.get('manual_done') or [],
         'waiting_for': str(rep.get('waiting_for') or ''), 'reply_in': _reply_in(j), 'submit': _submit_view(j),
         'ai_next': [x for x in j.get('ai_next') or [] if x.get('after') not in (j.get('ai_next_fired') or [])],
         'resume_on': j.get('resume_on', '') if j.get('resumed_on') != j.get('resume_on') else '', 'resume_do': j.get('resume_do', ''),

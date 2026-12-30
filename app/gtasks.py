@@ -336,6 +336,9 @@ def move_event(cal_id: str, event_id: str, days: int):
     _api('PATCH', url, {'start': shift(e['start']), 'end': shift(e['end'])})
 
 
+SEEN = {}   # 마지막으로 읽은 태스크 {id: 제목·마감·메모…} (자동 업무 팝업에 등록된 내용을 보여 줄 때)
+
+
 def open_tasks(due_min: str, due_max: str) -> list[dict]:
     """할일 탭용: 기본 목록에서 마감이 기간 안인 것 + 마감 없는 미완료 할 일 (최근 완료 포함)."""
     # 끝낸 할 일이 수백 개라 전부 받으면 느리다 → 안 끝낸 것 + 기간 시작 이후에 끝낸 것만 동시에 받는다
@@ -359,7 +362,7 @@ def open_tasks(due_min: str, due_max: str) -> list[dict]:
     import newmarks   # 기간으로 거르기 전의 전체로 '처음 보는 할 일'을 가린다
     newmarks.note_tasks([{'id': t['id'], 'done': t.get('status') == 'completed'} for t in items
                          if not t.get('deleted')])
-    out = []
+    out, seen = [], {}
     for t in items:
         if t.get('deleted') or not (t.get('title') or '').strip():
             continue
@@ -369,6 +372,11 @@ def open_tasks(due_min: str, due_max: str) -> list[dict]:
         shown = due_min <= due <= due_max if due else not done
         out.append({'in': shown, 'id': t['id'], 'title': t['title'].strip(), 'due': due, 'done': done,
                     'notes': (t.get('notes') or '')[:200], 'link': t.get('webViewLink') or 'https://tasks.google.com/'})
+        seen[t['id']] = {**out[-1], 'notes': (t.get('notes') or '')[:2000]}
+    # 안 끝낸 태스크는 늘 전부 받는다 → 이번에 없으면 지운 것. 끝낸 것은 기간에 따라 빠질 수 있어 남겨 둔다
+    for k in [k for k, v in list(SEEN.items()) if not v['done'] and k not in seen]:
+        SEEN.pop(k, None)
+    SEEN.update(seen)
     return out
 
 
