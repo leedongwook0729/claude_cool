@@ -794,6 +794,9 @@ report 의 "neis" 에 필요한 조회를 적고 status="question" 으로 멈춘
  "ai_next": [{"after": "manual 항목 그대로", "do": "AI 가 이어서 할 일"}]  (있을 때만),
  "resume_on": "YYYY-MM-DD", "resume_do": "그날 AI 가 이어서 할 일"  (있을 때만),
  "print": ["인쇄할 완성 파일 절대경로"]  (종이로 내야 할 때만),
+ "decide": "선생님이 정하거나 지시해 줘야 할 것 한 가지를 질문 한 문장으로, 40자 안팎(예: '희망업무 1~3순위를 적을까요, 비워 둘까요?'). coach.options 가 있으면 그 선택지들에 대한 질문으로. 정할 것이 없으면 ''",
+ "submit": [{"name": "실제로 제출·회신할 파일 이름(확장자까지, 요청한 형식으로)", "path": "이미 있으면 절대경로, 아직 없으면 ''", "to": "받는 사람", "how": "쿨메신저 | 메일 | 출력 제출 | 구글 드라이브 등", "due": "M/D(요일) 또는 ''", "todo": "내기 전에 할 일(예: 한글에서 PDF로 저장, 서명) 또는 ''"}]
+   (제출할 파일만. PDF로 내야 하는데 hwpx 만 만들었으면 name 은 .pdf 로 적는다. 낼 파일이 없으면 []),
  "filled": [{"field": "칸 이름", "value": "채운 내용(길면 앞부분)"}]  (양식을 채웠을 때),
  "new_rules": ["서식명: 새로 확정된 작성 규칙"]  (있을 때만),
  "new_methods": ["업무명: 처리 절차"]  (선생님이 업무 처리 방법을 알려 줬을 때만),
@@ -1094,6 +1097,9 @@ report 의 "neis" 에 필요한 조회를 적고 status="question" 으로 멈춘
  "ai_next": [{"after": "manual 항목 그대로", "do": "AI 가 이어서 할 일"}]  (있을 때만),
  "resume_on": "YYYY-MM-DD", "resume_do": "그날 AI 가 이어서 할 일"  (있을 때만),
  "print": ["인쇄할 완성 파일 절대경로"]  (종이로 내야 할 때만),
+ "decide": "선생님이 정하거나 지시해 줘야 할 것 한 가지를 질문 한 문장으로, 40자 안팎(예: '희망업무 1~3순위를 적을까요, 비워 둘까요?'). coach.options 가 있으면 그 선택지들에 대한 질문으로. 정할 것이 없으면 ''",
+ "submit": [{"name": "실제로 제출·회신할 파일 이름(확장자까지, 요청한 형식으로)", "path": "이미 있으면 절대경로, 아직 없으면 ''", "to": "받는 사람", "how": "쿨메신저 | 메일 | 출력 제출 | 구글 드라이브 등", "due": "M/D(요일) 또는 ''", "todo": "내기 전에 할 일(예: 한글에서 PDF로 저장, 서명) 또는 ''"}]
+   (제출할 파일만. PDF로 내야 하는데 hwpx 만 만들었으면 name 은 .pdf 로 적는다. 낼 파일이 없으면 []),
  "filled": [{"field": "칸 이름", "value": "채운 내용(길면 앞부분)"}]  (양식을 채웠을 때),
  "new_rules": ["서식명: 새로 확정된 작성 규칙"]  (있을 때만),
  "new_methods": ["업무명: 처리 절차"]  (선생님이 업무 처리 방법을 알려 줬을 때만),
@@ -2548,6 +2554,46 @@ def add_method(text: str) -> dict:
     return {'ok': True, 'where': name}
 
 
+SUBMIT_RE = re.compile(r'첨부\s*[:：]\s*(.+?\.(?:pdf|hwpx?|xlsx?|xlsm|docx?|pptx?|zip|jpe?g|png))(?=$|[\s,()·/])', re.I)
+
+
+def _submit_view(j: dict) -> dict:
+    """제출할 파일: 무엇을·누구에게·어떻게 내는지와 지금 낼 수 있는 상태인지.
+    AI 보고서의 submit 을 쓰고, 예전 보고서면 직접 할 일의 '첨부: 파일명'에서 찾는다. 둘 다 없으면 만든 파일을 그대로."""
+    rep = j.get('report') or {}
+    outs = [o if isinstance(o, dict) else {'path': str(o)} for o in _shown_outputs(rep)]
+    raw = rep.get('submit')
+    if isinstance(raw, list):
+        want = [x for x in raw if isinstance(x, dict) and (x.get('name') or x.get('path'))]
+    else:
+        want = []
+        for m in map(str, rep.get('manual') or []):
+            hit = SUBMIT_RE.search(m)
+            if hit:
+                who = re.search(r'([가-힣]{2,4})\)?\s*(선생님|부장님|교감선생님|교장선생님)께', m)
+                due = re.match(r'\s*(\d{1,2}/\d{1,2}(?:\([월화수목금토일]\))?)', m)
+                want.append({'name': hit.group(1).strip(), 'to': f'{who.group(1)} {who.group(2)}' if who else '',
+                             'how': '쿨메신저' if '쿨메신저' in m else '', 'due': due.group(1) if due else ''})
+        if not want:
+            want = [{'name': os.path.basename(o.get('path', '')), 'path': o.get('path', ''), 'todo': ''} for o in outs]
+    items, used = [], set()
+    for x in want:
+        path = str(x.get('path') or '')
+        name = os.path.basename(str(x.get('name') or path))
+        stem = os.path.splitext(name)[0].lower()
+        cand = [path] + [o.get('path', '') for o in outs if os.path.basename(o.get('path', '')).lower() == name.lower()]
+        if j.get('output_dir'):
+            cand.append(os.path.join(j['output_dir'], name))      # 선생님이 PDF로 저장하면 여기서 찾는다
+        have = next((p for p in cand if p and os.path.isabs(p) and os.path.basename(p).lower() == name.lower()
+                     and os.path.isfile(p)), '')
+        src = '' if have else next((o['path'] for o in outs
+                                    if os.path.splitext(os.path.basename(o.get('path', '')))[0].lower() == stem), '')
+        used |= {os.path.normcase(p) for p in (have, src) if p}
+        items.append({'name': name, 'path': have, 'src': src, 'to': str(x.get('to') or ''), 'how': str(x.get('how') or ''),
+                      'due': str(x.get('due') or ''), 'todo': str(x.get('todo') or '')})
+    return {'items': items, 'work': [o.get('path', '') for o in outs if os.path.normcase(o.get('path', '')) not in used]}
+
+
 def _shown_outputs(rep: dict) -> list:
     """답장 초안 칸이 있으면, 같은 내용을 담은 회신·답장 txt 파일은 화면에서 뺀다 (예전 작업 정리용)."""
     outs = [o for o in rep.get('outputs') or []      # 지운 파일은 보이지 않게
@@ -2602,7 +2648,7 @@ def job_view(j: dict) -> dict:
     rep = j.get('report') or {}
     return {
         'gtask': _gtask_state(j), 'manual_done': j.get('manual_done') or [],
-        'waiting_for': str(rep.get('waiting_for') or ''), 'reply_in': _reply_in(j),
+        'waiting_for': str(rep.get('waiting_for') or ''), 'reply_in': _reply_in(j), 'submit': _submit_view(j),
         'ai_next': [x for x in j.get('ai_next') or [] if x.get('after') not in (j.get('ai_next_fired') or [])],
         'resume_on': j.get('resume_on', '') if j.get('resumed_on') != j.get('resume_on') else '', 'resume_do': j.get('resume_do', ''),
         'printed': [os.path.basename(p) for p in (j.get('printed') or {})],
@@ -2615,7 +2661,7 @@ def job_view(j: dict) -> dict:
                         'why': m.get('why', ''), 'confidence': m.get('confidence')}
                     for n, m in (j.get('matches') or {}).items()},
         'report': {k: rep.get(k) for k in ('status', 'summary', 'outputs', 'needs_check', 'manual', 'reply_draft', 'checks',
-                                           'filled', 'save_to', 'new_rules', 'new_methods', 'google', 'brief', 'coach', 'basis')} | {'outputs': _shown_outputs(rep)},
+                                           'filled', 'save_to', 'new_rules', 'new_methods', 'google', 'brief', 'coach', 'basis', 'decide')} | {'outputs': _shown_outputs(rep)},
         'google_added': j.get('google_added') or {}, 'google_err': j.get('google_err') or {},
         'rules_added': j.get('rules_added') or [], 'methods_added': j.get('methods_added') or [], 'coach_pick': j.get('coach_pick') or {}, 'chat': (j.get('chat') or [])[-30:], 'model_default': _work_model(j),
         'hold': j.get('hold', ''), 'neis': j.get('neis'), 'cost': j.get('cost'), 'updated': j.get('updated', ''), 'log': (j.get('log') or [])[-12:],
